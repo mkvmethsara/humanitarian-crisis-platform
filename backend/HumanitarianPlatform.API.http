@@ -1,0 +1,6 @@
+@HumanitarianPlatform.API_HostAddress = http://localhost:5129
+
+GET {{HumanitarianPlatform.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

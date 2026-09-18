@@ -1,0 +1,13 @@
+# .NET Core
+bin/
+obj/
+appsettings.Development.json
+
+# Node & React
+node_modules/
+dist/
+.env
+
+# OS Files
+.DS_Store
+Thumbs.db
