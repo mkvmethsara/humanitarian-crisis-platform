@@ -1,0 +1,48 @@
+using System.ComponentModel.DataAnnotations;
+using HumanitarianPlatform.API.Enums;
+
+namespace HumanitarianPlatform.API.Models;
+
+public enum RequestStatus
+{
+    Pending,
+    Verified,
+    Assigned,
+    Resolved,
+    Closed
+}
+
+public enum CrisisSeverity
+{
+    Low,
+    Medium,
+    High,
+    Critical
+}
+
+public class AssistanceRequest
+{
+    public int Id { get; set; }
+
+    [Required]
+    public string Title { get; set; } = string.Empty;
+
+    [Required]
+    public string Description { get; set; } = string.Empty;
+
+    [Required]
+    public string CrisisType { get; set; } = string.Empty;
+
+    public CrisisSeverity Severity { get; set; }
+
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+
+    public RequestStatus Status { get; set; } = RequestStatus.Pending;
+
+    public Guid RequesterId { get; set; }
+    public User? Requester { get; set; }
+
+    [Timestamp]
+    public byte[]? RowVersion { get; set; }
+}

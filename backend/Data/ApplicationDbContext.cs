@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using HumanitarianPlatform.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Data;
 
@@ -11,22 +11,24 @@ public class ApplicationDbContext : DbContext
     }
 
     public DbSet<User> Users { get; set; }
+    public DbSet<AssistanceRequest> AssistanceRequests { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<User>(entity =>
+        modelBuilder.Entity<AssistanceRequest>(entity =>
         {
-            entity.HasKey(e => e.Id);
+            entity.HasKey(a => a.Id);
+            entity.HasIndex(a => a.RequesterId);
 
-            // Enforce unique emails at the database level
-            entity.HasIndex(e => e.Email).IsUnique();
+            entity.HasOne(a => a.Requester)
+                .WithMany()
+                .HasForeignKey(a => a.RequesterId)
+                .OnDelete(DeleteBehavior.Restrict);
 
-            // Store enum as string for database readability
-            entity.Property(e => e.Role)
-                  .HasConversion<string>()
-                  .IsRequired();
+            entity.Property(a => a.RowVersion)
+                .IsRowVersion();
         });
     }
 }
