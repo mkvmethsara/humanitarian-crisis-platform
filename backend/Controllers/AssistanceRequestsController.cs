@@ -21,13 +21,20 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPost]
+    [AllowAnonymous]
     public async Task<ActionResult> CreateRequest([FromBody] CreateAssistanceRequestDto dto)
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        Guid? requesterId = null;
 
-        if (string.IsNullOrWhiteSpace(userIdClaim) || !Guid.TryParse(userIdClaim, out var requesterId))
+        if (!string.IsNullOrWhiteSpace(userIdClaim))
         {
-            return Unauthorized("Invalid token claims. User ID not found.");
+            if (!Guid.TryParse(userIdClaim, out var authenticatedRequesterId))
+            {
+                return Unauthorized("Invalid token claims. User ID is not a valid GUID.");
+            }
+
+            requesterId = authenticatedRequesterId;
         }
 
         var request = new AssistanceRequest
@@ -39,6 +46,7 @@ public class AssistanceRequestsController : ControllerBase
             CrisisType = dto.CrisisType,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
+            ContactNumber = dto.ContactNumber,
             Status = RequestStatus.Pending
         };
 
@@ -68,5 +76,6 @@ public record CreateAssistanceRequestDto(
     CrisisSeverity Severity,
     string CrisisType,
     double Latitude,
-    double Longitude
+    double Longitude,
+    string? ContactNumber = null
 );

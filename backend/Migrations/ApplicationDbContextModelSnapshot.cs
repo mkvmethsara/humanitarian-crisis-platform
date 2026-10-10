@@ -30,6 +30,9 @@ namespace HumanitarianPlatform.API.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ContactNumber")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CrisisType")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -44,7 +47,7 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<double>("Longitude")
                         .HasColumnType("float");
 
-                    b.Property<Guid>("RequesterId")
+                    b.Property<Guid?>("RequesterId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<byte[]>("RowVersion")
@@ -100,8 +103,7 @@ namespace HumanitarianPlatform.API.Migrations
                     b.HasOne("HumanitarianPlatform.API.Models.User", "Requester")
                         .WithMany()
                         .HasForeignKey("RequesterId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Requester");
                 });
