@@ -9,6 +9,7 @@ interface AssistanceRequestForm {
   description: string;
   crisisType: string;
   severity: string;
+  contactNumber: string;
 }
 
 const defaultCenter: [number, number] = [6.9271, 79.8612];
@@ -48,6 +49,7 @@ export default function CrisisReportingDashboard() {
     description: '',
     crisisType: 'Flood',
     severity: '0',
+    contactNumber: '',
   });
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -79,24 +81,18 @@ export default function CrisisReportingDashboard() {
       Severity: Number(formData.severity),
       Latitude: position.lat,
       Longitude: position.lng,
+      contactNumber: formData.contactNumber,
       Status: 'Pending',
     };
 
     try {
-      const token = localStorage.getItem('jwt');
-
-      await axios.post('http://localhost:5129/api/AssistanceRequests', payload, {
-        headers: {
-          Authorization: token ? `Bearer ${token}` : '',
-          'Content-Type': 'application/json',
-        },
-      });
+      await axios.post('http://localhost:5129/api/AssistanceRequests', payload);
 
       setFeedback({
         message: 'Assistance request submitted successfully.',
         type: 'success',
       });
-      setFormData({ title: '', description: '', crisisType: 'Flood', severity: '0' });
+      setFormData({ title: '', description: '', crisisType: 'Flood', severity: '0', contactNumber: '' });
       setPosition(null);
     } catch (error: unknown) {
       const axiosError = error as { response?: { data?: { message?: string } } };
@@ -104,7 +100,7 @@ export default function CrisisReportingDashboard() {
       setFeedback({
         message:
           axiosError.response?.data?.message ||
-          'Unable to submit the request. Please check the API and your authentication token.',
+          'Unable to submit the request. Please check the API and try again.',
         type: 'error',
       });
     } finally {
@@ -192,6 +188,19 @@ export default function CrisisReportingDashboard() {
                 <option value='3'>Critical</option>
               </select>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor='contactNumber'>Contact Number (optional)</label>
+            <input
+              id='contactNumber'
+              name='contactNumber'
+              type='tel'
+              value={formData.contactNumber}
+              onChange={handleInputChange}
+              placeholder='Example: +94 77 123 4567'
+              style={{ width: '100%', padding: '0.75rem', marginTop: '0.35rem' }}
+            />
           </div>
 
           <div>

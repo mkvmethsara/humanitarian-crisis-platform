@@ -32,6 +32,12 @@ textarea {
   border: 1px solid #d1d5db;
   border-radius: 8px;
   background: #fff;
+  color: #111827;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #6b7280;
 }
 
 button {

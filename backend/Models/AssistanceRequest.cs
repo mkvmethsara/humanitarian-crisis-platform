@@ -40,8 +40,10 @@ public class AssistanceRequest
 
     public RequestStatus Status { get; set; } = RequestStatus.Pending;
 
-    public Guid RequesterId { get; set; }
+    public Guid? RequesterId { get; set; }
     public User? Requester { get; set; }
+
+    public string? ContactNumber { get; set; }
 
     [Timestamp]
     public byte[]? RowVersion { get; set; }
