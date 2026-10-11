@@ -56,6 +56,17 @@ public class AssistanceRequestsController : ControllerBase
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
 
+    [HttpGet]
+    [Authorize]
+    public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests()
+    {
+        var requests = await _context.AssistanceRequests
+            .OrderByDescending(request => request.Id)
+            .ToListAsync();
+
+        return Ok(requests);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult> GetRequestById(int id)
     {
