@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
 using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,6 +45,7 @@ builder.Services.AddAuthentication(options =>
 });
 
 builder.Services.AddControllers();
+builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddCors(options =>
 {
