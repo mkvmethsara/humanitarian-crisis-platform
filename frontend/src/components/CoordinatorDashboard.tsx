@@ -24,6 +24,13 @@ const severityLabels: Record<number, string> = {
   3: 'Critical',
 };
 
+const severityValues: Record<string, number> = {
+  Low: 0,
+  Medium: 1,
+  High: 2,
+  Critical: 3,
+};
+
 const parseLocation = (location: string | undefined): [number, number] | null => {
   if (!location) {
     return null;
@@ -96,6 +103,41 @@ export default function CoordinatorDashboard() {
     return () => controller.abort();
   }, [token]);
 
+  const handleOverrideSeverity = async (id: number, newSeverity: string) => {
+    if (!token) {
+      setErrorMessage('Your session has expired. Please log in to override severity.');
+      return;
+    }
+
+    try {
+      await axios.put(`http://localhost:5129/api/assistancerequests/${id}/override-severity`, newSeverity, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const severity = severityValues[newSeverity];
+      setRequests((currentRequests) =>
+        currentRequests.map((request) => (request.id === id ? { ...request, severity } : request)),
+      );
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const responseData = error.response?.data;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+
+        setErrorMessage(responseMessage || 'Unable to override request severity. Please try again.');
+      } else {
+        setErrorMessage('Unable to override request severity. Please try again.');
+      }
+    }
+  };
+
   return (
     <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '2rem' }}>
       <header style={{ marginBottom: '1.5rem' }}>
@@ -127,7 +169,7 @@ export default function CoordinatorDashboard() {
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead style={{ background: '#f8fafc' }}>
                 <tr>
-                  {['Title', 'Crisis Type', 'Severity', 'Location', 'Contact Number'].map((heading) => (
+                  {['Title', 'Crisis Type', 'Severity', 'Location', 'Contact Number', 'Actions'].map((heading) => (
                     <th key={heading} scope='col' style={{ padding: '1rem', borderBottom: '1px solid #e5e7eb' }}>
                       {heading}
                     </th>
@@ -147,6 +189,19 @@ export default function CoordinatorDashboard() {
                     </td>
                     <td style={{ padding: '1rem', borderBottom: '1px solid #f1f5f9' }}>
                       {request.contactNumber || 'Not provided'}
+                    </td>
+                    <td style={{ padding: '1rem', borderBottom: '1px solid #f1f5f9' }}>
+                      <select
+                        value={severityLabels[request.severity] ?? ''}
+                        onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
+                        aria-label={`Override severity for ${request.title}`}
+                      >
+                        {Object.keys(severityValues).map((severity) => (
+                          <option key={severity} value={severity}>
+                            {severity}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                   </tr>
                 ))}

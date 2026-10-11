@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,10 +15,12 @@ namespace HumanitarianPlatform.API.Controllers;
 public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly IAiDecisionService _aiDecisionService;
 
-    public AssistanceRequestsController(ApplicationDbContext context)
+    public AssistanceRequestsController(ApplicationDbContext context, IAiDecisionService aiDecisionService)
     {
         _context = context;
+        _aiDecisionService = aiDecisionService;
     }
 
     [HttpPost]
@@ -37,12 +40,18 @@ public class AssistanceRequestsController : ControllerBase
             requesterId = authenticatedRequesterId;
         }
 
+        var aiSeverity = await _aiDecisionService.AnalyzeRequestUrgencyAsync(dto.Description);
+        if (!Enum.TryParse<CrisisSeverity>(aiSeverity, ignoreCase: true, out var severity))
+        {
+            return Problem("The AI decision service returned an invalid severity.");
+        }
+
         var request = new AssistanceRequest
         {
             RequesterId = requesterId,
             Title = dto.Title,
             Description = dto.Description,
-            Severity = dto.Severity,
+            Severity = severity,
             CrisisType = dto.CrisisType,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
@@ -54,6 +63,28 @@ public class AssistanceRequestsController : ControllerBase
         await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
+    }
+
+    [HttpPut("{id}/override-severity")]
+    [Authorize]
+    public async Task<ActionResult> OverrideSeverity(int id, [FromBody] string newSeverity)
+    {
+        if (!Enum.TryParse<CrisisSeverity>(newSeverity, ignoreCase: true, out var severity) ||
+            !Enum.IsDefined(severity))
+        {
+            return BadRequest("Severity must be one of: Low, Medium, High, or Critical.");
+        }
+
+        var request = await _context.AssistanceRequests.FindAsync(id);
+        if (request == null)
+        {
+            return NotFound();
+        }
+
+        request.Severity = severity;
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = "Request severity overridden successfully." });
     }
 
     [HttpGet]
