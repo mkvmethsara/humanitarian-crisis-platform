@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import CoordinatorDashboard from './components/CoordinatorDashboard';
 import Login from './components/Login';
+import ShelterDashboard from './components/ShelterDashboard';
 
 function App() {
   return (
@@ -11,6 +12,7 @@ function App() {
         <Route path='/' element={<CrisisReportingDashboard />} />
         <Route path='/login' element={<Login />} />
         <Route path='/coordinator' element={<CoordinatorDashboard />} />
+        <Route path='/shelters' element={<ShelterDashboard />} />
       </Routes>
     </BrowserRouter>
   );
