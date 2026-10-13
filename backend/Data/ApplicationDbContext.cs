@@ -12,6 +12,8 @@ public class ApplicationDbContext : DbContext
 
     public DbSet<User> Users { get; set; }
     public DbSet<AssistanceRequest> AssistanceRequests { get; set; }
+    public DbSet<AuditLog> AuditLogs { get; set; }
+    public DbSet<Shelter> Shelters { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -81,7 +81,26 @@ public class AssistanceRequestsController : ControllerBase
             return NotFound();
         }
 
+        var originalSeverity = request.Severity.ToString();
+        var userEmail = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue(JwtRegisteredClaimNames.Email)
+            ?? User.Identity?.Name;
+
+        if (string.IsNullOrWhiteSpace(userEmail))
+        {
+            return Unauthorized("The authenticated user email is missing from the token.");
+        }
+
         request.Severity = severity;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "SeverityOverride",
+            OldValue = originalSeverity,
+            NewValue = severity.ToString(),
+            UserEmail = userEmail
+        });
+
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Request severity overridden successfully." });
