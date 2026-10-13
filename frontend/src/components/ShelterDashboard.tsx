@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
+import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import 'leaflet/dist/leaflet.css';
 
 interface Shelter {
   id: number;
   name: string;
+  latitude: number;
+  longitude: number;
   totalCapacity: number;
   currentOccupancy: number;
   contactNumber: string;
@@ -210,6 +214,23 @@ export default function ShelterDashboard() {
           ))}
         </tbody>
       </table>
+      <MapContainer center={[6.8412, 80.0034]} zoom={10} style={{ height: '400px', width: '100%' }}>
+        <TileLayer
+          attribution='&copy; OpenStreetMap contributors'
+          url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+        />
+        {shelters.map((shelter) => (
+          <Marker key={shelter.id} position={[shelter.latitude, shelter.longitude]}>
+            <Popup>
+              <strong>{shelter.name}</strong>
+              <br />
+              Current Occupancy: {shelter.currentOccupancy}
+              <br />
+              Total Capacity: {shelter.totalCapacity}
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
     </main>
   );
 }
