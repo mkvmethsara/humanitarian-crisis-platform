@@ -4,6 +4,7 @@ import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import CoordinatorDashboard from './components/CoordinatorDashboard';
 import Login from './components/Login';
 import ShelterDashboard from './components/ShelterDashboard';
+import VolunteerDashboard from './components/VolunteerDashboard';
 
 function App() {
   return (
@@ -13,6 +14,7 @@ function App() {
         <Route path='/login' element={<Login />} />
         <Route path='/coordinator' element={<CoordinatorDashboard />} />
         <Route path='/shelters' element={<ShelterDashboard />} />
+        <Route path='/volunteers' element={<VolunteerDashboard />} />
       </Routes>
     </BrowserRouter>
   );
