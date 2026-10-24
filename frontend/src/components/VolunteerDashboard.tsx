@@ -3,6 +3,7 @@ import axios from 'axios';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
 
 interface Volunteer {
   id: number;
@@ -32,7 +33,7 @@ const initialFormData: VolunteerFormData = {
   Longitude: '',
 };
 
-const volunteersEndpoint = 'http://localhost:5129/api/volunteers';
+const volunteersEndpoint = '/volunteers';
 
 export default function VolunteerDashboard() {
   // --- EXISTING STATE (Untouched) ---
@@ -46,7 +47,7 @@ export default function VolunteerDashboard() {
   // --- EXISTING LOGIC & API CALLS (Untouched) ---
   const fetchVolunteers = useCallback(async () => {
     try {
-      const response = await axios.get<Volunteer[]>(volunteersEndpoint);
+      const response = await axiosClient.get<Volunteer[]>(volunteersEndpoint);
       setVolunteers(response.data);
       setErrorMessage(null);
     } catch (error: unknown) {
@@ -86,7 +87,7 @@ export default function VolunteerDashboard() {
     setIsSubmitting(true);
 
     try {
-      await axios.post(
+      await axiosClient.post(
         volunteersEndpoint,
         {
           FullName: formData.FullName.trim(),

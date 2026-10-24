@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
 
 interface AssistanceRequestForm {
   title: string;
@@ -70,7 +70,7 @@ export default function CrisisReportingDashboard() {
   useEffect(() => {
     const fetchShelters = async () => {
       try {
-        const response = await axios.get<Shelter[]>('http://localhost:5129/api/shelters');
+        const response = await axiosClient.get<Shelter[]>('/shelters');
         setShelters(response.data);
       } catch (error) {
         console.error('Failed to fetch public shelters:', error);
@@ -117,7 +117,7 @@ export default function CrisisReportingDashboard() {
 
     try {
       // CRITICAL PIVOT: Unauthenticated request, NO JWT Bearer token included
-      await axios.post('http://localhost:5129/api/assistancerequests', payload);
+      await axiosClient.post('/assistancerequests', payload);
 
       setFeedback({
         message: 'Assistance request submitted successfully. Help is on the way.',

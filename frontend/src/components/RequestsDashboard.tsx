@@ -4,6 +4,7 @@ import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
 
 interface AssistanceRequest {
   id: number;
@@ -90,8 +91,8 @@ export default function RequestsDashboard() {
 
     const fetchRequests = async () => {
       try {
-        const response = await axios.get<AssistanceRequest[]>(
-          'http://localhost:5129/api/assistancerequests',
+        const response = await axiosClient.get<AssistanceRequest[]>(
+          '/assistancerequests',
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
@@ -131,7 +132,7 @@ export default function RequestsDashboard() {
     }
 
     try {
-      await axios.put(`http://localhost:5129/api/assistancerequests/${id}/override-severity`, newSeverity, {
+      await axiosClient.put(`/assistancerequests/${id}/override-severity`, newSeverity, {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',

@@ -1,9 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useContext, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
+import { AuthContext } from '../context/AuthContext';
+import axiosClient from '../api/axiosClient';
 
 export default function Login() {
   const navigate = useNavigate();
+  const auth = useContext(AuthContext);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -21,19 +24,16 @@ export default function Login() {
     setIsSubmitting(true);
 
     try {
-      const response = await axios.post<{ token: string }>(
-        'http://localhost:5129/api/auth/login',
-        {
-          email: email.trim(),
-          password,
-        },
-      );
+      const response = await axiosClient.post<{ token: string }>('/auth/login', {
+        email: email.trim(),
+        password,
+      });
 
       if (!response.data.token) {
         throw new Error('The login response did not include a JWT.');
       }
 
-      localStorage.setItem('jwt', response.data.token);
+      auth?.login(response.data.token);
       navigate('/coordinator');
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {

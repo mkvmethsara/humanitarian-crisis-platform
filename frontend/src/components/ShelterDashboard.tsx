@@ -3,6 +3,7 @@ import axios from 'axios';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
 
 interface Shelter {
   id: number;
@@ -45,7 +46,7 @@ export default function ShelterDashboard() {
   // --- EXISTING LOGIC & API CALLS (Untouched) ---
   const fetchShelters = useCallback(async () => {
     try {
-      const response = await axios.get<Shelter[]>('http://localhost:5129/api/shelters');
+      const response = await axiosClient.get<Shelter[]>('/shelters');
       setShelters(response.data);
       setErrorMessage(null);
     } catch (error: unknown) {
@@ -81,8 +82,8 @@ export default function ShelterDashboard() {
     setIsSubmitting(true);
 
     try {
-      await axios.post(
-        'http://localhost:5129/api/shelters',
+      await axiosClient.post(
+        '/shelters',
         {
           name: formData.name.trim(),
           latitude: Number(formData.latitude),

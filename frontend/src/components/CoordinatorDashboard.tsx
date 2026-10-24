@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import Sidebar from './Sidebar';
+import axiosClient from '../api/axiosClient';
 
 interface AssistanceRequest {
   severity: number;
@@ -23,8 +24,8 @@ export default function CoordinatorDashboard() {
 
     const fetchRequests = async () => {
       try {
-        const response = await axios.get<AssistanceRequest[]>(
-          'http://localhost:5129/api/assistancerequests',
+        const response = await axiosClient.get<AssistanceRequest[]>(
+          '/assistancerequests',
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
