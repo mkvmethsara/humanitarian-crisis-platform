@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import Sidebar from './Sidebar';
 import axiosClient from '../api/axiosClient';
+import { useSignalR } from '../hooks/useSignalR';
 
 interface AssistanceRequest {
   severity: number;
@@ -9,7 +10,9 @@ interface AssistanceRequest {
 
 export default function CoordinatorDashboard() {
   const token = localStorage.getItem('jwt');
+  const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [alerts, setAlerts] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(token !== null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
@@ -50,6 +53,21 @@ export default function CoordinatorDashboard() {
     void fetchRequests();
     return () => controller.abort();
   }, [token]);
+
+  useEffect(() => {
+    if (!connection) {
+      return;
+    }
+
+    connection.on('ReceiveEmergencyUpdate', (message: string) => {
+      console.log('Live Update:', message);
+      setAlerts((currentAlerts) => [...currentAlerts, message]);
+    });
+
+    return () => {
+      connection.off('ReceiveEmergencyUpdate');
+    };
+  }, [connection]);
 
   const criticalRequestsCount = requests.filter((request) => request.severity === 3).length;
 
@@ -110,7 +128,9 @@ export default function CoordinatorDashboard() {
                     <h3 className="font-bold text-slate-900">System Alerts &amp; Global Health</h3>
                     <p className="text-sm text-slate-500 mt-1">Centralized system health and operational alerts will appear here.</p>
                     <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                      All monitored services are operating normally.
+                      {alerts.map((alert, index) => (
+                        <p key={`${alert}-${index}`}>{alert}</p>
+                      ))}
                     </div>
                   </section>
 

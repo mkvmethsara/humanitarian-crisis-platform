@@ -4,6 +4,7 @@ using System.Text;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -57,6 +58,7 @@ public class AuthController : ControllerBase
         return Ok(new { message = "User registered successfully." });
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto request)
     {
