@@ -1,12 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
-using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Controllers;
@@ -18,26 +16,13 @@ public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly IAiDecisionService _aiDecisionService;
-    private readonly IHubContext<CrisisHub> _hubContext;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
-        IAiDecisionService aiDecisionService,
-        IHubContext<CrisisHub> hubContext)
+        IAiDecisionService aiDecisionService)
     {
         _context = context;
         _aiDecisionService = aiDecisionService;
-        _hubContext = hubContext;
-    }
-
-    [HttpPost("test-broadcast")]
-    public async Task<ActionResult> TestBroadcast()
-    {
-        await _hubContext.Clients.All.SendAsync(
-            "ReceiveEmergencyUpdate",
-            "Test emergency from backend!");
-
-        return Ok();
     }
 
     [HttpPost]
