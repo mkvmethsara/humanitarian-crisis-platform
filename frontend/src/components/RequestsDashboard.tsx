@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -18,6 +18,8 @@ interface AssistanceRequest {
   contactNumber: string | null;
 }
 
+type SeverityFilter = 'all' | number;
+
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
 const severityLabels: Record<number, string> = {
@@ -35,11 +37,30 @@ const severityValues: Record<string, number> = {
 };
 
 const severityColors: Record<number, string> = {
-  0: '#475569',
-  1: '#2563eb',
-  2: '#f97316',
-  3: '#dc2626',
+  0: '#94a3b8',
+  1: '#6aa9bc',
+  2: '#f59e0b',
+  3: '#ef4444',
 };
+
+const panelClass = 'rounded-xl border border-[#13283d] bg-[#0a1628]/70';
+const metricValueClass = 'mt-3 font-sans text-4xl font-bold leading-none tracking-tight tabular-nums';
+const metricTagClass = 'font-mono text-[9px] tracking-[0.15em] text-slate-500';
+const labelClass = 'font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500';
+
+const mapStyles = `
+  .requests-map .leaflet-container { background: #08111f; font-family: inherit; }
+  .requests-map .leaflet-tile-pane { filter: grayscale(0.8) brightness(0.5) sepia(0.4) hue-rotate(180deg) saturate(1.5); }
+  .requests-map .leaflet-control-attribution { background: rgb(5 11 23 / 75%); color: #64748b; font-size: 10px; }
+  .requests-map .leaflet-control-attribution a { color: #94a3b8; }
+  .requests-map .leaflet-popup-content-wrapper { background: #0b1729; color: #e2e8f0; border: 1px solid #1a3049; border-radius: 10px; box-shadow: 0 12px 32px rgb(0 0 0 / 45%); }
+  .requests-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
+  .requests-map .leaflet-popup-tip { background: #0b1729; border: 1px solid #1a3049; }
+  .requests-map .leaflet-popup-close-button { color: #64748b !important; }
+  .rq-marker { width: 26px; height: 26px; border-radius: 9999px; display: grid; place-items: center; background: color-mix(in srgb, var(--marker) 16%, transparent); border: 1px solid color-mix(in srgb, var(--marker) 38%, transparent); transition: transform 200ms ease, background 200ms ease; }
+  .rq-marker-dot { width: 10px; height: 10px; border-radius: 9999px; background: var(--marker); box-shadow: 0 0 0 2px #08111f; }
+  .rq-marker.is-selected { transform: scale(1.35); background: color-mix(in srgb, var(--marker) 28%, transparent); }
+`;
 
 const parseLocation = (location: string | undefined): [number, number] | null => {
   if (!location) {
@@ -59,20 +80,26 @@ const getRequestPosition = (request: AssistanceRequest): [number, number] =>
 
 const getSeverityBadgeColor = (severity: number) => {
   switch (severity) {
-    case 3: return 'bg-red-100 text-red-700 border-red-200';
-    case 2: return 'bg-orange-100 text-orange-700 border-orange-200';
-    case 1: return 'bg-blue-100 text-blue-700 border-blue-200';
-    default: return 'bg-slate-100 text-slate-700 border-slate-200';
+    case 3: return 'bg-red-500/10 text-red-300 border-red-500/25';
+    case 2: return 'bg-amber-500/10 text-amber-300 border-amber-500/25';
+    case 1: return 'bg-[#6aa9bc]/10 text-[#a9cdd8] border-[#6aa9bc]/25';
+    default: return 'bg-slate-500/10 text-slate-300 border-slate-500/25';
   }
 };
 
-const getSeverityIcon = (severity: number) =>
+const getSeverityIcon = (severity: number, isSelected: boolean) =>
   L.divIcon({
     className: 'severity-marker',
-    html: `<span style="display:block;width:18px;height:18px;border-radius:9999px;background:${severityColors[severity] ?? severityColors[0]};border:3px solid white;box-shadow:0 1px 4px rgb(15 23 42 / 45%)"></span>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
+    html: `<span class="rq-marker${isSelected ? ' is-selected' : ''}" style="--marker:${severityColors[severity] ?? severityColors[0]}"><span class="rq-marker-dot"></span></span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -14],
   });
+
+const formatCoordinates = ([lat, lng]: [number, number]) =>
+  `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
+
+const formatRequestId = (id: number) => `REQ-${String(id).padStart(4, '0')}`;
 
 export default function RequestsDashboard() {
   const token = localStorage.getItem('jwt');
@@ -81,6 +108,9 @@ export default function RequestsDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
   );
+  const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+  const [map, setMap] = useState<L.Map | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,125 +191,188 @@ export default function RequestsDashboard() {
 
   const criticalRequestsCount = requests.filter((request) => request.severity === 3).length;
 
+  const severityCounts = useMemo(
+    () =>
+      [3, 2, 1, 0].map((severity) => ({
+        severity,
+        count: requests.filter((request) => request.severity === severity).length,
+      })),
+    [requests],
+  );
+
+  const priorityQueue = useMemo(
+    () => [...requests].sort((a, b) => b.severity - a.severity || a.id - b.id).slice(0, 6),
+    [requests],
+  );
+
+  const filteredRequests =
+    severityFilter === 'all' ? requests : requests.filter((request) => request.severity === severityFilter);
+
+  const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
+
+  const focusRequest = (request: AssistanceRequest) => {
+    setSelectedRequestId(request.id);
+    map?.flyTo(getRequestPosition(request), Math.max(map.getZoom(), 11), { duration: 0.8 });
+  };
+
+  const resetMapView = () => {
+    setSelectedRequestId(null);
+    map?.flyTo(mapCenter, 7, { duration: 0.8 });
+  };
+
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 font-sans overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-[#050b17] font-sans text-slate-200">
+      <style>{mapStyles}</style>
       <Sidebar activeTab="requests" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="flex-1 flex flex-col overflow-hidden">
-        <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-6 flex-shrink-0">
-          <div className="text-sm text-slate-500 font-medium">
-            Human Aid <span className="mx-2">&gt;</span> <span className="text-slate-900 font-bold">Assistance Requests</span>
-          </div>
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium">
-              <span className="flex h-2 w-2 relative mr-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+      <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
+        <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-[#111f33] px-6">
+          <nav aria-label="Breadcrumb" className="font-mono text-[11px] uppercase tracking-[0.25em]">
+            <span className="text-slate-500">Human Aid</span>
+            <span className="mx-3 text-slate-600">/</span>
+            <span className="font-semibold text-cyan-400">Assistance Requests</span>
+          </nav>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em]">
+              <span className="relative mr-2 flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-50"></span>
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400"></span>
               </span>
-              System connected
-              <span className="ml-3 pl-3 border-l border-slate-200 text-slate-500">Prototype</span>
+              <span className="font-semibold text-cyan-300">System connected</span>
+              <span className="ml-3 border-l border-[#1a3049] pl-3 text-slate-500">Prototype</span>
             </div>
-            <div className="flex items-center space-x-3 pl-4 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">AN</div>
+            <div className="flex items-center gap-3 border-l border-[#111f33] pl-4">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
+                AN
+              </div>
               <div className="hidden md:block">
-                <div className="text-sm font-bold text-slate-900">Anjali Nirmala</div>
-                <div className="text-xs text-slate-500">Emergency Coordinator</div>
+                <div className="text-sm font-semibold text-slate-100">Anjali Nirmala</div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Emergency Coordinator</div>
               </div>
             </div>
           </div>
         </header>
 
         <div className="flex-1 overflow-auto scroll-smooth p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto space-y-6">
-            <div className="flex justify-between items-end">
+          <div className="mx-auto max-w-7xl space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">Assistance Requests</h2>
-                <p className="text-slate-500 mt-1">Review incoming requests, adjust severity, and view reported locations.</p>
+                <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-500/80">{'// Theater: Western Province'}</p>
+                <h1 className="mt-2 text-2xl font-medium text-slate-50">Assistance Requests</h1>
+                <p className="mt-1 text-sm text-slate-400">Review incoming requests, adjust severity, and view reported locations.</p>
               </div>
+              {criticalRequestsCount > 0 && (
+                <div className="flex items-center gap-2 rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-red-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
+                  {criticalRequestsCount} critical incidents active
+                </div>
+              )}
             </div>
 
-            {isLoading && <div className="p-4 bg-blue-50 text-blue-700 rounded-lg">Loading assistance requests...</div>}
-            {errorMessage && <div className="p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">{errorMessage}</div>}
+            {isLoading && (
+              <div role="status" className={`${panelClass} flex items-center gap-3 p-4 text-sm text-slate-300`}>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-400" aria-hidden="true"></span>
+                Loading assistance requests...
+              </div>
+            )}
+            {errorMessage && (
+              <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-300">
+                {errorMessage}
+              </div>
+            )}
 
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-white border border-slate-200 rounded-xl p-5">
-                  <p className="text-sm text-slate-500">Total requests</p>
-                  <p className="mt-2 text-3xl font-bold text-slate-900">{requests.length}</p>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className={`${panelClass} p-5`}>
+                  <div className="flex items-start justify-between">
+                    <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Total requests</p>
+                    <span className={metricTagClass}>REQ-ALL</span>
+                  </div>
+                  <p className={`${metricValueClass} text-slate-50`}>{String(requests.length).padStart(2, '0')}</p>
+                  <div className="mt-4 flex h-1 overflow-hidden rounded-full bg-[#13283d]" aria-hidden="true">
+                    {severityCounts.map(({ severity, count }) =>
+                      count > 0 ? (
+                        <span
+                          key={severity}
+                          style={{ width: `${(count / requests.length) * 100}%`, backgroundColor: severityColors[severity] }}
+                        ></span>
+                      ) : null,
+                    )}
+                  </div>
+                  <div className="mt-2 flex justify-between font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">
+                    {severityCounts.map(({ severity, count }) => (
+                      <span key={severity}>
+                        <span style={{ color: severityColors[severity] }}>{severityLabels[severity].charAt(0)}</span> {count}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-5">
-                  <p className="text-sm text-slate-500">Critical requests</p>
-                  <p className="mt-2 text-3xl font-bold text-red-600">{criticalRequestsCount}</p>
+                <div className={`${panelClass} p-5`}>
+                  <div className="flex items-start justify-between">
+                    <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Critical requests</p>
+                    <span className={metricTagClass}>SEV-3</span>
+                  </div>
+                  <p className={`${metricValueClass} ${criticalRequestsCount > 0 ? 'text-red-300' : 'text-slate-50'}`}>
+                    {String(criticalRequestsCount).padStart(2, '0')}
+                  </p>
+                  <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500">
+                    {criticalRequestsCount > 0 ? 'Immediate dispatch required' : 'No critical requests'}
+                  </p>
                 </div>
-                <div className="bg-white border border-slate-200 rounded-xl p-5">
-                  <p className="text-sm text-slate-500">Requests on map</p>
-                  <p className="mt-2 text-3xl font-bold text-blue-600">{requests.length}</p>
+                <div className={`${panelClass} p-5`}>
+                  <div className="flex items-start justify-between">
+                    <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Requests on map</p>
+                    <span className={metricTagClass}>GEO-TRK</span>
+                  </div>
+                  <p className={`${metricValueClass} text-slate-50`}>{String(requests.length).padStart(2, '0')}</p>
+                  <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500">
+                    <span className="text-amber-300/90">{severityCounts[1].count}</span> high
+                    <span className="mx-2 text-slate-600">·</span>
+                    <span className="text-[#a9cdd8]">{severityCounts[2].count + severityCounts[3].count}</span> stable
+                  </p>
                 </div>
               </div>
             )}
 
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                <section id="requests-table" className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-200">
-                    <h3 className="font-bold text-slate-900">Assistance requests</h3>
-                    <p className="text-sm text-slate-500 mt-1">Review incoming requests and adjust their severity.</p>
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <section aria-labelledby="map-heading" className={`${panelClass} overflow-hidden`}>
+                  <div className="flex items-start justify-between border-b border-[#13283d] px-5 py-4">
+                    <div>
+                      <h2 id="map-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Live Request Map</h2>
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">Severity-coded geographic view of reported needs</p>
+                    </div>
+                    <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>
+                      Live
+                    </span>
                   </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-slate-50 text-slate-500">
-                        <tr>
-                          <th scope="col" className="px-5 py-3 font-semibold">Request</th>
-                          <th scope="col" className="px-5 py-3 font-semibold">Severity</th>
-                          <th scope="col" className="px-5 py-3 font-semibold">Contact</th>
-                          <th scope="col" className="px-5 py-3 font-semibold">Override</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {requests.map((request) => (
-                          <tr key={request.id}>
-                            <td className="px-5 py-4">
-                              <p className="font-semibold text-slate-900">{request.title}</p>
-                              <p className="text-xs text-slate-500 mt-1">{request.crisisType}</p>
-                            </td>
-                            <td className="px-5 py-4">
-                              <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${getSeverityBadgeColor(request.severity)}`}>
-                                {severityLabels[request.severity] ?? request.severity}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-slate-600">{request.contactNumber || 'Not provided'}</td>
-                            <td className="px-5 py-4">
-                              <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
-                              <select
-                                id={`severity-${request.id}`}
-                                value={severityLabels[request.severity] ?? ''}
-                                onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
-                                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                              >
-                                {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
-                              </select>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {requests.length === 0 && <p className="p-5 text-sm text-slate-500">No assistance requests found.</p>}
-                  </div>
-                </section>
 
-                <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-200">
-                    <h3 className="font-bold text-slate-900">Request locations</h3>
-                    <p className="text-sm text-slate-500 mt-1">Severity-coded geographic view of reported assistance needs.</p>
-                  </div>
-                  <div className="h-[520px]">
-                    <MapContainer center={mapCenter} zoom={7} className="h-full w-full">
+                  <div className="requests-map relative h-[540px]">
+                    <MapContainer
+                      ref={setMap}
+                      center={mapCenter}
+                      zoom={7}
+                      zoomControl={false}
+                      className="h-full w-full"
+                    >
                       <TileLayer
-                        attribution="&copy; OpenStreetMap contributors"
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={16}
+                      />
+                      <TileLayer
+                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+                        maxZoom={16}
                       />
                       {requests.map((request) => (
-                        <Marker key={request.id} position={getRequestPosition(request)} icon={getSeverityIcon(request.severity)}>
+                        <Marker
+                          key={request.id}
+                          position={getRequestPosition(request)}
+                          icon={getSeverityIcon(request.severity, request.id === selectedRequestId)}
+                          eventHandlers={{ click: () => setSelectedRequestId(request.id) }}
+                        >
                           <Popup>
                             <strong>{request.title}</strong>
                             <br />
@@ -288,21 +381,256 @@ export default function RequestsDashboard() {
                         </Marker>
                       ))}
                     </MapContainer>
+
+                    <div className="pointer-events-none absolute inset-0 z-[500] p-4">
+                      <div className="pointer-events-auto absolute left-4 top-4 w-40 rounded-lg border border-[#1a3049] bg-[#08111f]/85 p-3 backdrop-blur-sm">
+                        <p className={labelClass}>Severity level</p>
+                        <ul className="mt-2.5 space-y-2">
+                          {Object.entries(severityLabels).reverse().map(([severity, label]) => (
+                            <li key={severity} className="flex items-center justify-between text-xs text-slate-300">
+                              <span className="flex items-center gap-2">
+                                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: severityColors[Number(severity)] }}></span>
+                                {label}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {severityCounts.find((entry) => entry.severity === Number(severity))?.count ?? 0}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="pointer-events-auto absolute right-4 top-4 flex flex-col gap-2">
+                        <MapControlButton label="Zoom in" onClick={() => map?.zoomIn()}>
+                          <path d="M12 5v14M5 12h14" />
+                        </MapControlButton>
+                        <MapControlButton label="Zoom out" onClick={() => map?.zoomOut()}>
+                          <path d="M5 12h14" />
+                        </MapControlButton>
+                        <MapControlButton label="Reset map view" onClick={resetMapView}>
+                          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                          <path d="M3 3v5h5" />
+                        </MapControlButton>
+                      </div>
+
+                      {selectedRequest && (
+                        <div className="pointer-events-auto absolute bottom-8 left-4 w-72 rounded-lg border border-[#1a3049] bg-[#08111f]/90 p-4 backdrop-blur-sm">
+                          <div className="flex items-start justify-between gap-3">
+                            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-400">
+                              {formatRequestId(selectedRequest.id)}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedRequestId(null)}
+                              className="-mr-1 -mt-1 rounded p-1 text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-300"
+                              aria-label="Close request details"
+                            >
+                              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                <path d="M18 6 6 18M6 6l12 12" />
+                              </svg>
+                            </button>
+                          </div>
+                          <p className="mt-1.5 text-sm font-semibold text-slate-100">{selectedRequest.title}</p>
+                          <dl className="mt-3 space-y-1.5 text-xs">
+                            <DetailRow label="Type" value={selectedRequest.crisisType} />
+                            <DetailRow
+                              label="Severity"
+                              value={severityLabels[selectedRequest.severity] ?? String(selectedRequest.severity)}
+                              color={severityColors[selectedRequest.severity]}
+                            />
+                            <DetailRow label="Contact" value={selectedRequest.contactNumber || 'Not provided'} />
+                            <DetailRow label="Position" value={formatCoordinates(getRequestPosition(selectedRequest))} mono />
+                          </dl>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-4 px-5 py-3 text-xs text-slate-600">
-                    {Object.entries(severityLabels).reverse().map(([severity, label]) => (
-                      <span key={severity} className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: severityColors[Number(severity)] }}></span>
-                        {label}
-                      </span>
-                    ))}
+                </section>
+
+                <section aria-labelledby="queue-heading" className={`${panelClass} flex flex-col overflow-hidden`}>
+                  <div className="border-b border-[#13283d] px-5 py-4">
+                    <h2 id="queue-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Priority Queue</h2>
+                    <p className="mt-1 font-mono text-[11px] text-slate-500">Highest severity first</p>
                   </div>
+                  <ul className="flex-1 divide-y divide-[#102236]">
+                    {priorityQueue.map((request) => {
+                      const isSelected = request.id === selectedRequestId;
+                      return (
+                        <li key={request.id}>
+                          <button
+                            type="button"
+                            onClick={() => focusRequest(request)}
+                            aria-pressed={isSelected}
+                            className={`flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors ${
+                              isSelected ? 'bg-cyan-400/[0.06]' : 'hover:bg-white/[0.02]'
+                            }`}
+                          >
+                            <span
+                              className="h-8 w-1 flex-shrink-0 rounded-full"
+                              style={{ backgroundColor: severityColors[request.severity] ?? severityColors[0] }}
+                              aria-hidden="true"
+                            ></span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-slate-200">{request.title}</span>
+                              <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                                {formatRequestId(request.id)} · {request.crisisType}
+                              </span>
+                            </span>
+                            <SeverityBadge severity={request.severity} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {priorityQueue.length === 0 && <li className="px-5 py-4 text-sm text-slate-500">No requests in queue.</li>}
+                  </ul>
                 </section>
               </div>
             )}
+
+            {!isLoading && !errorMessage && (
+              <section id="requests-table" aria-labelledby="table-heading" className={`${panelClass} overflow-hidden`}>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#13283d] px-5 py-4">
+                  <div>
+                    <h2 id="table-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Assistance Requests</h2>
+                    <p className="mt-1 font-mono text-[11px] text-slate-500">Review incoming requests and adjust their severity</p>
+                  </div>
+                  <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-lg border border-[#13283d] bg-[#08111f] p-1">
+                    {(['all', 3, 2, 1, 0] as SeverityFilter[]).map((filter) => {
+                      const isActive = severityFilter === filter;
+                      return (
+                        <button
+                          key={filter}
+                          type="button"
+                          onClick={() => setSeverityFilter(filter)}
+                          aria-pressed={isActive}
+                          className={`rounded-md px-3 py-1 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors ${
+                            isActive ? 'bg-[#13283d] text-slate-100' : 'text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          {filter === 'all' ? 'All' : severityLabels[filter]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-[#13283d] bg-[#08111f]/60">
+                      <tr>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Request</th>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Severity</th>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Location</th>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Contact</th>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Override</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#102236]">
+                      {filteredRequests.map((request) => {
+                        const isSelected = request.id === selectedRequestId;
+                        return (
+                          <tr
+                            key={request.id}
+                            className={`transition-colors ${isSelected ? 'bg-cyan-400/[0.05]' : 'hover:bg-white/[0.02]'}`}
+                          >
+                            <td className="px-5 py-3.5">
+                              <button
+                                type="button"
+                                onClick={() => focusRequest(request)}
+                                className="group text-left"
+                              >
+                                <span className="block font-medium text-slate-100 group-hover:text-cyan-300">{request.title}</span>
+                                <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                                  {formatRequestId(request.id)} · {request.crisisType}
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <SeverityBadge severity={request.severity} />
+                            </td>
+                            <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs text-slate-400">
+                              {formatCoordinates(getRequestPosition(request))}
+                            </td>
+                            <td className="whitespace-nowrap px-5 py-3.5 text-slate-300">
+                              {request.contactNumber ? (
+                                <a href={`tel:${request.contactNumber}`} className="font-mono text-xs hover:text-cyan-300">
+                                  {request.contactNumber}
+                                </a>
+                              ) : (
+                                <span className="text-xs text-slate-500">Not provided</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
+                              <select
+                                id={`severity-${request.id}`}
+                                value={severityLabels[request.severity] ?? ''}
+                                onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
+                                className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                              >
+                                {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {filteredRequests.length === 0 && (
+                    <p className="p-5 text-sm text-slate-500">
+                      {requests.length === 0 ? 'No assistance requests found.' : 'No requests match this severity.'}
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
           </div>
         </div>
+
+        <footer className="flex h-9 flex-shrink-0 items-center justify-between border-t border-[#111f33] px-6 font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">
+          <span>Data source: Assistance requests API</span>
+          <span className="flex items-center gap-2">
+            Realtime feed
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" aria-hidden="true"></span>
+            <span className="text-cyan-400">On</span>
+          </span>
+        </footer>
       </main>
+    </div>
+  );
+}
+
+function SeverityBadge({ severity }: { severity: number }) {
+  return (
+    <span className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${getSeverityBadgeColor(severity)}`}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: severityColors[severity] ?? severityColors[0] }} aria-hidden="true"></span>
+      {severityLabels[severity] ?? severity}
+    </span>
+  );
+}
+
+function MapControlButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1a3049] bg-[#08111f]/85 text-slate-300 backdrop-blur-sm transition-colors hover:bg-[#0f1f35] hover:text-slate-100"
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {children}
+      </svg>
+    </button>
+  );
+}
+
+function DetailRow({ label, value, color, mono }: { label: string; value: string; color?: string; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-slate-500">{label}</dt>
+      <dd className={`truncate text-right ${mono ? 'font-mono text-[11px]' : ''} text-slate-200`} style={color ? { color } : undefined}>
+        {value}
+      </dd>
     </div>
   );
 }

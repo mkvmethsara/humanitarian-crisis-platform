@@ -54,35 +54,26 @@ export default function Login() {
   };
 
   return (
-    <main
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        minHeight: '100vh',
-        padding: '2rem',
-      }}
-    >
+    <main className='min-h-screen flex items-center justify-center bg-[#050b17] relative overflow-hidden font-sans'>
+      <div className='pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_100%_100%_at_50%_50%,#000_60%,transparent_100%)]' aria-hidden='true'></div>
+      <div className='absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-cyan-500/20 rounded-full blur-[120px] pointer-events-none' aria-hidden='true'></div>
       <section
         aria-labelledby='login-title'
-        style={{
-          width: '100%',
-          maxWidth: '420px',
-          padding: '2rem',
-          border: '1px solid #dfe3e8',
-          borderRadius: '12px',
-          background: '#fff',
-          textAlign: 'center',
-          boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)',
-        }}
+        className='relative z-10 w-[360px] bg-[#0a1628]/90 border border-[#13283d] rounded-2xl backdrop-blur-xl p-6 shadow-2xl'
       >
-        <h1 id='login-title' style={{ fontSize: '2rem', margin: '0 0 0.75rem' }}>
+        <p className='font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-400/80 mb-2'>
+          // SECURE SYSTEM ACCESS
+        </p>
+        <h1 id='login-title' className='mb-3 text-3xl font-semibold text-slate-200'>
           Login
         </h1>
-        <p style={{ marginBottom: '1.5rem' }}>Sign in to access your coordinator dashboard.</p>
+        <p className='mb-6 text-slate-400'>Sign in to access your coordinator dashboard.</p>
 
-        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1rem', textAlign: 'left' }}>
+        <form onSubmit={handleSubmit} className='grid gap-4 text-left'>
           <div>
-            <label htmlFor='email'>Email</label>
+            <label htmlFor='email' className='text-sm text-slate-400'>
+              Email
+            </label>
             <input
               id='email'
               type='email'
@@ -90,13 +81,15 @@ export default function Login() {
               onChange={(event) => setEmail(event.target.value)}
               autoComplete='email'
               placeholder='you@example.com'
-              style={{ width: '100%', padding: '0.75rem', marginTop: '0.35rem' }}
+              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
               required
             />
           </div>
 
           <div>
-            <label htmlFor='password'>Password</label>
+            <label htmlFor='password' className='text-sm text-slate-400'>
+              Password
+            </label>
             <input
               id='password'
               type='password'
@@ -104,7 +97,7 @@ export default function Login() {
               onChange={(event) => setPassword(event.target.value)}
               autoComplete='current-password'
               placeholder='Enter your password'
-              style={{ width: '100%', padding: '0.75rem', marginTop: '0.35rem' }}
+              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
               required
             />
           </div>
@@ -112,12 +105,7 @@ export default function Login() {
           {errorMessage && (
             <div
               role='alert'
-              style={{
-                padding: '0.75rem 1rem',
-                borderRadius: '8px',
-                background: '#fdecea',
-                color: '#b71c1c',
-              }}
+              className='rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300'
             >
               {errorMessage}
             </div>
@@ -126,14 +114,16 @@ export default function Login() {
           <button
             type='submit'
             disabled={isSubmitting}
-            style={{ padding: '0.85rem 1rem', cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
+            className='w-full mt-6 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono text-xs font-bold tracking-widest uppercase rounded-lg py-3 transition-colors shadow-[0_0_15px_rgba(6,182,212,0.2)] disabled:cursor-not-allowed disabled:opacity-60'
           >
             {isSubmitting ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p style={{ marginTop: '1.5rem' }}>
-          <Link to='/'>Return to crisis reporting</Link>
+        <p className='mt-6 text-center'>
+          <Link to='/' className='text-slate-500 hover:text-cyan-400'>
+            Return to crisis reporting
+          </Link>
         </p>
       </section>
     </main>

@@ -1,0 +1,721 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import axios from 'axios';
+import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import Sidebar from './Sidebar';
+import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
+
+interface Volunteer {
+  id: number;
+  fullName: string;
+  contactNumber: string;
+  skills: string;
+  isAvailable: boolean;
+  latitude: number;
+  longitude: number;
+}
+
+interface VolunteerFormData {
+  FullName: string;
+  ContactNumber: string;
+  Skills: string;
+  IsAvailable: boolean;
+  Latitude: string;
+  Longitude: string;
+}
+
+const initialFormData: VolunteerFormData = {
+  FullName: '',
+  ContactNumber: '',
+  Skills: '',
+  IsAvailable: true,
+  Latitude: '',
+  Longitude: '',
+};
+
+const volunteersEndpoint = '/volunteers';
+
+export default function VolunteerDashboard() {
+  // --- EXISTING STATE (Preserved) ---
+  const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
+  const [formData, setFormData] = useState<VolunteerFormData>(initialFormData);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+
+  // --- EXISTING LOGIC & API CALLS (Preserved) ---
+  const fetchVolunteers = useCallback(async () => {
+    try {
+      const response = await axiosClient.get<Volunteer[]>(volunteersEndpoint);
+      setVolunteers(response.data);
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to load volunteers:', error);
+      setErrorMessage('Unable to load volunteers. Please try again later.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchVolunteers();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchVolunteers]);
+
+  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { name, type, value, checked } = event.target;
+    setFormData((previous) => ({
+      ...previous,
+      [name]: type === 'checkbox' ? checked : value,
+    }));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitMessage(null);
+
+    const token = localStorage.getItem('jwt');
+    if (!token) {
+      setSubmitMessage('You must be logged in to register a volunteer.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      await axiosClient.post(
+        volunteersEndpoint,
+        {
+          FullName: formData.FullName.trim(),
+          ContactNumber: formData.ContactNumber.trim(),
+          Skills: formData.Skills.trim(),
+          IsAvailable: formData.IsAvailable,
+          Latitude: Number(formData.Latitude),
+          Longitude: Number(formData.Longitude),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      setFormData(initialFormData);
+      await fetchVolunteers();
+    } catch (error: unknown) {
+      console.error('Unable to register volunteer:', error);
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        setSubmitMessage('Your session has expired. Please log in again to register a volunteer.');
+      } else {
+        setSubmitMessage('Unable to register volunteer. Please check the form and try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // --- DERIVED METRICS FOR STAT CARDS ---
+  const totalVolunteers = volunteers.length;
+  const availableNow = volunteers.filter((v) => v.isAvailable).length;
+  const currentlyAssigned = totalVolunteers - availableNow;
+  const specialistCount = volunteers.filter(
+    (v) =>
+      v.skills.toLowerCase().includes('medical') ||
+      v.skills.toLowerCase().includes('rescue') ||
+      v.skills.toLowerCase().includes('technical'),
+  ).length;
+
+  return (
+    <div className="flex h-screen bg-[#050b17] text-slate-100 font-sans overflow-hidden">
+      {/* Global Leaflet Dark Popups Override */}
+      <style>{`
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+          background-color: #0b1325 !important;
+          color: #e2e8f0 !important;
+          border: 1px solid #1a2a47 !important;
+          border-radius: 6px !important;
+          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5) !important;
+        }
+        .leaflet-popup-close-button {
+          color: #94a3b8 !important;
+        }
+      `}</style>
+
+      {/* Sidebar Navigation */}
+      <Sidebar activeTab="volunteers" />
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col overflow-hidden bg-[#050b17]">
+        {/* Top Navbar */}
+        <header className="bg-[#070e1c] border-b border-[#14233d] h-14 flex items-center justify-between px-6 flex-shrink-0 z-20">
+          <div className="flex items-center space-x-2 text-xs font-mono tracking-wider">
+            <span className="text-slate-400">HUMAN AID</span>
+            <span className="text-slate-600">/</span>
+            <span className="text-cyan-400 font-semibold uppercase">Volunteer Operations</span>
+          </div>
+
+          <div className="flex items-center space-x-4">
+            {/* Live System Pill */}
+            <div className="flex items-center border border-[#1b2b48] bg-[#0b1426] rounded px-3 py-1 text-[11px] font-mono tracking-wider">
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 mr-2 animate-pulse" />
+              <span className="text-cyan-400 font-bold uppercase">System Connected</span>
+              <span className="mx-2 text-slate-700">|</span>
+              <span className="text-slate-400 uppercase">Prototype</span>
+            </div>
+
+            {/* User Profile */}
+            <div className="flex items-center space-x-3 pl-4 border-l border-[#14233d]">
+              <div className="w-7 h-7 rounded bg-[#101f3b] border border-[#20365f] text-cyan-400 flex items-center justify-center font-mono font-bold text-xs">
+                AN
+              </div>
+              <div className="hidden md:block">
+                <div className="text-xs font-semibold text-slate-200 leading-none">Anjali Nirmala</div>
+                <div className="text-[10px] font-mono text-slate-500 uppercase tracking-widest mt-1">
+                  Emergency Coordinator
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Scrollable Dashboard Body */}
+        <div className="flex-1 overflow-auto p-6 space-y-6 custom-scrollbar">
+          <div className="max-w-7xl mx-auto space-y-6">
+            
+            {/* Page Header */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+              <div>
+                <p className="text-[11px] font-mono tracking-widest text-cyan-400 uppercase font-semibold mb-1">
+                  // THEATER: WESTERN PROVINCE
+                </p>
+                <h1 className="text-2xl font-bold tracking-tight text-white">Volunteer Tracking</h1>
+                <p className="text-xs text-slate-400 mt-1">
+                  Coordinate volunteer availability, skills, and indicative deployment locations.
+                </p>
+              </div>
+
+              <div className="flex items-center space-x-3">
+                <span className="border border-red-900/40 bg-red-950/20 text-red-400 text-xs font-mono px-3 py-1 rounded inline-flex items-center">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-400 mr-2 animate-ping" />
+                  {availableNow} FIELD READY
+                </span>
+                <button
+                  onClick={() => document.getElementById('register-volunteer-form')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="bg-[#0f2442] hover:bg-[#153460] text-cyan-300 border border-cyan-500/30 text-xs font-mono uppercase tracking-wider py-2 px-4 rounded transition-colors flex items-center"
+                >
+                  <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  Register Volunteer
+                </button>
+              </div>
+            </div>
+
+            {/* Notifications & System States */}
+            {isLoading && (
+              <div className="p-3 bg-[#0a1529] border border-cyan-900/40 text-cyan-400 rounded text-xs font-mono flex items-center">
+                <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping mr-2" />
+                Querying database records...
+              </div>
+            )}
+            {errorMessage && (
+              <div className="p-3 bg-red-950/30 border border-red-800/40 text-red-300 rounded text-xs font-mono">
+                {errorMessage}
+              </div>
+            )}
+
+            {/* Stat Cards Grid */}
+            {!isLoading && !errorMessage && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Total Volunteers */}
+                <div className="bg-[#091122]/90 border border-[#162544] rounded-lg p-4 flex flex-col justify-between">
+                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                    <span>Total Volunteers</span>
+                    <span className="text-slate-600 font-bold">REQ-ALL</span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-mono font-bold text-white tracking-tight">
+                      {String(totalVolunteers).padStart(2, '0')}
+                    </div>
+                    <div className="w-full bg-[#14233f] h-1 rounded-full mt-3 overflow-hidden flex">
+                      <div className="bg-cyan-500 h-full" style={{ width: `${totalVolunteers ? (availableNow / totalVolunteers) * 100 : 0}%` }} />
+                      <div className="bg-amber-500 h-full" style={{ width: `${totalVolunteers ? (currentlyAssigned / totalVolunteers) * 100 : 0}%` }} />
+                    </div>
+                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
+                      <span>Roster size</span>
+                      <span className="text-slate-400">Verified</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Available Now */}
+                <div className="bg-[#091122]/90 border border-[#162544] rounded-lg p-4 flex flex-col justify-between">
+                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                    <span>Available / Standby</span>
+                    <span className="text-emerald-500 font-bold">STB-01</span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-mono font-bold text-emerald-400 tracking-tight">
+                      {String(availableNow).padStart(2, '0')}
+                    </div>
+                    <div className="w-full bg-[#14233f] h-1 rounded-full mt-3 overflow-hidden">
+                      <div
+                        className="bg-emerald-500 h-full"
+                        style={{ width: `${totalVolunteers ? (availableNow / totalVolunteers) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
+                      <span>Instant deployment</span>
+                      <span className="text-emerald-400">Ready</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Currently Assigned */}
+                <div className="bg-[#091122]/90 border border-[#162544] rounded-lg p-4 flex flex-col justify-between">
+                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                    <span>Active Deployments</span>
+                    <span className="text-amber-500 font-bold">DEP-02</span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-mono font-bold text-amber-300 tracking-tight">
+                      {String(currentlyAssigned).padStart(2, '0')}
+                    </div>
+                    <div className="w-full bg-[#14233f] h-1 rounded-full mt-3 overflow-hidden">
+                      <div
+                        className="bg-amber-500 h-full"
+                        style={{ width: `${totalVolunteers ? (currentlyAssigned / totalVolunteers) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
+                      <span>Field operations</span>
+                      <span className="text-amber-400">Assigned</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Specialist Volunteers */}
+                <div className="bg-[#091122]/90 border border-[#162544] rounded-lg p-4 flex flex-col justify-between">
+                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                    <span>Specialist Personnel</span>
+                    <span className="text-cyan-500 font-bold">SPC-TRK</span>
+                  </div>
+                  <div className="mt-3">
+                    <div className="text-3xl font-mono font-bold text-cyan-300 tracking-tight">
+                      {String(specialistCount).padStart(2, '0')}
+                    </div>
+                    <div className="w-full bg-[#14233f] h-1 rounded-full mt-3 overflow-hidden">
+                      <div
+                        className="bg-cyan-500 h-full"
+                        style={{ width: `${totalVolunteers ? (specialistCount / totalVolunteers) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
+                      <span>Medical / Rescue</span>
+                      <span className="text-cyan-400">Specialized</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Split Section: Map & Side Queue View */}
+            {!isLoading && !errorMessage && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Geographic Map Section (2 Columns) */}
+                <div className="lg:col-span-2 bg-[#091122]/90 border border-[#162544] rounded-lg overflow-hidden flex flex-col h-[460px]">
+                  <div className="px-4 py-3 border-b border-[#162544] flex justify-between items-center bg-[#070e1c]">
+                    <div>
+                      <h2 className="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+                        Indicative Deployment Map
+                      </h2>
+                      <p className="text-[11px] text-slate-500 font-mono">Geographic coordinates from verified registry</p>
+                    </div>
+                    <div className="flex items-center space-x-2 text-[10px] font-mono">
+                      <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
+                      <span className="text-cyan-400 tracking-wider">LIVE MAPPING</span>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 w-full bg-[#050b17] relative z-0">
+                    <MapContainer
+                      center={[6.8412, 80.0034]}
+                      zoom={10}
+                      style={{ height: '100%', width: '100%', background: '#050b17' }}
+                    >
+                      {/* Dark Matter tiles for authentic tactical command styling */}
+                      <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>'
+                        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                      />
+                      {volunteers
+                        .filter(
+                          (volunteer) =>
+                            Number.isFinite(volunteer.latitude) &&
+                            Number.isFinite(volunteer.longitude) &&
+                            volunteer.latitude !== 0 &&
+                            volunteer.longitude !== 0,
+                        )
+                        .map((volunteer) => (
+                          <Marker key={volunteer.id} position={[volunteer.latitude, volunteer.longitude]}>
+                            <Popup>
+                              <div className="p-1 space-y-1 text-xs">
+                                <div className="font-bold text-cyan-300 font-mono">{volunteer.fullName}</div>
+                                <div className="text-[11px] text-slate-300">
+                                  <span className="text-slate-500 font-mono">TEL: </span>
+                                  {volunteer.contactNumber}
+                                </div>
+                                <div className="text-[11px] text-slate-300">
+                                  <span className="text-slate-500 font-mono">SKILLS: </span>
+                                  {volunteer.skills}
+                                </div>
+                                <div className="mt-1">
+                                  <span
+                                    className={`inline-block px-2 py-0.5 text-[10px] rounded font-mono ${
+                                      volunteer.isAvailable
+                                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                        : 'bg-amber-950 text-amber-300 border border-amber-800'
+                                    }`}
+                                  >
+                                    {volunteer.isAvailable ? 'AVAILABLE' : 'DEPLOYED'}
+                                  </span>
+                                </div>
+                              </div>
+                            </Popup>
+                          </Marker>
+                        ))}
+                    </MapContainer>
+                  </div>
+                </div>
+
+                {/* Tactical Priority / Readiness Queue (1 Column) */}
+                <div className="bg-[#091122]/90 border border-[#162544] rounded-lg flex flex-col h-[460px] overflow-hidden">
+                  <div className="px-4 py-3 border-b border-[#162544] flex justify-between items-center bg-[#070e1c]">
+                    <div>
+                      <h2 className="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+                        Readiness Queue
+                      </h2>
+                      <p className="text-[11px] text-slate-500 font-mono">Fast dispatch prioritization</p>
+                    </div>
+                    <span className="text-[10px] font-mono text-cyan-400 bg-[#0f2442] px-2 py-0.5 rounded border border-cyan-500/30">
+                      {availableNow} READY
+                    </span>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">
+                    {volunteers.length === 0 ? (
+                      <div className="h-full flex items-center justify-center text-xs font-mono text-slate-500">
+                        No volunteer records active.
+                      </div>
+                    ) : (
+                      volunteers.map((v) => (
+                        <div
+                          key={v.id}
+                          className="bg-[#070e1c] border border-[#14233d] hover:border-[#1d335a] p-3 rounded transition-colors flex items-center justify-between"
+                        >
+                          <div className="min-w-0 pr-2">
+                            <div className="flex items-center space-x-2">
+                              <span className="font-semibold text-xs text-slate-200 truncate">{v.fullName}</span>
+                              <span className="text-[10px] font-mono text-slate-500">#{v.id.toString().padStart(4, '0')}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate mt-0.5">{v.skills}</div>
+                          </div>
+                          <div>
+                            {v.isAvailable ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950/60 text-emerald-400 border border-emerald-800/50 whitespace-nowrap">
+                                <span className="h-1 w-1 rounded-full bg-emerald-400 mr-1.5" />
+                                Standby
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-amber-950/60 text-amber-300 border border-amber-800/50 whitespace-nowrap">
+                                <span className="h-1 w-1 rounded-full bg-amber-400 mr-1.5" />
+                                Deployed
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Clean Data Table: Volunteer Personnel Directory */}
+            {!isLoading && !errorMessage && (
+              <div className="bg-[#091122]/90 border border-[#162544] rounded-lg overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#162544] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-[#070e1c]">
+                  <div>
+                    <h2 className="text-xs font-mono font-bold tracking-wider uppercase text-slate-200">
+                      Volunteer Registry & Roster
+                    </h2>
+                    <p className="text-[11px] text-slate-500 font-mono">
+                      Showing {totalVolunteers} authorized operational field personnel
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-mono tracking-wider uppercase text-cyan-400 bg-[#0f2442] px-2.5 py-1 rounded border border-cyan-500/30">
+                    Coordinator Managed
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#060c18] text-slate-400 border-b border-[#162544] font-mono uppercase tracking-wider text-[11px]">
+                      <tr>
+                        <th scope="col" className="px-5 py-3 font-semibold">Volunteer Name & Contact</th>
+                        <th scope="col" className="px-5 py-3 font-semibold">Specialized Skills</th>
+                        <th scope="col" className="px-5 py-3 font-semibold">Deployment Status</th>
+                        <th scope="col" className="px-5 py-3 font-semibold">Indicative Coordinates</th>
+                        <th scope="col" className="px-5 py-3 font-semibold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#132038]">
+                      {volunteers.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-8 text-center text-slate-500 font-mono">
+                            No volunteers currently registered.
+                          </td>
+                        </tr>
+                      ) : (
+                        volunteers.map((volunteer) => (
+                          <tr key={volunteer.id} className="hover:bg-[#0d1830]/50 transition-colors">
+                            {/* Volunteer info */}
+                            <td className="px-5 py-3.5">
+                              <p className="font-semibold text-slate-200 text-sm">{volunteer.fullName}</p>
+                              <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                                {volunteer.contactNumber}
+                              </p>
+                            </td>
+
+                            {/* Skills as subtle tags */}
+                            <td className="px-5 py-3.5">
+                              <div className="flex flex-wrap gap-1.5 max-w-sm">
+                                {volunteer.skills.split(',').map((skill, index) => (
+                                  <span
+                                    key={index}
+                                    className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono bg-[#0e1b33] text-slate-300 border border-[#1a3059]"
+                                  >
+                                    {skill.trim()}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+
+                            {/* Deployment status pill badges */}
+                            <td className="px-5 py-3.5">
+                              {volunteer.isAvailable ? (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-2" />
+                                  Standby (Available)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-amber-950/60 text-amber-300 border border-amber-800/40">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-2" />
+                                  Active (Deployed)
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Assignment / Location */}
+                            <td className="px-5 py-3.5">
+                              <div className="text-slate-300 font-medium">
+                                {volunteer.isAvailable ? 'Unassigned' : 'Theater En Route'}
+                              </div>
+                              <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                                {volunteer.latitude.toFixed(4)}, {volunteer.longitude.toFixed(4)}
+                              </div>
+                            </td>
+
+                            {/* Actions */}
+                            <td className="px-5 py-3.5 text-right font-mono">
+                              <button className="text-cyan-400 hover:text-cyan-300 font-medium text-xs transition-colors inline-flex items-center gap-1">
+                                <span>Details</span>
+                                <span aria-hidden="true">&rarr;</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {/* Registration Form Section */}
+            <div id="register-volunteer-form" className="bg-[#091122]/90 border border-[#162544] rounded-lg p-6">
+              <div className="mb-5 pb-3 border-b border-[#162544] flex justify-between items-center">
+                <div>
+                  <h2 className="text-sm font-mono font-bold tracking-wider uppercase text-slate-200">
+                    Register Personnel Profile
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Submit verified emergency response personnel into the central operations database.
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono uppercase text-slate-400">AUTH REQUIRED</span>
+              </div>
+
+              {submitMessage && (
+                <div
+                  className={`p-3 mb-5 rounded text-xs font-mono border ${
+                    submitMessage.includes('expired') || submitMessage.includes('Unable')
+                      ? 'bg-red-950/40 text-red-300 border-red-800/50'
+                      : 'bg-emerald-950/40 text-emerald-300 border-emerald-800/50'
+                  }`}
+                >
+                  {submitMessage}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div>
+                    <label htmlFor="FullName" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                      Full Name <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      id="FullName"
+                      name="FullName"
+                      type="text"
+                      required
+                      className="w-full bg-[#050b17] border border-[#1b2b48] rounded px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      placeholder="e.g. Dinuka Perera"
+                      value={formData.FullName}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="ContactNumber" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                      Contact Number <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      id="ContactNumber"
+                      name="ContactNumber"
+                      type="tel"
+                      required
+                      className="w-full bg-[#050b17] border border-[#1b2b48] rounded px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      placeholder="e.g. 07X XXX XXXX"
+                      value={formData.ContactNumber}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label htmlFor="Skills" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                      Specialized Skills (Comma separated) <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      id="Skills"
+                      name="Skills"
+                      type="text"
+                      required
+                      className="w-full bg-[#050b17] border border-[#1b2b48] rounded px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      placeholder="e.g. Medical, Rescue, Logistics, Water Safety"
+                      value={formData.Skills}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="Latitude" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                      Operational Latitude <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      id="Latitude"
+                      name="Latitude"
+                      type="number"
+                      step="any"
+                      required
+                      className="w-full bg-[#050b17] border border-[#1b2b48] rounded px-3 py-2 text-xs font-mono text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      placeholder="6.9271"
+                      value={formData.Latitude}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="Longitude" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+                      Operational Longitude <span className="text-red-400">*</span>
+                    </label>
+                    <input
+                      id="Longitude"
+                      name="Longitude"
+                      type="number"
+                      step="any"
+                      required
+                      className="w-full bg-[#050b17] border border-[#1b2b48] rounded px-3 py-2 text-xs font-mono text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                      placeholder="79.8612"
+                      value={formData.Longitude}
+                      onChange={handleInputChange}
+                    />
+                  </div>
+
+                  {/* Operational Availability Toggle */}
+                  <div className="md:col-span-2 flex items-center bg-[#060c18] border border-[#162544] rounded p-3.5">
+                    <label className="flex items-center cursor-pointer select-none">
+                      <div className="relative">
+                        <input
+                          name="IsAvailable"
+                          type="checkbox"
+                          className="sr-only"
+                          checked={formData.IsAvailable}
+                          onChange={handleInputChange}
+                        />
+                        <div
+                          className={`w-9 h-5 rounded-full transition-colors ${
+                            formData.IsAvailable ? 'bg-cyan-600' : 'bg-slate-700'
+                          }`}
+                        />
+                        <div
+                          className={`dot absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${
+                            formData.IsAvailable ? 'transform translate-x-4' : ''
+                          }`}
+                        />
+                      </div>
+                      <div className="ml-3">
+                        <span className="text-xs font-mono uppercase tracking-wide text-slate-200">
+                          Immediate Deployment Availability
+                        </span>
+                        <p className="text-[11px] text-slate-500">
+                          Sets operational status to standby for field assignments.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Form Action Buttons */}
+                <div className="pt-3 flex justify-end items-center space-x-3 border-t border-[#14233d]">
+                  <button
+                    type="button"
+                    onClick={() => setFormData(initialFormData)}
+                    className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-colors"
+                  >
+                    Clear Fields
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="bg-cyan-600 hover:bg-cyan-500 text-[#050b17] font-mono font-bold text-xs uppercase tracking-wider py-2 px-5 rounded shadow-sm focus:outline-none disabled:opacity-50 transition-colors flex items-center"
+                  >
+                    <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    {isSubmitting ? 'Registering...' : 'Register Personnel'}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
