@@ -1,0 +1,630 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import axios from 'axios';
+import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import Sidebar from './Sidebar';
+import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
+
+interface Shelter {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  totalCapacity: number;
+  currentOccupancy: number;
+  contactNumber: string;
+  isFull: boolean;
+}
+
+interface ShelterFormData {
+  name: string;
+  latitude: string;
+  longitude: string;
+  totalCapacity: string;
+  currentOccupancy: string;
+  contactNumber: string;
+}
+
+const initialFormData: ShelterFormData = {
+  name: '',
+  latitude: '',
+  longitude: '',
+  totalCapacity: '',
+  currentOccupancy: '',
+  contactNumber: '',
+};
+
+export default function ShelterDashboard() {
+  // --- EXISTING STATE (Preserved) ---
+  const [shelters, setShelters] = useState<Shelter[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [formData, setFormData] = useState<ShelterFormData>(initialFormData);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+
+  // --- EXISTING LOGIC & API CALLS (Preserved) ---
+  const fetchShelters = useCallback(async () => {
+    try {
+      const response = await axiosClient.get<Shelter[]>('/shelters');
+      setShelters(response.data);
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to load shelters:', error);
+      setErrorMessage('Unable to load shelters. Please try again later.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchShelters();
+  }, [fetchShelters]);
+
+  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitMessage(null);
+
+    const token = localStorage.getItem('jwt');
+    if (!token) {
+      setSubmitMessage('You must be logged in to create a shelter.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      await axiosClient.post(
+        '/shelters',
+        {
+          name: formData.name.trim(),
+          latitude: Number(formData.latitude),
+          longitude: Number(formData.longitude),
+          totalCapacity: Number(formData.totalCapacity),
+          currentOccupancy: Number(formData.currentOccupancy),
+          contactNumber: formData.contactNumber.trim(),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      setFormData(initialFormData);
+      await fetchShelters();
+    } catch (error: unknown) {
+      console.error('Unable to create shelter:', error);
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        setSubmitMessage('Your session has expired. Please log in again to create a shelter.');
+      } else {
+        setSubmitMessage('Unable to create shelter. Please check the form and try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // --- DERIVED METRICS FOR DASHBOARD CARDS ---
+  const totalShelters = shelters.length;
+  const availablePlaces = shelters.reduce((acc, s) => acc + Math.max(0, s.totalCapacity - s.currentOccupancy), 0);
+  const nearCapacityCount = shelters.filter((s) => {
+    const ratio = s.totalCapacity > 0 ? s.currentOccupancy / s.totalCapacity : 0;
+    return ratio >= 0.85 && ratio < 1 && !s.isFull;
+  }).length;
+  const fullSheltersCount = shelters.filter((s) => s.isFull || s.currentOccupancy >= s.totalCapacity).length;
+
+  const getAvailabilityStatus = (shelter: Shelter) => {
+    if (shelter.isFull || shelter.currentOccupancy >= shelter.totalCapacity) {
+      return {
+        label: 'Full',
+        badge: 'bg-rose-500/10 text-rose-400 border-rose-500/25',
+        dot: 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]',
+        bar: 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.5)]',
+      };
+    }
+    const ratio = shelter.totalCapacity > 0 ? shelter.currentOccupancy / shelter.totalCapacity : 0;
+    if (ratio >= 0.85) {
+      return {
+        label: 'Near Capacity',
+        badge: 'bg-amber-500/10 text-amber-400 border-amber-500/25',
+        dot: 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]',
+        bar: 'bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]',
+      };
+    }
+    return {
+      label: 'Available',
+      badge: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/25',
+      dot: 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]',
+      bar: 'bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.5)]',
+    };
+  };
+
+  return (
+    <div className="flex h-screen bg-[#0a0a0a] text-slate-100 font-sans overflow-hidden selection:bg-cyan-500/30 selection:text-cyan-200">
+      {/* Sidebar Component */}
+      <Sidebar activeTab="shelters" />
+
+      {/* Main Command Center Layout */}
+      <main className="flex-1 flex flex-col overflow-hidden bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(14,165,233,0.08),rgba(10,10,10,0))]">
+        
+        {/* Top Navbar */}
+        <header className="bg-[#0c1017]/80 backdrop-blur-md border-b border-cyan-950/40 h-16 flex items-center justify-between px-6 flex-shrink-0 z-20">
+          <div className="flex items-center space-x-3 text-xs tracking-wider font-mono">
+            <span className="text-slate-400 uppercase">Human Aid</span>
+            <span className="text-cyan-500">/</span>
+            <span className="text-cyan-400 font-semibold uppercase tracking-widest">Shelter Command Center</span>
+          </div>
+
+          <div className="flex items-center space-x-4">
+            {/* System Online Badge */}
+            <div className="flex items-center bg-[#0d141e] border border-cyan-500/30 rounded-lg px-3 py-1.5 text-xs font-mono">
+              <span className="flex h-2 w-2 relative mr-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]"></span>
+              </span>
+              <span className="text-cyan-300 font-medium tracking-wide">SYSTEM CONNECTED</span>
+              <span className="ml-3 pl-3 border-l border-white/10 text-slate-400 text-[10px] tracking-wider uppercase">
+                Prototype
+              </span>
+            </div>
+
+            {/* Operator Identifier */}
+            <div className="flex items-center space-x-3 pl-3 border-l border-white/10">
+              <div className="w-8 h-8 rounded-lg bg-cyan-950/60 border border-cyan-500/40 text-cyan-300 flex items-center justify-center font-mono font-bold text-xs shadow-[0_0_10px_rgba(6,182,212,0.15)]">
+                AN
+              </div>
+              <div className="hidden md:block">
+                <div className="text-xs font-bold text-slate-100">Anjali Nirmala</div>
+                <div className="text-[10px] font-mono text-cyan-500 uppercase tracking-wider">Emergency Coordinator</div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Dashboard Content Stream */}
+        <div className="flex-1 overflow-y-auto p-6 lg:p-8 space-y-6 scrollbar-thin scrollbar-thumb-cyan-950 scrollbar-track-transparent">
+          <div className="max-w-[1600px] mx-auto space-y-6">
+
+            {/* Operations Sub-Header */}
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-white/5">
+              <div>
+                <div className="text-[11px] font-mono font-semibold tracking-widest text-cyan-400 uppercase">
+                  // THEATER: WESTERN PROVINCE
+                </div>
+                <h1 className="text-2xl font-bold text-white tracking-tight mt-1">Shelter Operations Overview</h1>
+                <p className="text-xs text-slate-400 font-mono mt-1">
+                  Tactical logistics and real-time safe zone occupancy across response grid.
+                </p>
+              </div>
+
+              <div className="flex items-center space-x-3">
+                {fullSheltersCount > 0 && (
+                  <div className="inline-flex items-center px-3 py-1.5 rounded-lg border border-rose-500/30 bg-rose-950/30 text-rose-300 text-xs font-mono tracking-wider shadow-[0_0_12px_rgba(244,63,94,0.15)]">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 mr-2 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse"></span>
+                    SHELTERS AT CAPACITY
+                  </div>
+                )}
+                <button
+                  onClick={() => document.getElementById('register-form')?.scrollIntoView({ behavior: 'smooth' })}
+                  className="bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-mono font-bold tracking-wider uppercase text-xs py-2 px-4 rounded-lg flex items-center transition-all shadow-[0_0_20px_rgba(6,182,212,0.35)]"
+                >
+                  <svg className="w-3.5 h-3.5 mr-2 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                  Register Safe Shelter
+                </button>
+              </div>
+            </div>
+
+            {/* Loading & Error Alerts */}
+            {isLoading && (
+              <div className="p-4 bg-cyan-950/20 border border-cyan-500/30 rounded-xl font-mono text-xs text-cyan-300 flex items-center shadow-[0_0_15px_rgba(6,182,212,0.1)]">
+                <span className="animate-spin mr-3 inline-block w-4 h-4 border-2 border-cyan-400 border-t-transparent rounded-full"></span>
+                POLLING SHELTER TELEMETRY MATRIX...
+              </div>
+            )}
+            {errorMessage && (
+              <div className="p-4 bg-rose-950/30 border border-rose-500/40 rounded-xl font-mono text-xs text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.15)]">
+                {errorMessage}
+              </div>
+            )}
+
+            {/* Command Stat Cards Grid */}
+            {!isLoading && !errorMessage && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                
+                {/* Total Shelters Card */}
+                <div className="bg-[#0b121c]/70 backdrop-blur-md border border-cyan-500/20 rounded-xl p-5 shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:border-cyan-500/40 transition-colors">
+                  <div className="flex justify-between items-center text-[10px] font-mono tracking-wider text-slate-400 uppercase">
+                    <span>Registered Shelters</span>
+                    <span className="text-cyan-400 font-semibold">LOC-ALL</span>
+                  </div>
+                  <div className="text-4xl font-mono font-bold text-cyan-400 mt-2 tracking-tight">
+                    {String(totalShelters).padStart(2, '0')}
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                    <span>STATUS</span>
+                    <span className="text-cyan-300">ACTIVE COORD</span>
+                  </div>
+                </div>
+
+                {/* Available Places Card */}
+                <div className="bg-[#0b121c]/70 backdrop-blur-md border border-cyan-500/20 rounded-xl p-5 shadow-[0_0_20px_rgba(0,0,0,0.5)] hover:border-cyan-500/40 transition-colors">
+                  <div className="flex justify-between items-center text-[10px] font-mono tracking-wider text-slate-400 uppercase">
+                    <span>Total Bed Capacity Free</span>
+                    <span className="text-emerald-400 font-semibold">CAP-FREE</span>
+                  </div>
+                  <div className="text-4xl font-mono font-bold text-emerald-400 mt-2 tracking-tight">
+                    {String(availablePlaces).padStart(2, '0')}
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                    <span>AVAILABILITY</span>
+                    <span className="text-emerald-400">ACCEPTING ARRIVALS</span>
+                  </div>
+                </div>
+
+                {/* Near Capacity Warning Card */}
+                <div className="bg-[#0b121c]/70 backdrop-blur-md border border-amber-500/25 rounded-xl p-5 shadow-[0_0_20px_rgba(245,158,11,0.05)] hover:border-amber-500/40 transition-colors">
+                  <div className="flex justify-between items-center text-[10px] font-mono tracking-wider text-amber-400/80 uppercase">
+                    <span>Near Capacity (&ge;85%)</span>
+                    <span className="text-amber-400 font-semibold">WARN-CAP</span>
+                  </div>
+                  <div className="text-4xl font-mono font-bold text-amber-400 mt-2 tracking-tight">
+                    {String(nearCapacityCount).padStart(2, '0')}
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                    <span>THRESHOLD</span>
+                    <span className="text-amber-300">&gt; 85% OCCUPIED</span>
+                  </div>
+                </div>
+
+                {/* Full Shelters Red Alert Card */}
+                <div className="bg-[#140b0e]/70 backdrop-blur-md border border-rose-500/30 rounded-xl p-5 shadow-[0_0_25px_rgba(244,63,94,0.1)] hover:border-rose-500/50 transition-colors">
+                  <div className="flex justify-between items-center text-[10px] font-mono tracking-wider text-rose-400/80 uppercase">
+                    <span>Full Shelters</span>
+                    <span className="text-rose-400 font-semibold">SEV-CRIT</span>
+                  </div>
+                  <div className="text-4xl font-mono font-bold text-rose-400 mt-2 tracking-tight shadow-[0_0_10px_rgba(244,63,94,0.3)]">
+                    {String(fullSheltersCount).padStart(2, '0')}
+                  </div>
+                  <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] font-mono text-rose-400/80">
+                    <span>ACTION</span>
+                    <span className="text-rose-300 font-bold uppercase tracking-wider">REDIRECT INCOMING</span>
+                  </div>
+                </div>
+
+              </div>
+            )}
+
+            {/* Tactical Grid: Map & System Telemetry Bar */}
+            {!isLoading && !errorMessage && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                {/* Map Section (2 Columns) */}
+                <section className="lg:col-span-2 bg-[#0b121c]/70 backdrop-blur-md border border-cyan-500/20 rounded-xl shadow-[0_0_20px_rgba(0,0,0,0.4)] overflow-hidden flex flex-col h-[480px]">
+                  <div className="p-4 border-b border-cyan-950/50 bg-[#090e15]/90 flex justify-between items-center z-10">
+                    <div>
+                      <h3 className="text-xs font-mono font-bold text-white tracking-wider uppercase">
+                        GEOSPATIAL DEPLOYMENT GRID
+                      </h3>
+                      <p className="text-[11px] font-mono text-slate-400">Verified coordinate positions & safe perimeter</p>
+                    </div>
+                    <div className="flex items-center space-x-2 text-[11px] font-mono text-cyan-400 bg-cyan-950/40 border border-cyan-500/30 px-3 py-1 rounded-md">
+                      <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                      <span>6.9271°N, 79.8612°E</span>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 w-full relative z-0">
+                    <MapContainer
+                      center={[6.8412, 80.0034]}
+                      zoom={10}
+                      style={{ height: '100%', width: '100%', background: '#0a0a0a' }}
+                    >
+                      {/* Dark-mode Map Tiles */}
+                      <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                      />
+                      {shelters.map((shelter) => (
+                        <Marker key={shelter.id} position={[shelter.latitude, shelter.longitude]}>
+                          <Popup className="tactical-leaflet-popup">
+                            <div className="bg-[#0b121c] text-slate-200 font-mono text-xs p-1">
+                              <strong className="text-cyan-400 block mb-1">{shelter.name}</strong>
+                              <div>Occupancy: {shelter.currentOccupancy} / {shelter.totalCapacity}</div>
+                              <div className="text-[10px] text-slate-400 mt-1">Tel: {shelter.contactNumber}</div>
+                            </div>
+                          </Popup>
+                        </Marker>
+                      ))}
+                    </MapContainer>
+                  </div>
+                </section>
+
+                {/* Registration Form (1 Column) */}
+                <section id="register-form" className="bg-[#0b121c]/70 backdrop-blur-md border border-cyan-500/20 rounded-xl shadow-[0_0_20px_rgba(0,0,0,0.4)] p-5 flex flex-col justify-between">
+                  <div>
+                    <div className="pb-3 mb-4 border-b border-white/5 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-xs font-mono font-bold text-white tracking-wider uppercase">
+                          REGISTER SHELTER
+                        </h3>
+                        <p className="text-[11px] font-mono text-slate-400">Append safe coordinate to active theater</p>
+                      </div>
+                      <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/40 border border-cyan-500/20 px-2 py-0.5 rounded">
+                        REQ-INPUT
+                      </span>
+                    </div>
+
+                    {submitMessage && (
+                      <div
+                        className={`p-3 mb-4 rounded-lg border font-mono text-xs ${
+                          submitMessage.includes('expired') || submitMessage.includes('Unable')
+                            ? 'bg-rose-950/40 text-rose-300 border-rose-500/40'
+                            : 'bg-emerald-950/40 text-emerald-300 border-emerald-500/40'
+                        }`}
+                      >
+                        {submitMessage}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSubmit} className="space-y-3.5">
+                      <div>
+                        <label htmlFor="name" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                          Shelter Name <span className="text-cyan-400">*</span>
+                        </label>
+                        <input
+                          id="name"
+                          name="name"
+                          type="text"
+                          required
+                          value={formData.name}
+                          onChange={handleInputChange}
+                          placeholder="e.g. Kelaniya Sector Hub"
+                          className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="contactNumber" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                          Comm Contact <span className="text-cyan-400">*</span>
+                        </label>
+                        <input
+                          id="contactNumber"
+                          name="contactNumber"
+                          type="tel"
+                          required
+                          value={formData.contactNumber}
+                          onChange={handleInputChange}
+                          placeholder="e.g. 011 2 345 678"
+                          className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="totalCapacity" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                            Total Beds <span className="text-cyan-400">*</span>
+                          </label>
+                          <input
+                            id="totalCapacity"
+                            name="totalCapacity"
+                            type="number"
+                            min="0"
+                            required
+                            value={formData.totalCapacity}
+                            onChange={handleInputChange}
+                            className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="currentOccupancy" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                            Occupancy <span className="text-cyan-400">*</span>
+                          </label>
+                          <input
+                            id="currentOccupancy"
+                            name="currentOccupancy"
+                            type="number"
+                            min="0"
+                            required
+                            value={formData.currentOccupancy}
+                            onChange={handleInputChange}
+                            className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="latitude" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                            Latitude <span className="text-cyan-400">*</span>
+                          </label>
+                          <input
+                            id="latitude"
+                            name="latitude"
+                            type="number"
+                            step="any"
+                            required
+                            value={formData.latitude}
+                            onChange={handleInputChange}
+                            placeholder="6.9271"
+                            className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="longitude" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                            Longitude <span className="text-cyan-400">*</span>
+                          </label>
+                          <input
+                            id="longitude"
+                            name="longitude"
+                            type="number"
+                            step="any"
+                            required
+                            value={formData.longitude}
+                            onChange={handleInputChange}
+                            placeholder="79.8612"
+                            className="w-full bg-[#080d14] border border-cyan-950 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 text-slate-100 placeholder-slate-600 rounded-lg p-2.5 text-xs font-mono transition-all outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-2">
+                        <button
+                          type="submit"
+                          disabled={isSubmitting}
+                          className="w-full bg-cyan-500 hover:bg-cyan-400 text-black font-mono font-bold tracking-widest uppercase py-2.5 px-4 rounded-lg shadow-[0_0_15px_rgba(6,182,212,0.3)] transition-all flex items-center justify-center text-xs disabled:opacity-50"
+                        >
+                          {isSubmitting ? (
+                            <span className="flex items-center">
+                              <span className="animate-spin mr-2 h-3.5 w-3.5 border-2 border-black border-t-transparent rounded-full"></span>
+                              RECORDING ENTRY...
+                            </span>
+                          ) : (
+                            'COMMIT SHELTER TO NETWORK'
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </section>
+
+              </div>
+            )}
+
+            {/* Tactical Directory Data Table */}
+            {!isLoading && !errorMessage && (
+              <section className="bg-[#0b121c]/70 backdrop-blur-md border border-cyan-500/20 rounded-xl shadow-[0_0_20px_rgba(0,0,0,0.4)] overflow-hidden">
+                <div className="p-4 border-b border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#090e15]/90">
+                  <div>
+                    <h3 className="text-xs font-mono font-bold text-white tracking-wider uppercase">
+                      SHELTER DIRECTORY & LIVE CAPACITY METRICS
+                    </h3>
+                    <p className="text-[11px] font-mono text-slate-400">Sector units, real-time occupancy and communication lines</p>
+                  </div>
+                  <div className="text-[11px] font-mono text-cyan-400 flex items-center space-x-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                    <span>FEED: REALTIME STREAM</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs font-mono">
+                    <thead className="bg-[#080d14] text-slate-400 border-b border-white/5 uppercase text-[10px] tracking-widest">
+                      <tr>
+                        <th className="px-5 py-3.5 font-semibold">Shelter Identifier</th>
+                        <th className="px-5 py-3.5 font-semibold">Comms Line</th>
+                        <th className="px-5 py-3.5 font-semibold">Total Capacity</th>
+                        <th className="px-5 py-3.5 font-semibold w-56">Occupancy Ratio</th>
+                        <th className="px-5 py-3.5 font-semibold">Availability Status</th>
+                        <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {shelters.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="px-5 py-8 text-center text-slate-500 font-mono">
+                            // NO SHELTERS LOGGED IN ACTIVE SECTOR
+                          </td>
+                        </tr>
+                      ) : (
+                        shelters.map((shelter) => {
+                          const occupancyRatio =
+                            shelter.totalCapacity > 0
+                              ? Math.min(100, (shelter.currentOccupancy / shelter.totalCapacity) * 100)
+                              : 0;
+                          const status = getAvailabilityStatus(shelter);
+
+                          return (
+                            <tr
+                              key={shelter.id}
+                              className="hover:bg-white/5 transition-colors duration-150 group"
+                            >
+                              <td className="px-5 py-4">
+                                <div className="font-sans font-bold text-slate-100 group-hover:text-cyan-300 transition-colors">
+                                  {shelter.name}
+                                </div>
+                                <div className="text-[10px] font-mono text-cyan-500/80 mt-0.5 flex items-center">
+                                  <svg className="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                  </svg>
+                                  {shelter.latitude.toFixed(4)}, {shelter.longitude.toFixed(4)}
+                                </div>
+                              </td>
+
+                              <td className="px-5 py-4 text-slate-300 font-mono">
+                                {shelter.contactNumber}
+                              </td>
+
+                              <td className="px-5 py-4 text-slate-300 font-mono">
+                                <span className="font-bold text-slate-100">{shelter.totalCapacity}</span> beds
+                              </td>
+
+                              <td className="px-5 py-4">
+                                <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1.5 font-mono">
+                                  <span className="text-slate-200">{shelter.currentOccupancy} occupied</span>
+                                  <span className="text-cyan-400">{Math.round(occupancyRatio)}%</span>
+                                </div>
+                                <div className="w-full bg-slate-800/80 rounded-full h-1.5 overflow-hidden">
+                                  <div
+                                    className={`${status.bar} h-1.5 rounded-full transition-all duration-500`}
+                                    style={{ width: `${occupancyRatio}%` }}
+                                  ></div>
+                                </div>
+                              </td>
+
+                              <td className="px-5 py-4">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-mono border ${status.badge}`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full mr-2 ${status.dot}`}></span>
+                                  {status.label}
+                                </span>
+                              </td>
+
+                              <td className="px-5 py-4 text-right">
+                                <button className="text-cyan-400 hover:text-cyan-300 font-mono text-xs uppercase tracking-wider inline-flex items-center hover:underline">
+                                  Inspect
+                                  <svg className="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                                  </svg>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* System Status Footer Banner */}
+            <div className="bg-[#0b121c]/60 border border-white/5 rounded-xl p-3 flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <div className="flex items-center space-x-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
+                <span>SIGNAL FEED: STABLE</span>
+                <span className="text-white/20">|</span>
+                <span>CH: ReceiveEmergencyUpdate</span>
+              </div>
+              <div className="hidden sm:block text-slate-500">
+                PROTOTYPE ENVIRONMENT • WESTERN PROVINCE RESPONSE
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
