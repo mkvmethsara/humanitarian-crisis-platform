@@ -6,19 +6,67 @@ import Login from './components/Login';
 import RequestsDashboard from './components/RequestsDashboard';
 import ShelterDashboard from './components/ShelterDashboard';
 import VolunteerDashboard from './components/VolunteerDashboard';
+import ProtectedRoute from './components/ProtectedRoute';
+import AuthProvider from './context/AuthProvider';
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path='/' element={<CrisisReportingDashboard />} />
-        <Route path='/login' element={<Login />} />
-        <Route path='/coordinator' element={<CoordinatorDashboard />} />
-        <Route path='/requests' element={<RequestsDashboard />} />
-        <Route path='/shelters' element={<ShelterDashboard />} />
-        <Route path='/volunteers' element={<VolunteerDashboard />} />
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path='/' element={<CrisisReportingDashboard />} />
+          <Route path='/login' element={<Login />} />
+          <Route
+            path='/coordinator'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <CoordinatorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/overview'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <CoordinatorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/requests'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator', 'FieldVolunteer']}>
+                <RequestsDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/shelters'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator', 'ShelterManager']}>
+                <ShelterDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/volunteers'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <VolunteerDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/unauthorized'
+            element={
+              <main className='flex min-h-screen items-center justify-center bg-slate-950 text-white'>
+                <p>You are not authorized to access this page.</p>
+              </main>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

@@ -6,7 +6,7 @@ public record RegisterRequestDto
 {
     public string Email { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
-    public UserRole Role { get; set; }
+    public string Role { get; set; } = string.Empty;
 }
 
 public record LoginRequestDto
@@ -15,4 +15,4 @@ public record LoginRequestDto
     public string Password { get; set; } = string.Empty;
 }
 
-public record AuthResponseDto(string Token, string Email, UserRole Role);
+public record AuthResponseDto(string Token, string Email, string Role);
