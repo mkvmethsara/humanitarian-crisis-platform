@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -229,19 +230,19 @@ export default function CrisisReportingDashboard() {
     setIsSubmitting(true);
 
     const payload = {
-      Title: formData.title,
-      Description: [selectedTriageTags.join(', '), formData.description.trim()].filter(Boolean).join('\n\n'),
-      CrisisType: formData.crisisType,
-      Severity: Number(formData.severity),
-      Latitude: position.lat,
-      Longitude: position.lng,
-      contactNumber: formData.contactNumber,
-      Status: 'Pending',
+      title: `${formData.crisisType} - Auto Generated`,
+      description: [selectedTriageTags.join(', '), formData.description.trim()].filter(Boolean).join('\n\n'),
+      crisisType: formData.crisisType,
+      severity: Number.parseInt(formData.severity, 10),
+      latitude: position.lat,
+      longitude: position.lng,
+      contactNumber: formData.contactNumber.trim() || null,
+      status: 'Pending',
     };
 
     try {
       // CRITICAL PIVOT: Unauthenticated request, NO JWT Bearer token included
-      await axiosClient.post('/assistancerequests', payload);
+      await axios.post('http://localhost:5129/api/assistancerequests', payload);
 
       setFeedback({
         message: 'Assistance request submitted successfully. Help is on the way.',

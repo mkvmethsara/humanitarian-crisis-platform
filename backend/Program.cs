@@ -5,7 +5,9 @@ using Microsoft.OpenApi.Models;
 using System.Text;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Hubs;
+using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +24,10 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
             errorNumbersToAdd: null);
     });
 });
+builder.Services
+    .AddIdentityCore<User>()
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<ApplicationDbContext>();
 
 var jwtSettings = builder.Configuration.GetSection("Jwt");
 var key = jwtSettings["Key"] ?? throw new InvalidOperationException("JWT key is not configured.");

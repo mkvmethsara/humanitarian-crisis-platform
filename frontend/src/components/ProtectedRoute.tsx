@@ -1,16 +1,32 @@
-import { useContext, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 
 interface ProtectedRouteProps {
   children: ReactNode;
+  allowedRoles?: string[];
+  unauthorizedRedirect?: string;
 }
 
-export default function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const auth = useContext(AuthContext);
+const roleDashboards: Record<string, string> = {
+  Coordinator: '/overview',
+  FieldVolunteer: '/requests',
+  ShelterManager: '/shelters',
+};
 
-  if (!auth?.token) {
+export default function ProtectedRoute({
+  children,
+  allowedRoles,
+  unauthorizedRedirect = '/unauthorized',
+}: ProtectedRouteProps) {
+  const { token, userRole } = useAuth();
+
+  if (!token) {
     return <Navigate replace to='/login' />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(userRole)) {
+    return <Navigate replace to={roleDashboards[userRole] ?? unauthorizedRedirect} />;
   }
 
   return children;

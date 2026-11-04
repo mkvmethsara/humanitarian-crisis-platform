@@ -19,7 +19,15 @@ function App() {
           <Route
             path='/coordinator'
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <CoordinatorDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/overview'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
                 <CoordinatorDashboard />
               </ProtectedRoute>
             }
@@ -27,7 +35,7 @@ function App() {
           <Route
             path='/requests'
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['Coordinator', 'FieldVolunteer']}>
                 <RequestsDashboard />
               </ProtectedRoute>
             }
@@ -35,7 +43,7 @@ function App() {
           <Route
             path='/shelters'
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['Coordinator', 'ShelterManager']}>
                 <ShelterDashboard />
               </ProtectedRoute>
             }
@@ -43,9 +51,17 @@ function App() {
           <Route
             path='/volunteers'
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['Coordinator']}>
                 <VolunteerDashboard />
               </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/unauthorized'
+            element={
+              <main className='flex min-h-screen items-center justify-center bg-slate-950 text-white'>
+                <p>You are not authorized to access this page.</p>
+              </main>
             }
           />
         </Routes>

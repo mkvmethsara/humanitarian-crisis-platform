@@ -5,9 +5,10 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 
 interface AssistanceRequest {
-  id: number;
+  id: string;
   title: string;
   crisisType: string;
   severity: number;
@@ -16,9 +17,11 @@ interface AssistanceRequest {
   latitude: number;
   longitude: number;
   contactNumber: string | null;
+  description?: string;
 }
 
 type SeverityFilter = 'all' | number;
+type AssignmentStatus = 'Assigned' | 'En Route' | 'Resolved';
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
@@ -99,17 +102,23 @@ const getSeverityIcon = (severity: number, isSelected: boolean) =>
 const formatCoordinates = ([lat, lng]: [number, number]) =>
   `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
 
-const formatRequestId = (id: number) => `REQ-${String(id).padStart(4, '0')}`;
+const formatRequestId = (id: string) => `REQ-${id}`;
 
 export default function RequestsDashboard() {
+  const { userEmail, userRole } = useAuth();
+  const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const token = localStorage.getItem('jwt');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(token !== null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
   );
-  const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+  const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
+  const [isDutyOnline, setIsDutyOnline] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
+  const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
 
   useEffect(() => {
@@ -155,7 +164,7 @@ export default function RequestsDashboard() {
     return () => controller.abort();
   }, [token]);
 
-  const handleOverrideSeverity = async (id: number, newSeverity: string) => {
+  const handleOverrideSeverity = async (id: string, newSeverity: string) => {
     if (!token) {
       setErrorMessage('Your session has expired. Please log in to override severity.');
       return;
@@ -201,7 +210,7 @@ export default function RequestsDashboard() {
   );
 
   const priorityQueue = useMemo(
-    () => [...requests].sort((a, b) => b.severity - a.severity || a.id - b.id).slice(0, 6),
+    () => [...requests].sort((a, b) => b.severity - a.severity || a.id.localeCompare(b.id)).slice(0, 6),
     [requests],
   );
 
@@ -231,7 +240,7 @@ export default function RequestsDashboard() {
           <nav aria-label="Breadcrumb" className="font-mono text-[11px] uppercase tracking-[0.25em]">
             <span className="text-slate-500">Human Aid</span>
             <span className="mx-3 text-slate-600">/</span>
-            <span className="font-semibold text-cyan-400">Assistance Requests</span>
+            <span className="font-semibold text-cyan-400">{isFieldVolunteer ? 'Active Field Missions' : 'Assistance Requests'}</span>
           </nav>
           <div className="flex items-center gap-4">
             <div className="flex items-center rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em]">
@@ -244,11 +253,11 @@ export default function RequestsDashboard() {
             </div>
             <div className="flex items-center gap-3 border-l border-[#111f33] pl-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
-                AN
+                {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
               <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">Anjali Nirmala</div>
-                <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Emergency Coordinator</div>
+                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">{userRole || 'User'}</div>
               </div>
             </div>
           </div>
@@ -259,15 +268,39 @@ export default function RequestsDashboard() {
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-500/80">{'// Theater: Western Province'}</p>
-                <h1 className="mt-2 text-2xl font-medium text-slate-50">Assistance Requests</h1>
-                <p className="mt-1 text-sm text-slate-400">Review incoming requests, adjust severity, and view reported locations.</p>
+                <h1 className="mt-2 text-2xl font-medium text-slate-50">
+                  {isFieldVolunteer ? 'Active Field Missions' : 'Assistance Requests'}
+                </h1>
+                <p className="mt-1 text-sm text-slate-400">
+                  {isFieldVolunteer
+                    ? 'Coordinate and update your assigned field missions.'
+                    : 'Review incoming requests, adjust severity, and view reported locations.'}
+                </p>
               </div>
-              {criticalRequestsCount > 0 && (
+              {isFieldVolunteer ? (
+                <label className="flex cursor-pointer items-center gap-3 rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-2">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Duty Status</span>
+                  <span className={`font-mono text-[10px] uppercase tracking-[0.15em] ${isDutyOnline ? 'text-emerald-300' : 'text-slate-500'}`}>
+                    {isDutyOnline ? 'Online' : 'Offline'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={isDutyOnline}
+                    onChange={(event) => setIsDutyOnline(event.target.checked)}
+                    className="peer sr-only"
+                    aria-label="Toggle duty status"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`relative h-5 w-9 rounded-full transition-colors ${isDutyOnline ? 'bg-emerald-500/70' : 'bg-slate-700'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform ${isDutyOnline ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
+                  ></span>
+                </label>
+              ) : criticalRequestsCount > 0 ? (
                 <div className="flex items-center gap-2 rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-red-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
                   {criticalRequestsCount} critical incidents active
                 </div>
-              )}
+              ) : null}
             </div>
 
             {isLoading && (
@@ -282,7 +315,7 @@ export default function RequestsDashboard() {
               </div>
             )}
 
-            {!isLoading && !errorMessage && (
+            {!isFieldVolunteer && !isLoading && !errorMessage && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className={`${panelClass} p-5`}>
                   <div className="flex items-start justify-between">
@@ -337,6 +370,7 @@ export default function RequestsDashboard() {
 
             {!isLoading && !errorMessage && (
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+                {!isFieldVolunteer && (
                 <section aria-labelledby="map-heading" className={`${panelClass} overflow-hidden`}>
                   <div className="flex items-start justify-between border-b border-[#13283d] px-5 py-4">
                     <div>
@@ -446,44 +480,47 @@ export default function RequestsDashboard() {
                     </div>
                   </div>
                 </section>
+                )}
 
-                <section aria-labelledby="queue-heading" className={`${panelClass} flex flex-col overflow-hidden`}>
-                  <div className="border-b border-[#13283d] px-5 py-4">
-                    <h2 id="queue-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Priority Queue</h2>
-                    <p className="mt-1 font-mono text-[11px] text-slate-500">Highest severity first</p>
-                  </div>
-                  <ul className="flex-1 divide-y divide-[#102236]">
-                    {priorityQueue.map((request) => {
-                      const isSelected = request.id === selectedRequestId;
-                      return (
-                        <li key={request.id}>
-                          <button
-                            type="button"
-                            onClick={() => focusRequest(request)}
-                            aria-pressed={isSelected}
-                            className={`flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors ${
-                              isSelected ? 'bg-cyan-400/[0.06]' : 'hover:bg-white/[0.02]'
-                            }`}
-                          >
-                            <span
-                              className="h-8 w-1 flex-shrink-0 rounded-full"
-                              style={{ backgroundColor: severityColors[request.severity] ?? severityColors[0] }}
-                              aria-hidden="true"
-                            ></span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-slate-200">{request.title}</span>
-                              <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
-                                {formatRequestId(request.id)} · {request.crisisType}
+                {!isFieldVolunteer && (
+                  <section aria-labelledby="queue-heading" className={`${panelClass} flex flex-col overflow-hidden`}>
+                    <div className="border-b border-[#13283d] px-5 py-4">
+                      <h2 id="queue-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Priority Queue</h2>
+                      <p className="mt-1 font-mono text-[11px] text-slate-500">Highest severity first</p>
+                    </div>
+                    <ul className="flex-1 divide-y divide-[#102236]">
+                      {priorityQueue.map((request) => {
+                        const isSelected = request.id === selectedRequestId;
+                        return (
+                          <li key={request.id}>
+                            <button
+                              type="button"
+                              onClick={() => focusRequest(request)}
+                              aria-pressed={isSelected}
+                              className={`flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors ${
+                                isSelected ? 'bg-cyan-400/[0.06]' : 'hover:bg-white/[0.02]'
+                              }`}
+                            >
+                              <span
+                                className="h-8 w-1 flex-shrink-0 rounded-full"
+                                style={{ backgroundColor: severityColors[request.severity] ?? severityColors[0] }}
+                                aria-hidden="true"
+                              ></span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium text-slate-200">{request.title}</span>
+                                <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                                  {formatRequestId(request.id)} · {request.crisisType}
+                                </span>
                               </span>
-                            </span>
-                            <SeverityBadge severity={request.severity} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {priorityQueue.length === 0 && <li className="px-5 py-4 text-sm text-slate-500">No requests in queue.</li>}
-                  </ul>
-                </section>
+                              <SeverityBadge severity={request.severity} />
+                            </button>
+                          </li>
+                        );
+                      })}
+                      {priorityQueue.length === 0 && <li className="px-5 py-4 text-sm text-slate-500">No requests in queue.</li>}
+                    </ul>
+                  </section>
+                )}
               </div>
             )}
 
@@ -491,8 +528,12 @@ export default function RequestsDashboard() {
               <section id="requests-table" aria-labelledby="table-heading" className={`${panelClass} overflow-hidden`}>
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#13283d] px-5 py-4">
                   <div>
-                    <h2 id="table-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Assistance Requests</h2>
-                    <p className="mt-1 font-mono text-[11px] text-slate-500">Review incoming requests and adjust their severity</p>
+                    <h2 id="table-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">
+                      {isFieldVolunteer ? 'My Assignments' : 'Assistance Requests'}
+                    </h2>
+                    <p className="mt-1 font-mono text-[11px] text-slate-500">
+                      {isFieldVolunteer ? 'Track and update your assigned tasks.' : 'Review incoming requests and adjust their severity'}
+                    </p>
                   </div>
                   <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-lg border border-[#13283d] bg-[#08111f] p-1">
                     {(['all', 3, 2, 1, 0] as SeverityFilter[]).map((filter) => {
@@ -521,7 +562,9 @@ export default function RequestsDashboard() {
                         <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Severity</th>
                         <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Location</th>
                         <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Contact</th>
-                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Override</th>
+                        <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>
+                          {isFieldVolunteer ? 'Status' : 'Override'}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#102236]">
@@ -560,15 +603,50 @@ export default function RequestsDashboard() {
                               )}
                             </td>
                             <td className="px-5 py-3.5">
-                              <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
-                              <select
-                                id={`severity-${request.id}`}
-                                value={severityLabels[request.severity] ?? ''}
-                                onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
-                                className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-                              >
-                                {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
-                              </select>
+                              {isFieldVolunteer ? (
+                                <>
+                                  <label className="sr-only" htmlFor={`status-${request.id}`}>Status for {request.title}</label>
+                                  <div className="flex items-center gap-2">
+                                    <select
+                                      id={`status-${request.id}`}
+                                      value={assignmentStatuses[request.id] ?? 'Assigned'}
+                                      onChange={(event) =>
+                                        setAssignmentStatuses((currentStatuses) => ({
+                                          ...currentStatuses,
+                                          [request.id]: event.target.value as AssignmentStatus,
+                                        }))
+                                      }
+                                      className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                                    >
+                                      <option value="Assigned">Assigned</option>
+                                      <option value="En Route">En Route</option>
+                                      <option value="Resolved">Resolved</option>
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedMission(request);
+                                        setIsOpen(true);
+                                      }}
+                                      className="rounded-md border border-[#1a3049] px-2.5 py-1.5 text-xs text-cyan-300 transition-colors hover:border-cyan-500/50 hover:bg-cyan-400/5"
+                                    >
+                                      Details
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
+                                  <select
+                                    id={`severity-${request.id}`}
+                                    value={severityLabels[request.severity] ?? ''}
+                                    onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
+                                    className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                                  >
+                                    {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
+                                  </select>
+                                </>
+                              )}
                             </td>
                           </tr>
                         );
@@ -582,6 +660,71 @@ export default function RequestsDashboard() {
                   )}
                 </div>
               </section>
+            )}
+            {isFieldVolunteer && isOpen && selectedMission && (
+              <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/75 p-6 backdrop-blur-sm">
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="mission-details-heading"
+                  className={`${panelClass} w-full max-w-lg p-6 shadow-2xl`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className={labelClass}>Mission details</p>
+                      <h2 id="mission-details-heading" className="mt-2 text-lg font-semibold text-slate-100">
+                        {selectedMission.title}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        setSelectedMission(null);
+                      }}
+                      className="rounded p-1 text-slate-500 transition-colors hover:bg-white/5 hover:text-slate-300"
+                      aria-label="Close mission details"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                  <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <DetailRow label="Request ID" value={formatRequestId(selectedMission.id)} mono />
+                    <DetailRow
+                      label="Severity"
+                      value={severityLabels[selectedMission.severity] ?? String(selectedMission.severity)}
+                      color={severityColors[selectedMission.severity]}
+                    />
+                    <DetailRow label="Latitude" value={getRequestPosition(selectedMission)[0].toFixed(6)} mono />
+                    <DetailRow label="Longitude" value={getRequestPosition(selectedMission)[1].toFixed(6)} mono />
+                    <DetailRow label="Caller / victim contact" value={selectedMission.contactNumber || 'Not provided'} mono />
+                  </dl>
+                  <div className="mt-5">
+                    <label htmlFor="mission-notes" className={labelClass}>Mission Notes</label>
+                    <textarea
+                      id="mission-notes"
+                      readOnly
+                      value={selectedMission.description || 'No emergency context provided.'}
+                      rows={4}
+                      className="mt-2 w-full resize-none rounded-md border border-[#1a3049] bg-[#08111f] p-3 text-sm leading-relaxed text-slate-300 focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                    />
+                  </div>
+                  <div className="mt-6 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        setSelectedMission(null);
+                      }}
+                      className="rounded-md border border-cyan-500/40 bg-cyan-400/10 px-4 py-2 text-xs font-medium uppercase tracking-[0.15em] text-cyan-300 transition-colors hover:bg-cyan-400/20"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>

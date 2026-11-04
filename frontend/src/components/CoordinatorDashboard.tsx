@@ -7,6 +7,7 @@ import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useSignalR } from '../hooks/useSignalR';
+import { useAuth } from '../context/AuthContext';
 
 interface AssistanceRequest {
   severity: number;
@@ -73,6 +74,7 @@ const getTacticalIcon = (type: 'critical' | 'warning') =>
   });
 
 export default function CoordinatorDashboard() {
+  const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
   const navigate = useNavigate();
   const connection = useSignalR();
@@ -232,11 +234,11 @@ export default function CoordinatorDashboard() {
             </div>
             <div className="flex items-center gap-3 border-l border-white/10 pl-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10 font-mono text-xs font-bold text-cyan-300">
-                AN
+                {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
               <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">Anjali Nirmala</div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Emergency Coordinator</div>
+                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{userRole || 'User'}</div>
               </div>
             </div>
           </div>

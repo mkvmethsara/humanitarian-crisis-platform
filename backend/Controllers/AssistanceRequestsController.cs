@@ -67,9 +67,9 @@ public class AssistanceRequestsController : ControllerBase
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
 
-    [HttpPut("{id}/override-severity")]
+    [HttpPut("{id:guid}/override-severity")]
     [Authorize]
-    public async Task<ActionResult> OverrideSeverity(int id, [FromBody] string newSeverity)
+    public async Task<ActionResult> OverrideSeverity(Guid id, [FromBody] string newSeverity)
     {
         if (!Enum.TryParse<CrisisSeverity>(newSeverity, ignoreCase: true, out var severity) ||
             !Enum.IsDefined(severity))
@@ -119,8 +119,8 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(requests);
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult> GetRequestById(int id)
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult> GetRequestById(Guid id)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
 

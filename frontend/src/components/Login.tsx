@@ -1,12 +1,12 @@
-import { useContext, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
-import { AuthContext } from '../context/AuthContext';
+import { getRoleFromToken, useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
 
 export default function Login() {
   const navigate = useNavigate();
-  const auth = useContext(AuthContext);
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,8 +33,22 @@ export default function Login() {
         throw new Error('The login response did not include a JWT.');
       }
 
-      auth?.login(response.data.token);
-      navigate('/coordinator');
+      login(response.data.token);
+
+      switch (getRoleFromToken(response.data.token)) {
+        case 'Coordinator':
+          navigate('/overview');
+          break;
+        case 'FieldVolunteer':
+          navigate('/requests');
+          break;
+        case 'ShelterManager':
+          navigate('/shelters');
+          break;
+        default:
+          navigate('/unauthorized');
+          break;
+      }
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data;

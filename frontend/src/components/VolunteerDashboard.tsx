@@ -5,6 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 
 interface Volunteer {
   id: number;
@@ -41,6 +42,7 @@ const initialFormData: VolunteerFormData = {
 const volunteersEndpoint = '/volunteers';
 
 export default function VolunteerDashboard() {
+  const { userEmail, userRole } = useAuth();
   // --- EXISTING STATE (Preserved) ---
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [formData, setFormData] = useState<VolunteerFormData>(initialFormData);
@@ -235,12 +237,12 @@ export default function VolunteerDashboard() {
             {/* User Profile */}
             <div className="flex items-center gap-3 border-l border-[#111f33] pl-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
-                AN
+                {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
               <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">Anjali Nirmala</div>
+                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
                 <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">
-                  Emergency Coordinator
+                  {userRole || 'User'}
                 </div>
               </div>
             </div>

@@ -5,6 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 
 interface Shelter {
   id: number;
@@ -40,6 +41,8 @@ const initialFormData: ShelterFormData = {
 };
 
 export default function ShelterDashboard() {
+  const { userEmail, userRole } = useAuth();
+  const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
   // --- EXISTING STATE (Preserved) ---
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -181,6 +184,18 @@ export default function ShelterDashboard() {
     });
   };
 
+  if (isShelterManager) {
+    return (
+      <ShelterManagerDashboard
+        userEmail={userEmail}
+        shelter={shelters[0] ?? null}
+        isLoading={isLoading}
+        errorMessage={errorMessage}
+        onRefresh={fetchShelters}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-[#050b17] font-sans text-slate-200">
       <style>{`
@@ -247,11 +262,11 @@ export default function ShelterDashboard() {
             {/* Operator Identifier */}
             <div className="flex items-center space-x-3 border-l border-[#111f33] pl-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
-                AN
+                {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
               <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">Anjali Nirmala</div>
-                <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Emergency Coordinator</div>
+                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
+                <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">{userRole || 'User'}</div>
               </div>
             </div>
           </div>
@@ -704,3 +719,187 @@ export default function ShelterDashboard() {
     </div>
   );
 }
+
+        function ShelterManagerDashboard({
+          userEmail,
+          shelter,
+          isLoading,
+          errorMessage,
+          onRefresh,
+        }: {
+          userEmail: string;
+          shelter: Shelter | null;
+          isLoading: boolean;
+          errorMessage: string | null;
+          onRefresh: () => Promise<void>;
+        }) {
+          const [occupancy, setOccupancy] = useState(String(shelter?.currentOccupancy ?? 0));
+          const [isUpdating, setIsUpdating] = useState(false);
+          const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+
+          const handleUpdateOccupancy = async () => {
+            if (!shelter) {
+              setUpdateMessage('No shelter record is available to update.');
+              return;
+            }
+
+            const nextOccupancy = Number(occupancy);
+            if (!Number.isInteger(nextOccupancy) || nextOccupancy < 0 || nextOccupancy > shelter.totalCapacity) {
+              setUpdateMessage(`Enter a whole number between 0 and ${shelter.totalCapacity}.`);
+              return;
+            }
+
+            setIsUpdating(true);
+            setUpdateMessage(null);
+
+            try {
+              await axiosClient.put(`/shelters/${shelter.id}`, {
+                ...shelter,
+                currentOccupancy: nextOccupancy,
+              });
+              await onRefresh();
+              setUpdateMessage('Occupancy updated successfully.');
+            } catch (error: unknown) {
+              console.error('Unable to update shelter occupancy:', error);
+              setUpdateMessage('Unable to update occupancy. Please try again.');
+            } finally {
+              setIsUpdating(false);
+            }
+          };
+
+          const currentOccupancy = shelter?.currentOccupancy ?? 0;
+          const maximumCapacity = shelter?.totalCapacity ?? 0;
+          const occupancyPercent = maximumCapacity > 0
+            ? Math.min(100, Math.round((currentOccupancy / maximumCapacity) * 100))
+            : 0;
+
+          return (
+            <div className="flex h-screen overflow-hidden bg-[#050b17] font-sans text-slate-200">
+              <Sidebar activeTab="shelters" />
+              <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
+                <div
+                  className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]"
+                  aria-hidden="true"
+                ></div>
+                <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-[#111f33] px-6">
+                  <div className="font-mono text-[11px] uppercase tracking-[0.25em]">
+                    <span className="text-slate-500">Human Aid</span>
+                    <span className="mx-3 text-slate-600">/</span>
+                    <span className="font-semibold text-cyan-400">Shelter Management</span>
+                  </div>
+                  <div className="flex items-center gap-3 border-l border-[#111f33] pl-4">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
+                      {userEmail.slice(0, 2).toUpperCase() || 'U'}
+                    </div>
+                    <div className="hidden md:block">
+                      <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
+                      <div className="font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">Shelter Manager</div>
+                    </div>
+                  </div>
+                </header>
+
+                <div className="flex-1 overflow-auto p-6 lg:p-8">
+                  <div className="mx-auto max-w-7xl space-y-6">
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-500/80">{'// Shelter Operations'}</p>
+                      <h1 className="mt-2 text-2xl font-medium text-slate-50">My Shelter Overview</h1>
+                      <p className="mt-1 text-sm text-slate-400">
+                        Monitor your shelter headcount and incoming response needs.
+                      </p>
+                    </div>
+
+                    {isLoading && (
+                      <div role="status" className="rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-4 text-sm text-slate-300">
+                        Loading shelter telemetry...
+                      </div>
+                    )}
+                    {errorMessage && (
+                      <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-300">
+                        {errorMessage}
+                      </div>
+                    )}
+
+                    {!isLoading && !errorMessage && (
+                      <>
+                        <section className="rounded-xl border border-cyan-500/25 bg-[#0a1628]/80 p-6 shadow-lg shadow-cyan-950/10">
+                          <div className="flex flex-wrap items-start justify-between gap-6">
+                            <div>
+                              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-400">Current Occupancy</p>
+                              <p className="mt-3 font-mono text-5xl font-bold tracking-tight text-slate-50">
+                                {currentOccupancy}
+                                <span className="ml-2 text-2xl font-normal text-slate-500">/ {maximumCapacity}</span>
+                              </p>
+                              <p className="mt-2 text-sm text-slate-400">{shelter?.name ?? 'Shelter record unavailable'}</p>
+                            </div>
+                            <div className="min-w-[240px] flex-1 sm:max-w-sm">
+                              <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500">
+                                <span>Capacity utilization</span>
+                                <span className={occupancyPercent >= 85 ? 'text-amber-300' : 'text-cyan-300'}>{occupancyPercent}%</span>
+                              </div>
+                              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#13283d]">
+                                <div
+                                  className={`h-full rounded-full ${occupancyPercent >= 100 ? 'bg-red-400' : occupancyPercent >= 85 ? 'bg-amber-400' : 'bg-cyan-400'}`}
+                                  style={{ width: `${occupancyPercent}%` }}
+                                ></div>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="mt-6 flex flex-wrap items-end gap-3 border-t border-[#13283d] pt-5">
+                            <div>
+                              <label htmlFor="occupancy" className="font-mono text-[10px] uppercase tracking-[0.15em] text-slate-500">
+                                Update live headcount
+                              </label>
+                              <input
+                                id="occupancy"
+                                type="number"
+                                min="0"
+                                max={maximumCapacity}
+                                value={occupancy}
+                                onChange={(event) => setOccupancy(event.target.value)}
+                                className="mt-2 block w-40 rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-100 focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isUpdating || !shelter}
+                              onClick={() => void handleUpdateOccupancy()}
+                              className="rounded-md border border-cyan-500/40 bg-cyan-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.15em] text-cyan-300 transition-colors hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {isUpdating ? 'Updating...' : 'Update Occupancy'}
+                            </button>
+                            {updateMessage && <p role="status" className="text-xs text-slate-400">{updateMessage}</p>}
+                          </div>
+                        </section>
+
+                        <section className="overflow-hidden rounded-xl border border-[#13283d] bg-[#0a1628]/70">
+                          <div className="border-b border-[#13283d] px-5 py-4">
+                            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-100">Incoming Dispatches</h2>
+                            <p className="mt-1 font-mono text-[11px] text-slate-500">Placeholder for incoming shelter logistics</p>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                              <thead className="border-b border-[#13283d] bg-[#08111f]/60">
+                                <tr>
+                                  <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">Dispatch</th>
+                                  <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">Type</th>
+                                  <th className="px-5 py-3 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr>
+                                  <td colSpan={3} className="px-5 py-8 text-center text-sm text-slate-500">
+                                    No incoming dispatches recorded.
+                                  </td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </main>
+            </div>
+          );
+        }
