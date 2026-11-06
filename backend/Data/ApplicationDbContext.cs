@@ -1,16 +1,17 @@
 using HumanitarianPlatform.API.Models;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Data;
 
-public class ApplicationDbContext : DbContext
+public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, Guid>
 {
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
     }
 
-    public DbSet<User> Users { get; set; }
     public DbSet<AssistanceRequest> AssistanceRequests { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
@@ -19,6 +20,36 @@ public class ApplicationDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<User>().ToTable("Users");
+        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("Roles");
+
+        var roles = new[]
+        {
+            new IdentityRole<Guid>
+            {
+                Id = Guid.Parse("d6fbbd28-cd40-4f4e-9af0-2a7af6a00001"),
+                Name = "Coordinator",
+                NormalizedName = "COORDINATOR",
+                ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10001"
+            },
+            new IdentityRole<Guid>
+            {
+                Id = Guid.Parse("d6fbbd28-cd40-4f4e-9af0-2a7af6a00002"),
+                Name = "ShelterManager",
+                NormalizedName = "SHELTERMANAGER",
+                ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10002"
+            },
+            new IdentityRole<Guid>
+            {
+                Id = Guid.Parse("d6fbbd28-cd40-4f4e-9af0-2a7af6a00003"),
+                Name = "FieldVolunteer",
+                NormalizedName = "FIELDVOLUNTEER",
+                ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10003"
+            }
+        };
+
+        modelBuilder.Entity<IdentityRole<Guid>>().HasData(roles);
 
         modelBuilder.Entity<AssistanceRequest>(entity =>
         {

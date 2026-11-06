@@ -4,7 +4,7 @@ public class AuditLog
 {
     public int Id { get; set; }
 
-    public int AssistanceRequestId { get; set; }
+    public Guid AssistanceRequestId { get; set; }
 
     public string Action { get; set; } = string.Empty;
 

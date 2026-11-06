@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import axios from 'axios';
+import L from 'leaflet';
+import { MapContainer, Marker, TileLayer } from 'react-leaflet';
+import { useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import 'leaflet/dist/leaflet.css';
+import axiosClient from '../api/axiosClient';
+import { useSignalR } from '../hooks/useSignalR';
+import { useAuth } from '../context/AuthContext';
 
 interface AssistanceRequest {
   id: number;
@@ -23,7 +30,10 @@ interface Volunteer {
 }
 
 export default function CoordinatorDashboard() {
+  const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
+  const navigate = useNavigate();
+  const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [isLoading, setIsLoading] = useState(token !== null);
@@ -125,57 +135,184 @@ export default function CoordinatorDashboard() {
   };
 
   const criticalRequestsCount = requests.filter((request) => request.severity === 3).length;
+  const warningRequestsCount = requests.filter((request) => request.severity === 2).length;
+  const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
+  const hasCritical = criticalRequestsCount > 0;
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900 font-sans overflow-hidden">
+    <div className="relative flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
+      <style>{`
+        .coordinator-map .leaflet-container {
+          background: #08111f;
+          font-family: inherit;
+        }
+        .coordinator-map .leaflet-tile-pane {
+          filter: grayscale(0.8) brightness(0.5) sepia(0.4) hue-rotate(180deg) saturate(1.5);
+        }
+        .coordinator-map .leaflet-control-attribution {
+          background: rgb(5 11 23 / 75%);
+          color: #64748b;
+          font-size: 10px;
+        }
+        .coordinator-map .leaflet-control-attribution a {
+          color: #94a3b8;
+        }
+        .coordinator-tactical-marker {
+          background: transparent;
+          border: 0;
+        }
+        .coordinator-hotspot {
+          position: relative;
+          display: block;
+          width: 12px;
+          height: 12px;
+        }
+        .coordinator-hotspot-halo {
+          position: absolute;
+          inset: -12px;
+          border-radius: 9999px;
+          background: rgb(239 68 68 / 20%);
+          filter: blur(6px);
+        }
+        .coordinator-hotspot-pulse {
+          position: absolute;
+          inset: -8px;
+          border: 1px solid rgb(239 68 68 / 60%);
+          border-radius: 9999px;
+          animation: coordinator-hotspot-pulse 1.8s ease-out infinite;
+        }
+        .coordinator-hotspot-dot {
+          position: relative;
+          display: block;
+          width: 10px;
+          height: 10px;
+          border-radius: 9999px;
+          background: #ef4444;
+          box-shadow: 0 0 12px 3px rgb(239 68 68 / 90%);
+        }
+        .coordinator-watchpoint {
+          display: grid;
+          width: 16px;
+          height: 16px;
+          place-items: center;
+          border: 1px solid rgb(251 191 36 / 70%);
+          border-radius: 3px;
+          background: rgb(251 191 36 / 20%);
+          color: #fcd34d;
+          font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+          box-shadow: 0 0 10px rgb(251 191 36 / 60%);
+        }
+        @keyframes coordinator-hotspot-pulse {
+          0% { opacity: 0.8; transform: scale(0.75); }
+          100% { opacity: 0; transform: scale(1.5); }
+        }
+      `}</style>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-40 right-0 h-96 w-96 rounded-full bg-red-600/10 blur-3xl"
+      />
+
       <Sidebar activeTab="dashboard" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="flex-1 flex flex-col overflow-hidden">
-        <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-6 flex-shrink-0">
-          <div className="text-sm text-slate-500 font-medium">
-            Human Aid <span className="mx-2">&gt;</span> <span className="text-slate-900 font-bold">Response Command</span>
-          </div>
-          <div className="flex items-center space-x-4">
-            <div className="flex items-center border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 mr-2" />
+      <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
+        <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-white/10 bg-slate-950/60 px-6 backdrop-blur-md">
+          <nav aria-label="Breadcrumb" className="font-mono text-xs uppercase tracking-[0.2em] text-slate-500">
+            Human Aid <span className="mx-2 text-cyan-500/60">/</span>
+            <span className="font-semibold text-cyan-300">Response Command</span>
+          </nav>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center rounded-md border border-cyan-400/20 bg-cyan-400/5 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-200">
+              <span className="relative mr-2 flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+              </span>
               System connected
-              <span className="ml-3 pl-3 border-l border-slate-200 text-slate-500">Prototype</span>
+              <span className="ml-3 border-l border-cyan-400/20 pl-3 text-slate-500">Prototype</span>
             </div>
-            <div className="flex items-center space-x-3 pl-4 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-sm">AN</div>
+            <div className="flex items-center gap-3 border-l border-white/10 pl-4">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10 font-mono text-xs font-bold text-cyan-300">
+                {userEmail.slice(0, 2).toUpperCase() || 'U'}
+              </div>
               <div className="hidden md:block">
-                <div className="text-sm font-bold text-slate-900">Anjali Nirmala</div>
-                <div className="text-xs text-slate-500">Emergency Coordinator</div>
+                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{userRole || 'User'}</div>
               </div>
             </div>
           </div>
         </header>
 
         <div className="flex-1 overflow-auto p-6 lg:p-8">
-          <div className="max-w-7xl mx-auto space-y-6">
-            <div>
-              <h2 className="text-2xl font-bold text-slate-900">Operations Overview</h2>
-              <p className="text-slate-500 mt-1">A concise view of current response activity across the Western Province.</p>
+          <div className="mx-auto max-w-7xl space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-cyan-400/70">
+                  {'// Theater: Western Province'}
+                </p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-50 text-balance">
+                  Operations Overview
+                </h1>
+                <p className="mt-1 text-sm text-slate-400">
+                  A concise view of current response activity across the Western Province.
+                </p>
+              </div>
+              {hasCritical && !isLoading && !errorMessage && (
+                <div
+                  role="status"
+                  className="flex animate-pulse items-center gap-2 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 font-mono text-xs uppercase tracking-widest text-red-300 shadow-[0_0_24px_rgba(239,68,68,0.35)]"
+                >
+                  <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
+                  Critical incidents active
+                </div>
+              )}
             </div>
 
-            {isLoading && <div className="p-4 bg-blue-50 text-blue-700 rounded-lg">Loading assistance requests...</div>}
-            {errorMessage && <div className="p-4 bg-red-50 text-red-700 rounded-lg border border-red-200">{errorMessage}</div>}
+            {isLoading && (
+              <div
+                role="status"
+                className="relative overflow-hidden rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-4 font-mono text-xs uppercase tracking-widest text-cyan-300 backdrop-blur-md"
+              >
+                <span className="absolute inset-y-0 left-0 w-1/3 animate-pulse bg-gradient-to-r from-transparent via-cyan-400/15 to-transparent" />
+                <span className="relative">Loading assistance requests...</span>
+              </div>
+            )}
+            {errorMessage && (
+              <div
+                role="alert"
+                className="flex items-center gap-3 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200 shadow-[0_0_24px_rgba(239,68,68,0.2)] backdrop-blur-md"
+              >
+                <span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
+                {errorMessage}
+              </div>
+            )}
 
             {!isLoading && !errorMessage && (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="bg-white border border-slate-200 rounded-xl p-5">
-                    <p className="text-sm text-slate-500">Total requests</p>
-                    <p className="mt-2 text-3xl font-bold text-slate-900">{requests.length}</p>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-xl p-5">
-                    <p className="text-sm text-slate-500">Critical requests</p>
-                    <p className="mt-2 text-3xl font-bold text-red-600">{criticalRequestsCount}</p>
-                  </div>
-                  <div className="bg-white border border-slate-200 rounded-xl p-5">
-                    <p className="text-sm text-slate-500">Requests on map</p>
-                    <p className="mt-2 text-3xl font-bold text-blue-600">{requests.length}</p>
-                  </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <StatPanel label="Total requests" code="REQ-ALL" tone="cyan" value={requests.length}>
+                    <SeverityBar
+                      critical={criticalRequestsCount}
+                      warning={warningRequestsCount}
+                      stable={stableRequestsCount}
+                    />
+                  </StatPanel>
+                  <StatPanel
+                    label="Critical requests"
+                    code="SEV-3"
+                    tone="red"
+                    value={criticalRequestsCount}
+                    pulse={hasCritical}
+                  >
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
+                      {hasCritical ? 'Immediate dispatch required' : 'No critical incidents'}
+                    </p>
+                  </StatPanel>
+                  <StatPanel label="Requests on map" code="GEO-TRK" tone="cyan" value={requests.length}>
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
+                      <span className="text-amber-300">{warningRequestsCount}</span> elevated ·{' '}
+                      <span className="text-cyan-300">{stableRequestsCount}</span> stable
+                    </p>
+                  </StatPanel>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
@@ -240,6 +377,19 @@ export default function CoordinatorDashboard() {
             )}
           </div>
         </div>
+
+        <footer className="flex h-9 flex-shrink-0 items-center justify-between border-t border-white/10 bg-slate-950/70 px-6 font-mono text-[10px] uppercase tracking-widest text-slate-500 backdrop-blur-md">
+          <span>Data source: Assistance Requests API</span>
+          <span className="flex items-center gap-2">
+            Realtime feed
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                connection ? 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,1)]' : 'bg-slate-600'
+              }`}
+            />
+            <span className={connection ? 'text-cyan-300' : 'text-slate-500'}>{connection ? 'On' : 'Off'}</span>
+          </span>
+        </footer>
       </main>
 
       {selectedRequest && (
