@@ -119,6 +119,33 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         return Ok(request);
+
+    }
+    [HttpPut("{id:guid}/status")]
+    [Authorize]
+    public async Task<ActionResult> UpdateStatus(Guid id, [FromBody] string newStatusString)
+    {
+        if (!Enum.TryParse<RequestStatus>(newStatusString, true, out var newStatus))
+        {
+            return BadRequest("Status must be Pending, Assigned, Resolved, or Closed.");
+        }
+
+        var request = await _context.AssistanceRequests.FindAsync(id);
+        if (request == null)
+        {
+            return NotFound();
+        }
+
+        // Rule: Closed වුණු රික්වෙස්ට් එකක් ආයෙත් Pending කරන්න බෑ
+        if (request.Status == RequestStatus.Closed && newStatus == RequestStatus.Pending)
+        {
+            return BadRequest("Cannot change a Closed request back to Pending.");
+        }
+
+        request.Status = newStatus;
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = "Request status updated successfully.", currentStatus = request.Status.ToString() });
     }
 }
 
