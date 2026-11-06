@@ -64,7 +64,7 @@ export default function CoordinatorDashboard() {
           axios.get<Volunteer[]>('http://localhost:5129/api/volunteers', {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
-          }).catch(() => ({ data: [] })),
+          }).catch(() => ({ data: [] as Volunteer[] })),
         ]);
 
         setRequests(requestsRes.data);
@@ -420,7 +420,7 @@ export default function CoordinatorDashboard() {
                   id="volunteer-select"
                   value={selectedVolunteerId}
                   onChange={(e) => setSelectedVolunteerId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
                 >
                   <option value="">-- Choose a Volunteer --</option>
                   {volunteers.map((vol) => (
@@ -435,7 +435,7 @@ export default function CoordinatorDashboard() {
                   placeholder="Enter Volunteer GUID"
                   value={selectedVolunteerId}
                   onChange={(e) => setSelectedVolunteerId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
                 />
               )}
             </div>
