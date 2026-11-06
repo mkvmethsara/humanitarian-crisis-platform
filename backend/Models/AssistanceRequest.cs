@@ -22,7 +22,7 @@ public enum CrisisSeverity
 
 public class AssistanceRequest
 {
-    public int Id { get; set; }
+    public Guid Id { get; set; } = Guid.NewGuid();
 
     [Required]
     public string Title { get; set; } = string.Empty;
@@ -39,6 +39,8 @@ public class AssistanceRequest
     public double Longitude { get; set; }
 
     public RequestStatus Status { get; set; } = RequestStatus.Pending;
+
+    public string? VolunteerId { get; set; }
 
     public Guid? RequesterId { get; set; }
     public User? Requester { get; set; }

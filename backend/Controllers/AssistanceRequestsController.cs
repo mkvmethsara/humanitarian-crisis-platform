@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
-using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,12 +14,10 @@ namespace HumanitarianPlatform.API.Controllers;
 public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
-    private readonly IAiDecisionService _aiDecisionService;
 
-    public AssistanceRequestsController(ApplicationDbContext context, IAiDecisionService aiDecisionService)
+    public AssistanceRequestsController(ApplicationDbContext context)
     {
         _context = context;
-        _aiDecisionService = aiDecisionService;
     }
 
     [HttpPost]
@@ -40,18 +37,12 @@ public class AssistanceRequestsController : ControllerBase
             requesterId = authenticatedRequesterId;
         }
 
-        var aiSeverity = await _aiDecisionService.AnalyzeRequestUrgencyAsync(dto.Description);
-        if (!Enum.TryParse<CrisisSeverity>(aiSeverity, ignoreCase: true, out var severity))
-        {
-            return Problem("The AI decision service returned an invalid severity.");
-        }
-
         var request = new AssistanceRequest
         {
             RequesterId = requesterId,
             Title = dto.Title,
             Description = dto.Description,
-            Severity = severity,
+            Severity = dto.Severity,
             CrisisType = dto.CrisisType,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
@@ -65,9 +56,9 @@ public class AssistanceRequestsController : ControllerBase
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
 
-    [HttpPut("{id}/override-severity")]
+    [HttpPut("{id:guid}/override-severity")]
     [Authorize]
-    public async Task<ActionResult> OverrideSeverity(int id, [FromBody] string newSeverity)
+    public async Task<ActionResult> OverrideSeverity(Guid id, [FromBody] string newSeverity)
     {
         if (!Enum.TryParse<CrisisSeverity>(newSeverity, ignoreCase: true, out var severity) ||
             !Enum.IsDefined(severity))
@@ -117,8 +108,8 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(requests);
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult> GetRequestById(int id)
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult> GetRequestById(Guid id)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
 

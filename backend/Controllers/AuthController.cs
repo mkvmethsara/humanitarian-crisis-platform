@@ -3,7 +3,10 @@ using System.Security.Claims;
 using System.Text;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
+using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -16,11 +19,16 @@ public class AuthController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly IConfiguration _configuration;
+    private readonly UserManager<User> _userManager;
 
-    public AuthController(ApplicationDbContext context, IConfiguration configuration)
+    public AuthController(
+        ApplicationDbContext context,
+        IConfiguration configuration,
+        UserManager<User> userManager)
     {
         _context = context;
         _configuration = configuration;
+        _userManager = userManager;
     }
 
     [HttpPost("register")]
@@ -37,6 +45,12 @@ public class AuthController : ControllerBase
         }
 
         var normalizedEmail = request.Email.Trim();
+        if (!Enum.TryParse<UserRole>(request.Role, true, out var role) ||
+            role is not (UserRole.Coordinator or UserRole.ShelterManager or UserRole.FieldVolunteer))
+        {
+            return BadRequest("Role must be Coordinator, ShelterManager, or FieldVolunteer.");
+        }
+        var roleName = role.ToString();
 
         if (await _context.Users.AnyAsync(u => u.Email == normalizedEmail))
         {
@@ -46,17 +60,26 @@ public class AuthController : ControllerBase
         var user = new User
         {
             Email = normalizedEmail,
+            UserName = normalizedEmail,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            Role = request.Role,
+            SecurityStamp = Guid.NewGuid().ToString(),
+            Role = role,
             IsActive = true
         };
 
         _context.Users.Add(user);
         await _context.SaveChangesAsync();
 
+        var roleResult = await _userManager.AddToRoleAsync(user, roleName);
+        if (!roleResult.Succeeded)
+        {
+            return Problem("The user was created, but the requested role could not be assigned.");
+        }
+
         return Ok(new { message = "User registered successfully." });
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto request)
     {
@@ -78,12 +101,13 @@ public class AuthController : ControllerBase
             return Unauthorized("Invalid credentials.");
         }
 
-        var token = GenerateJwtToken(user);
+        var roles = await _userManager.GetRolesAsync(user);
+        var token = GenerateJwtToken(user, roles);
 
-        return Ok(new AuthResponseDto(token, user.Email, user.Role));
+        return Ok(new AuthResponseDto(token, user.Email ?? string.Empty, user.Role.ToString()));
     }
 
-    private string GenerateJwtToken(User user)
+    private string GenerateJwtToken(User user, IEnumerable<string> roles)
     {
         var jwtSettings = _configuration.GetSection("Jwt");
         var keyString = jwtSettings["Key"] ?? throw new InvalidOperationException("JWT key is not configured.");
@@ -93,18 +117,19 @@ public class AuthController : ControllerBase
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyString));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var authClaims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email),
+            new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
             new Claim(ClaimTypes.Role, user.Role.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+        authClaims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
             audience: audience,
-            claims: claims,
+            claims: authClaims,
             expires: DateTime.UtcNow.AddHours(2),
             signingCredentials: credentials);
 
