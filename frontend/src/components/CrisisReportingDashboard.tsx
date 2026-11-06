@@ -13,6 +13,13 @@ interface AssistanceRequestForm {
   contactNumber: string;
 }
 
+const severityNames: Record<string, string> = {
+  '0': 'Low',
+  '1': 'Medium',
+  '2': 'High',
+  '3': 'Critical',
+};
+
 interface Shelter {
   id: number;
   name: string;
@@ -44,6 +51,7 @@ L.Icon.Default.mergeOptions({
 const largeMapControlsCss = `
   .leaflet-touch .leaflet-control-zoom a { width: 52px; height: 52px; line-height: 52px; font-size: 28px; color: #0f172a; }
   .leaflet-touch .leaflet-bar { border: 2px solid #334155; }
+  .crisis-map .leaflet-tile-pane { filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3); }
 `;
 
 const LocationMarker = ({
@@ -233,7 +241,7 @@ export default function CrisisReportingDashboard() {
       title: `${formData.crisisType} - Auto Generated`,
       description: [selectedTriageTags.join(', '), formData.description.trim()].filter(Boolean).join('\n\n'),
       crisisType: formData.crisisType,
-      severity: Number.parseInt(formData.severity, 10),
+      severity: severityNames[formData.severity] ?? 'Low',
       latitude: position.lat,
       longitude: position.lng,
       contactNumber: formData.contactNumber.trim() || null,
@@ -436,7 +444,7 @@ export default function CrisisReportingDashboard() {
                     onChange={(event) => setLocationSearch(event.target.value)}
                     className={`${fieldClasses} h-14`}
                   />
-                  <div className="relative isolate z-0 h-[320px] overflow-hidden rounded-xl border-2 border-slate-500 bg-slate-100 sm:h-[380px]">
+                  <div className="crisis-map relative isolate z-0 h-[320px] overflow-hidden rounded-xl border-2 border-slate-500 bg-slate-100 sm:h-[380px]">
                     <MapContainer center={defaultCenter} zoom={7} className="h-full w-full">
                       <TileLayer
                         attribution='&copy; OpenStreetMap contributors'

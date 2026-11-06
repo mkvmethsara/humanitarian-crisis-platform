@@ -18,6 +18,14 @@ interface AssistanceRequest {
   longitude: number;
   contactNumber: string | null;
   description?: string;
+  volunteerId?: string | null;
+  status?: number | string;
+}
+
+interface Volunteer {
+  id: number;
+  fullName: string;
+  isAvailable: boolean;
 }
 
 type SeverityFilter = 'all' | number;
@@ -107,6 +115,7 @@ const formatRequestId = (id: string) => `REQ-${id}`;
 export default function RequestsDashboard() {
   const { userEmail, userRole } = useAuth();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
+  const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [isLoading, setIsLoading] = useState(token !== null);
@@ -119,6 +128,9 @@ export default function RequestsDashboard() {
   const [isDutyOnline, setIsDutyOnline] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
+  const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
+  const [selectedVolunteerIds, setSelectedVolunteerIds] = useState<Record<string, string>>({});
+  const [notification, setNotification] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
 
   useEffect(() => {
@@ -163,6 +175,54 @@ export default function RequestsDashboard() {
     void fetchRequests();
     return () => controller.abort();
   }, [token]);
+
+  useEffect(() => {
+    if (!isCoordinator || !token) {
+      return;
+    }
+
+    const fetchVolunteers = async () => {
+      try {
+        const response = await axiosClient.get<Volunteer[]>('/volunteers');
+        setVolunteers(response.data.filter((volunteer) => volunteer.isAvailable));
+      } catch (error: unknown) {
+        console.error('Unable to load volunteers:', error);
+        setErrorMessage('Unable to load volunteers for dispatch. Please try again.');
+      }
+    };
+
+    void fetchVolunteers();
+  }, [isCoordinator, token]);
+
+  const handleDispatch = async (requestId: string, volunteerId: string) => {
+    if (!volunteerId) {
+      setNotification('Select a volunteer before dispatching.');
+      return;
+    }
+
+    try {
+      const response = await axiosClient.put(`/coordinator/requests/${requestId}/dispatch`, { volunteerId });
+      if (response.status !== 200) {
+        throw new Error('Dispatch request did not succeed.');
+      }
+      setRequests((currentRequests) =>
+        currentRequests.map((request) =>
+          request.id === requestId
+            ? { ...request, volunteerId, status: 'Assigned' }
+            : request,
+        ),
+      );
+      setNotification('Volunteer dispatched successfully. Request marked as Assigned.');
+      setSelectedVolunteerIds((currentSelections) => {
+        const nextSelections = { ...currentSelections };
+        delete nextSelections[requestId];
+        return nextSelections;
+      });
+    } catch (error: unknown) {
+      console.error('Unable to dispatch volunteer:', error);
+      setNotification('Unable to dispatch volunteer. Please try again.');
+    }
+  };
 
   const handleOverrideSeverity = async (id: string, newSeverity: string) => {
     if (!token) {
@@ -312,6 +372,11 @@ export default function RequestsDashboard() {
             {errorMessage && (
               <div role="alert" className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-300">
                 {errorMessage}
+              </div>
+            )}
+            {isCoordinator && notification && (
+              <div role="status" className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4 text-sm text-emerald-300">
+                {notification}
               </div>
             )}
 
@@ -565,6 +630,9 @@ export default function RequestsDashboard() {
                         <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>
                           {isFieldVolunteer ? 'Status' : 'Override'}
                         </th>
+                        {isCoordinator && (
+                          <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Dispatch</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#102236]">
@@ -648,6 +716,45 @@ export default function RequestsDashboard() {
                                 </>
                               )}
                             </td>
+                            {isCoordinator && (
+                              <td className="px-5 py-3.5">
+                                {request.volunteerId || request.status === 'Assigned' || request.status === 2 ? (
+                                  <span className="font-mono text-xs text-emerald-300">Assigned</span>
+                                ) : (
+                                  <div className="flex items-center gap-2">
+                                    <label className="sr-only" htmlFor={`volunteer-${request.id}`}>
+                                      Select volunteer for {request.title}
+                                    </label>
+                                    <select
+                                      id={`volunteer-${request.id}`}
+                                      value={selectedVolunteerIds[request.id] ?? ''}
+                                      onChange={(event) =>
+                                        setSelectedVolunteerIds((currentSelections) => ({
+                                          ...currentSelections,
+                                          [request.id]: event.target.value,
+                                        }))
+                                      }
+                                      className="max-w-40 rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                                    >
+                                      <option value="">Select volunteer</option>
+                                      {volunteers.map((volunteer) => (
+                                        <option key={volunteer.id} value={String(volunteer.id)}>
+                                          {volunteer.fullName}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!selectedVolunteerIds[request.id]}
+                                      onClick={() => void handleDispatch(request.id, selectedVolunteerIds[request.id] ?? '')}
+                                      className="rounded-md border border-cyan-500/40 bg-cyan-400/10 px-2.5 py-1.5 text-xs text-cyan-300 transition-colors hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                      Dispatch
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}

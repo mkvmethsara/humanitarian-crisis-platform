@@ -8,6 +8,7 @@ using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Identity;
+using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -70,7 +71,12 @@ builder.Services.AddAuthorization();
 builder.Services.AddSignalR();
 builder.Services.AddCors();
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

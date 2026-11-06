@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { GeoSearchControl, OpenStreetMapProvider } from 'leaflet-geosearch';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
+import 'leaflet-geosearch/dist/geosearch.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
@@ -40,6 +42,13 @@ const initialFormData: ShelterFormData = {
   contactNumber: '',
 };
 
+const registrationMarkerIcon = L.divIcon({
+  className: 'registration-location-marker',
+  html: '<span></span>',
+  iconSize: [24, 24],
+  iconAnchor: [12, 12],
+});
+
 export default function ShelterDashboard() {
   const { userEmail, userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
@@ -51,6 +60,7 @@ export default function ShelterDashboard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
+  const [registrationLocation, setRegistrationLocation] = useState<[number, number] | null>(null);
 
   // --- EXISTING LOGIC & API CALLS (Preserved) ---
   const fetchShelters = useCallback(async () => {
@@ -67,8 +77,21 @@ export default function ShelterDashboard() {
   }, []);
 
   useEffect(() => {
-    void fetchShelters();
-  }, [fetchShelters]);
+    const loadShelters = async () => {
+      try {
+        const response = await axiosClient.get<Shelter[]>('/shelters');
+        setShelters(response.data);
+        setErrorMessage(null);
+      } catch (error: unknown) {
+        console.error('Unable to load shelters:', error);
+        setErrorMessage('Unable to load shelters. Please try again later.');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    void loadShelters();
+  }, []);
 
   useEffect(() => {
     const fetchCriticalRequests = async () => {
@@ -90,6 +113,15 @@ export default function ShelterDashboard() {
       [name]: value,
     }));
   };
+
+  const handleLocationSelected = useCallback((latitude: number, longitude: number) => {
+    setRegistrationLocation([latitude, longitude]);
+    setFormData((previous) => ({
+      ...previous,
+      latitude: latitude.toFixed(6),
+      longitude: longitude.toFixed(6),
+    }));
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -122,6 +154,7 @@ export default function ShelterDashboard() {
       );
 
       setFormData(initialFormData);
+      setRegistrationLocation(null);
       await fetchShelters();
     } catch (error: unknown) {
       console.error('Unable to create shelter:', error);
@@ -231,6 +264,31 @@ export default function ShelterDashboard() {
           border-radius: 9999px;
           background: var(--marker-color);
           box-shadow: 0 0 0 2px #08111f;
+        }
+        .registration-location-marker {
+          background: transparent;
+          border: 0;
+        }
+        .registration-location-marker span {
+          display: block;
+          width: 20px;
+          height: 20px;
+          border: 3px solid #f8fafc;
+          border-radius: 9999px;
+          background: #06b6d4;
+          box-shadow: 0 0 0 3px rgb(6 182 212 / 35%), 0 4px 12px rgb(0 0 0 / 55%);
+        }
+        .leaflet-control-geosearch form {
+          border-color: #1a3049 !important;
+          background: #08111f !important;
+        }
+        .leaflet-control-geosearch input {
+          color: #e2e8f0 !important;
+        }
+        .leaflet-control-geosearch .results {
+          border-color: #1a3049 !important;
+          background: #0b1729 !important;
+          color: #cbd5e1 !important;
         }
       `}</style>
       {/* Sidebar Component */}
@@ -412,16 +470,13 @@ export default function ShelterDashboard() {
                       zoom={10}
                       style={{ height: '100%', width: '100%', background: '#0a0a0a' }}
                     >
-                      {/* Dark-mode Map Tiles */}
                       <TileLayer
-                        attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={16}
+                        attribution="&copy; OpenStreetMap contributors"
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        maxZoom={19}
                       />
-                      <TileLayer
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={16}
-                      />
+                      <ShelterLocationSearch onLocationSelected={handleLocationSelected} />
+                      <ShelterMapClickPicker onLocationSelected={handleLocationSelected} />
                       {shelters.map((shelter) => (
                         <Marker
                           key={shelter.id}
@@ -437,6 +492,11 @@ export default function ShelterDashboard() {
                           </Popup>
                         </Marker>
                       ))}
+                      {registrationLocation && (
+                        <Marker position={registrationLocation} icon={registrationMarkerIcon}>
+                          <Popup>Registration location</Popup>
+                        </Marker>
+                      )}
                     </MapContainer>
                   </div>
                 </section>
@@ -903,3 +963,55 @@ export default function ShelterDashboard() {
             </div>
           );
         }
+
+function ShelterMapClickPicker({ onLocationSelected }: { onLocationSelected: (latitude: number, longitude: number) => void }) {
+  useMapEvents({
+    click: (event) => {
+      onLocationSelected(event.latlng.lat, event.latlng.lng);
+    },
+  });
+
+  return null;
+}
+
+function ShelterLocationSearch({ onLocationSelected }: { onLocationSelected: (latitude: number, longitude: number) => void }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const searchControl = new GeoSearchControl({
+      provider: new OpenStreetMapProvider(),
+      style: 'bar',
+      position: 'topright',
+      showMarker: false,
+      showPopup: false,
+      autoClose: true,
+      retainResult: true,
+      searchLabel: 'Search for a shelter address',
+      theme: 'dark',
+      flyTo: { duration: 1.2 },
+    });
+    const handleSearchResult = (event: L.LeafletEvent & {
+      location?: { y?: number; x?: number };
+    }) => {
+      const latitude = event.location?.y;
+      const longitude = event.location?.x;
+
+      if (typeof latitude !== 'number' || typeof longitude !== 'number') {
+        return;
+      }
+
+      map.flyTo([latitude, longitude], Math.max(map.getZoom(), 14), { duration: 1.2 });
+      onLocationSelected(latitude, longitude);
+    };
+
+    map.addControl(searchControl);
+    map.on('geosearch/showlocation', handleSearchResult);
+
+    return () => {
+      map.off('geosearch/showlocation', handleSearchResult);
+      map.removeControl(searchControl);
+    };
+  }, [map, onLocationSelected]);
+
+  return null;
+}
