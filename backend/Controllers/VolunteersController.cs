@@ -3,6 +3,9 @@ using HumanitarianPlatform.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using HumanitarianPlatform.API.DTOs;
+using System.Security.Claims; 
+using Microsoft.AspNetCore.Identity; 
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -12,10 +15,12 @@ namespace HumanitarianPlatform.API.Controllers;
 public class VolunteersController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly UserManager<User> _userManager;
 
-    public VolunteersController(ApplicationDbContext context)
+    public VolunteersController(ApplicationDbContext context, UserManager<User> userManager)
     {
         _context = context;
+        _userManager = userManager;
     }
 
     [HttpGet]
@@ -91,5 +96,35 @@ public class VolunteersController : ControllerBase
         await _context.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    [HttpPatch("{id:int}/status")]
+    public async Task<IActionResult> UpdateVolunteerStatus(int id, [FromBody] UpdateVolunteerStatusDto statusDto)
+    {
+        var volunteer = await _context.Volunteers.FindAsync(id);
+        if (volunteer == null)
+        {
+            return NotFound();
+        }
+
+        volunteer.IsAvailable = statusDto.IsAvailable;
+        await _context.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+    [HttpPut("duty-status")]
+    [Authorize(Roles = "FieldVolunteer")]
+    public async Task<IActionResult> UpdateDutyStatus([FromBody] DutyStatusUpdateDto request)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier); 
+        
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user == null) return Unauthorized();
+
+        user.IsAvailable = request.IsAvailable;
+        await _userManager.UpdateAsync(user);
+
+        return Ok(new { isAvailable = user.IsAvailable });
     }
 }
