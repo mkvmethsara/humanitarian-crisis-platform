@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Sidebar from './Sidebar';
+import axiosClient from '../api/axiosClient';
 
 interface InventoryItem {
   id: string;
@@ -10,13 +11,6 @@ interface InventoryItem {
   status: 'In Stock' | 'Low Stock' | 'Depleted';
   location: string;
 }
-
-const mockInventory: InventoryItem[] = [
-  { id: 'INV-001', name: 'Emergency Trauma Kits', category: 'Medical', quantity: 42, minimumThreshold: 20, status: 'In Stock', location: 'Colombo Logistics Hub' },
-  { id: 'INV-002', name: 'Water Purification Tablets', category: 'Medical', quantity: 18, minimumThreshold: 25, status: 'Low Stock', location: 'Kegalle Field Depot' },
-  { id: 'INV-003', name: 'Family Food Ration Packs', category: 'Rations', quantity: 0, minimumThreshold: 100, status: 'Depleted', location: 'Ratnapura Distribution Point' },
-  { id: 'INV-004', name: 'All-Terrain Response Vehicles', category: 'Vehicles', quantity: 7, minimumThreshold: 4, status: 'In Stock', location: 'Western Province Motor Pool' },
-];
 
 const panelClass = 'rounded-xl border border-[#13283d] bg-[#0a1628]/70';
 
@@ -34,7 +28,9 @@ const statusDotStyles: Record<InventoryItem['status'], string> = {
 
 export default function InventoryDashboard() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [inventory, setInventory] = useState<InventoryItem[]>(mockInventory);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resupplyRequests, setResupplyRequests] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [formData, setFormData] = useState({
@@ -44,6 +40,35 @@ export default function InventoryDashboard() {
     minimumThreshold: '',
     location: '',
   });
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadInventory = async () => {
+      try {
+        const response = await axiosClient.get<InventoryItem[]>('/Inventory');
+        if (isMounted) {
+          setInventory(response.data);
+          setErrorMessage(null);
+        }
+      } catch (error: unknown) {
+        console.error('Unable to load inventory:', error);
+        if (isMounted) {
+          setErrorMessage('Unable to load inventory. Please try again later.');
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void loadInventory();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
   const filteredInventory = inventory.filter((item) =>
@@ -65,7 +90,7 @@ export default function InventoryDashboard() {
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const quantity = Number(formData.quantity);
     const minimumThreshold = Number(formData.minimumThreshold);
@@ -77,20 +102,23 @@ export default function InventoryDashboard() {
     const status: InventoryItem['status'] =
       quantity === 0 ? 'Depleted' : quantity < minimumThreshold ? 'Low Stock' : 'In Stock';
 
-    setInventory((currentInventory) => [
-      ...currentInventory,
-      {
-        id: `INV-${Math.floor(100 + Math.random() * 900)}`,
-        name: formData.name.trim(),
-        category: formData.category,
+    try {
+      const response = await axiosClient.post<InventoryItem>('/Inventory', {
+        ...formData,
         quantity,
         minimumThreshold,
         status,
+        name: formData.name.trim(),
         location: formData.location.trim(),
-      },
-    ]);
-    setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '' });
-    setIsAddModalOpen(false);
+      });
+      setInventory((currentInventory) => [...currentInventory, response.data]);
+      setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '' });
+      setIsAddModalOpen(false);
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to register inventory asset:', error);
+      setErrorMessage('Unable to register asset. Please try again.');
+    }
   };
 
   const closeAssetModal = () => {
@@ -134,7 +162,7 @@ export default function InventoryDashboard() {
             <section className="grid gap-4 md:grid-cols-3" aria-label="Inventory telemetry">
               <div className={`${panelClass} p-5`}>
                 <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Total Unique Assets</p>
-                <p className="mt-3 font-mono text-4xl font-bold text-slate-100">{mockInventory.length}</p>
+                <p className="mt-3 font-mono text-4xl font-bold text-slate-100">{inventory.length}</p>
               </div>
               <div className={`${panelClass} p-5`}>
                 <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Critical Low Stock</p>
@@ -208,7 +236,25 @@ export default function InventoryDashboard() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#13283d]">
-                    {filteredInventory.map((item) => {
+                    {isLoading ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs uppercase tracking-widest text-slate-500">
+                          Loading inventory...
+                        </td>
+                      </tr>
+                    ) : errorMessage ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs text-red-300">
+                          {errorMessage}
+                        </td>
+                      </tr>
+                    ) : filteredInventory.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs uppercase tracking-widest text-slate-500">
+                          No inventory assets found.
+                        </td>
+                      </tr>
+                    ) : (filteredInventory.map((item) => {
                       const hasRequestedResupply = resupplyRequests.includes(item.id);
                       return (
                         <tr key={item.id} className="transition-colors hover:bg-white/[0.02]">
@@ -238,7 +284,7 @@ export default function InventoryDashboard() {
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
