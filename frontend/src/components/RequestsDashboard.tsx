@@ -11,7 +11,7 @@ interface AssistanceRequest {
   id: string;
   title: string;
   crisisType: string;
-  severity: number;
+  severity: number | string;
   Location?: string;
   location?: string;
   latitude: number;
@@ -47,6 +47,9 @@ const severityValues: Record<string, number> = {
   Critical: 3,
 };
 
+const getNumericSeverity = (severity: number | string): number =>
+  typeof severity === 'string' ? severityValues[severity] ?? 0 : severity;
+
 const severityColors: Record<number, string> = {
   0: '#94a3b8',
   1: '#6aa9bc',
@@ -68,9 +71,6 @@ const mapStyles = `
   .requests-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
   .requests-map .leaflet-popup-tip { background: #0b1729; border: 1px solid #1a3049; }
   .requests-map .leaflet-popup-close-button { color: #64748b !important; }
-  .rq-marker { width: 26px; height: 26px; border-radius: 9999px; display: grid; place-items: center; background: color-mix(in srgb, var(--marker) 16%, transparent); border: 1px solid color-mix(in srgb, var(--marker) 38%, transparent); transition: transform 200ms ease, background 200ms ease; }
-  .rq-marker-dot { width: 10px; height: 10px; border-radius: 9999px; background: var(--marker); box-shadow: 0 0 0 2px #08111f; }
-  .rq-marker.is-selected { transform: scale(1.35); background: color-mix(in srgb, var(--marker) 28%, transparent); }
 `;
 
 const parseLocation = (location: string | undefined): [number, number] | null => {
@@ -97,15 +97,6 @@ const getSeverityBadgeColor = (severity: number) => {
     default: return 'bg-slate-500/10 text-slate-300 border-slate-500/25';
   }
 };
-
-const getSeverityIcon = (severity: number, isSelected: boolean) =>
-  L.divIcon({
-    className: 'severity-marker',
-    html: `<span class="rq-marker${isSelected ? ' is-selected' : ''}" style="--marker:${severityColors[severity] ?? severityColors[0]}"><span class="rq-marker-dot"></span></span>`,
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
-    popupAnchor: [0, -14],
-  });
 
 const formatCoordinates = ([lat, lng]: [number, number]) =>
   `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
@@ -258,24 +249,24 @@ export default function RequestsDashboard() {
     }
   };
 
-  const criticalRequestsCount = requests.filter((request) => request.severity === 3).length;
+  const criticalRequestsCount = requests.filter((request) => getNumericSeverity(request.severity) === 3).length;
 
   const severityCounts = useMemo(
     () =>
       [3, 2, 1, 0].map((severity) => ({
         severity,
-        count: requests.filter((request) => request.severity === severity).length,
+        count: requests.filter((request) => getNumericSeverity(request.severity) === severity).length,
       })),
     [requests],
   );
 
   const priorityQueue = useMemo(
-    () => [...requests].sort((a, b) => b.severity - a.severity || a.id.localeCompare(b.id)).slice(0, 6),
+    () => [...requests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
     [requests],
   );
 
   const filteredRequests =
-    severityFilter === 'all' ? requests : requests.filter((request) => request.severity === severityFilter);
+    severityFilter === 'all' ? requests : requests.filter((request) => getNumericSeverity(request.severity) === severityFilter);
 
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
 
@@ -287,6 +278,37 @@ export default function RequestsDashboard() {
   const resetMapView = () => {
     setSelectedRequestId(null);
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
+  };
+
+  const getMarkerIcon = (severityNumber: number | string) => {
+    const severityLabel = severityLabels[severityNumber as number] ?? severityNumber;
+    let outerClasses = 'border-slate-500/80';
+    let coreClasses = 'bg-slate-500 shadow-[0_0_6px_#64748b]';
+
+    switch (severityLabel) {
+      case 'Critical':
+        outerClasses = 'border-red-500/80';
+        coreClasses = 'bg-red-500 shadow-[0_0_6px_#ef4444] animate-pulse';
+        break;
+      case 'High':
+        outerClasses = 'border-amber-500/80';
+        coreClasses = 'bg-amber-500 shadow-[0_0_6px_#f59e0b]';
+        break;
+      case 'Medium':
+        outerClasses = 'border-cyan-500/80';
+        coreClasses = 'bg-cyan-500 shadow-[0_0_6px_#06b6d4]';
+        break;
+    }
+
+    return L.divIcon({
+      className: 'bg-transparent border-none',
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+      html: `<div class="relative flex h-4 w-4 items-center justify-center">
+           <span class="absolute inline-flex h-full w-full rounded-full border border-solid ${outerClasses}"></span>
+           <span class="relative inline-flex h-1.5 w-1.5 rounded-full ${coreClasses}"></span>
+         </div>`,
+    });
   };
 
   return (
@@ -467,15 +489,15 @@ export default function RequestsDashboard() {
                       />
                       {requests.map((request) => (
                         <Marker
+                          icon={getMarkerIcon(request.severity)}
                           key={request.id}
-                          position={getRequestPosition(request)}
-                          icon={getSeverityIcon(request.severity, request.id === selectedRequestId)}
+                          position={[request.latitude, request.longitude]}
                           eventHandlers={{ click: () => setSelectedRequestId(request.id) }}
                         >
                           <Popup>
                             <strong>{request.title}</strong>
                             <br />
-                            {severityLabels[request.severity] ?? 'Unknown'} severity
+                            {severityLabels[getNumericSeverity(request.severity)] ?? request.severity} severity
                           </Popup>
                         </Marker>
                       ))}
@@ -534,8 +556,8 @@ export default function RequestsDashboard() {
                             <DetailRow label="Type" value={selectedRequest.crisisType} />
                             <DetailRow
                               label="Severity"
-                              value={severityLabels[selectedRequest.severity] ?? String(selectedRequest.severity)}
-                              color={severityColors[selectedRequest.severity]}
+                              value={severityLabels[getNumericSeverity(selectedRequest.severity)] ?? String(selectedRequest.severity)}
+                              color={severityColors[getNumericSeverity(selectedRequest.severity)]}
                             />
                             <DetailRow label="Contact" value={selectedRequest.contactNumber || 'Not provided'} />
                             <DetailRow label="Position" value={formatCoordinates(getRequestPosition(selectedRequest))} mono />
@@ -568,7 +590,7 @@ export default function RequestsDashboard() {
                             >
                               <span
                                 className="h-8 w-1 flex-shrink-0 rounded-full"
-                                style={{ backgroundColor: severityColors[request.severity] ?? severityColors[0] }}
+                                style={{ backgroundColor: severityColors[getNumericSeverity(request.severity)] ?? severityColors[0] }}
                                 aria-hidden="true"
                               ></span>
                               <span className="min-w-0 flex-1">
@@ -707,7 +729,7 @@ export default function RequestsDashboard() {
                                   <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
                                   <select
                                     id={`severity-${request.id}`}
-                                    value={severityLabels[request.severity] ?? ''}
+                                    value={severityLabels[getNumericSeverity(request.severity)] ?? ''}
                                     onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
                                     className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                                   >
@@ -801,8 +823,8 @@ export default function RequestsDashboard() {
                     <DetailRow label="Request ID" value={formatRequestId(selectedMission.id)} mono />
                     <DetailRow
                       label="Severity"
-                      value={severityLabels[selectedMission.severity] ?? String(selectedMission.severity)}
-                      color={severityColors[selectedMission.severity]}
+                      value={severityLabels[getNumericSeverity(selectedMission.severity)] ?? String(selectedMission.severity)}
+                      color={severityColors[getNumericSeverity(selectedMission.severity)]}
                     />
                     <DetailRow label="Latitude" value={getRequestPosition(selectedMission)[0].toFixed(6)} mono />
                     <DetailRow label="Longitude" value={getRequestPosition(selectedMission)[1].toFixed(6)} mono />
@@ -849,11 +871,13 @@ export default function RequestsDashboard() {
   );
 }
 
-function SeverityBadge({ severity }: { severity: number }) {
+function SeverityBadge({ severity }: { severity: number | string }) {
+  const numericSeverity = typeof severity === 'string' ? severityValues[severity] : severity;
+
   return (
-    <span className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${getSeverityBadgeColor(severity)}`}>
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: severityColors[severity] ?? severityColors[0] }} aria-hidden="true"></span>
-      {severityLabels[severity] ?? severity}
+    <span className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${getSeverityBadgeColor(numericSeverity)}`}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: severityColors[numericSeverity] ?? severityColors[0] }} aria-hidden="true"></span>
+      {severityLabels[numericSeverity] ?? severity}
     </span>
   );
 }
