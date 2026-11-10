@@ -55,4 +55,23 @@ public class InventoryController : ControllerBase
 
         return CreatedAtAction(nameof(GetInventory), null, newItem);
     }
+
+    [HttpPut("{id}")]
+    public ActionResult<InventoryItemDto> ResupplyItem(string id, [FromBody] int additionalQuantity)
+    {
+        var item = _mockDatabase.FirstOrDefault(inventoryItem => inventoryItem.Id == id);
+        if (item == null)
+        {
+            return NotFound();
+        }
+
+        item.Quantity += additionalQuantity;
+        item.Status = item.Quantity == 0
+            ? "Depleted"
+            : item.Quantity < item.MinimumThreshold
+                ? "Low Stock"
+                : "In Stock";
+
+        return Ok(item);
+    }
 }

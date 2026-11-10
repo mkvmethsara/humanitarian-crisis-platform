@@ -31,7 +31,6 @@ export default function InventoryDashboard() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [resupplyRequests, setResupplyRequests] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [formData, setFormData] = useState({
     name: '',
@@ -71,15 +70,34 @@ export default function InventoryDashboard() {
   }, []);
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
+  const firstDepletedItem = inventory.find((item) => item.status === 'Depleted');
   const filteredInventory = inventory.filter((item) =>
     item.name.toLowerCase().includes(searchQuery.toLowerCase())
     || item.location.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
-  const requestResupply = (itemId: string) => {
-    setResupplyRequests((currentRequests) =>
-      currentRequests.includes(itemId) ? currentRequests : [...currentRequests, itemId],
-    );
+  const handleResupply = async (id: string) => {
+    const input = window.prompt('Enter incoming resupply quantity:');
+    const quantity = input === null ? Number.NaN : Number.parseInt(input, 10);
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      return;
+    }
+
+    try {
+      const response = await axiosClient.put<InventoryItem>(
+        `/Inventory/${id}`,
+        quantity,
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+      setInventory((currentInventory) =>
+        currentInventory.map((item) => (item.id === id ? response.data : item)),
+      );
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to resupply inventory item:', error);
+      setErrorMessage('Unable to resupply asset. Please try again.');
+    }
   };
 
   const handleFormChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -174,23 +192,25 @@ export default function InventoryDashboard() {
               </div>
             </section>
 
-            <section className="flex flex-col gap-4 rounded-xl border border-red-500/25 bg-red-500/10 p-5 text-red-200 sm:flex-row sm:items-center sm:justify-between" aria-label="Critical inventory alert">
-              <div className="flex items-start gap-3">
-                <span className="mt-1 flex h-2.5 w-2.5 flex-shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]" aria-hidden="true"></span>
-                <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-red-400">Critical shortage</p>
-                  <h2 className="mt-1 text-sm font-semibold text-red-200">Medical Supplies — Galle Medical Hub</h2>
-                  <p className="mt-1 font-mono text-[11px] text-red-300/80">Current stock: 18 units / Demand: 60 units</p>
+            {firstDepletedItem && (
+              <section className="flex flex-col gap-4 rounded-xl border border-red-500/25 bg-red-500/10 p-5 text-red-200 sm:flex-row sm:items-center sm:justify-between" aria-label="Critical inventory alert">
+                <div className="flex items-start gap-3">
+                  <span className="mt-1 flex h-2.5 w-2.5 flex-shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]" aria-hidden="true"></span>
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-red-400">Critical shortage</p>
+                    <h2 className="mt-1 text-sm font-semibold text-red-200">{firstDepletedItem.name} — {firstDepletedItem.location}</h2>
+                    <p className="mt-1 font-mono text-[11px] text-red-300/80">Current stock: {firstDepletedItem.quantity} units / Demand: {firstDepletedItem.minimumThreshold} units</p>
+                  </div>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSearchQuery('Medical')}
-                className="whitespace-nowrap rounded-md border border-red-500/30 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.15em] text-red-300 transition-colors hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-200"
-              >
-                Review affected requests
-              </button>
-            </section>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery(firstDepletedItem.name)}
+                  className="whitespace-nowrap rounded-md border border-red-500/30 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.15em] text-red-300 transition-colors hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-200"
+                >
+                  Review affected requests
+                </button>
+              </section>
+            )}
 
             <section className={`${panelClass} overflow-hidden`} aria-labelledby="inventory-table-heading">
               <div className="flex flex-col gap-4 border-b border-[#13283d] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -255,7 +275,6 @@ export default function InventoryDashboard() {
                         </td>
                       </tr>
                     ) : (filteredInventory.map((item) => {
-                      const hasRequestedResupply = resupplyRequests.includes(item.id);
                       return (
                         <tr key={item.id} className="transition-colors hover:bg-white/[0.02]">
                           <td className="whitespace-nowrap px-5 py-4">
@@ -275,11 +294,10 @@ export default function InventoryDashboard() {
                           <td className="whitespace-nowrap px-5 py-4 text-right">
                             <button
                               type="button"
-                              onClick={() => requestResupply(item.id)}
-                              disabled={hasRequestedResupply}
-                              className="font-mono text-xs uppercase text-cyan-400 transition-colors hover:text-cyan-300 disabled:cursor-default disabled:text-slate-600"
+                              onClick={() => void handleResupply(item.id)}
+                              className="font-mono text-xs uppercase text-cyan-400 transition-colors hover:text-cyan-300"
                             >
-                              {hasRequestedResupply ? 'Resupply Requested' : 'Request Resupply'}
+                              Request Resupply
                             </button>
                           </td>
                         </tr>
