@@ -40,7 +40,7 @@ public class AssistanceRequest
 
     public RequestStatus Status { get; set; } = RequestStatus.Pending;
 
-    public string? VolunteerId { get; set; }
+
 
     public Guid? RequesterId { get; set; }
     public User? Requester { get; set; }

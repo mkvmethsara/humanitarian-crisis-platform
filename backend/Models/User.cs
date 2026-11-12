@@ -10,4 +10,6 @@ public class User : IdentityUser<Guid>
     public UserRole Role { get; set; }
 
     public bool IsActive { get; set; } = true;
+    
+    public bool IsAvailable { get; set; } = false;
 }

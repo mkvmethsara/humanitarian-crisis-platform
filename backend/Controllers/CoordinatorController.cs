@@ -22,9 +22,9 @@ public class CoordinatorController : ControllerBase
     [HttpPut("requests/{id:guid}/dispatch")]
     public async Task<IActionResult> DispatchVolunteer(Guid id, [FromBody] DispatchVolunteerDto dto)
     {
-        if (string.IsNullOrWhiteSpace(dto.VolunteerId))
+        if (!Guid.TryParse(dto.VolunteerId.ToString(), out Guid volunteerId))
         {
-            return BadRequest("VolunteerId is required.");
+            return BadRequest("VolunteerId must be a valid GUID.");
         }
 
         var request = await _context.AssistanceRequests.FirstOrDefaultAsync(assistanceRequest => assistanceRequest.Id == id);
@@ -33,7 +33,7 @@ public class CoordinatorController : ControllerBase
             return NotFound();
         }
 
-        request.VolunteerId = dto.VolunteerId;
+        request.VolunteerId = volunteerId;
         request.Status = RequestStatus.Assigned;
         await _context.SaveChangesAsync();
 
