@@ -63,11 +63,16 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("VolunteerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("RequesterId");
 
-                    b.ToTable("AssistanceRequests", (string)null);
+                    b.HasIndex("VolunteerId");
+
+                    b.ToTable("AssistanceRequests");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.AuditLog", b =>
@@ -102,7 +107,7 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("AuditLogs", (string)null);
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.Shelter", b =>
@@ -135,7 +140,7 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Shelters", (string)null);
+                    b.ToTable("Shelters");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.User", b =>
@@ -241,7 +246,7 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Volunteers", (string)null);
+                    b.ToTable("Volunteers");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -405,7 +410,13 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasForeignKey("RequesterId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HumanitarianPlatform.API.Models.User", "Volunteer")
+                        .WithMany()
+                        .HasForeignKey("VolunteerId");
+
                     b.Navigation("Requester");
+
+                    b.Navigation("Volunteer");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
