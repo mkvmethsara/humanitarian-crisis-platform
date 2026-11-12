@@ -63,12 +63,14 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("VolunteerId")
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<Guid?>("VolunteerId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("RequesterId");
+
+                    b.HasIndex("VolunteerId");
 
                     b.ToTable("AssistanceRequests");
                 });
@@ -408,7 +410,13 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasForeignKey("RequesterId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("HumanitarianPlatform.API.Models.User", "Volunteer")
+                        .WithMany()
+                        .HasForeignKey("VolunteerId");
+
                     b.Navigation("Requester");
+
+                    b.Navigation("Volunteer");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

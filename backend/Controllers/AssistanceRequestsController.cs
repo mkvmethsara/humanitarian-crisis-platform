@@ -97,6 +97,23 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(new { message = "Request severity overridden successfully." });
     }
 
+    [HttpPut("{id:int}/dispatch")]
+    [Authorize]
+    public async Task<ActionResult> DispatchVolunteer(int id, [FromBody] DispatchVolunteerDto dto)
+    {
+        var request = await _context.AssistanceRequests.FindAsync(id);
+        if (request == null)
+        {
+            return NotFound("Assistance request not found.");
+        }
+
+        request.VolunteerId = dto.VolunteerId;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new { message = "Volunteer dispatched successfully.", request });
+    }
+
     [HttpGet]
     [Authorize]
     public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests()
@@ -130,4 +147,8 @@ public record CreateAssistanceRequestDto(
     double Latitude,
     double Longitude,
     string? ContactNumber = null
+);
+
+public record DispatchVolunteerDto(
+    Guid VolunteerId
 );
