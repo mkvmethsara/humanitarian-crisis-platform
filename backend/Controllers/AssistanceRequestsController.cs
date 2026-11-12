@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
-using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,14 +14,10 @@ namespace HumanitarianPlatform.API.Controllers;
 public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
-    private readonly IAiDecisionService _aiDecisionService;
 
-    public AssistanceRequestsController(
-        ApplicationDbContext context,
-        IAiDecisionService aiDecisionService)
+    public AssistanceRequestsController(ApplicationDbContext context)
     {
         _context = context;
-        _aiDecisionService = aiDecisionService;
     }
 
     [HttpPost]
@@ -42,18 +37,12 @@ public class AssistanceRequestsController : ControllerBase
             requesterId = authenticatedRequesterId;
         }
 
-        var aiSeverity = await _aiDecisionService.AnalyzeRequestUrgencyAsync(dto.Description);
-        if (!Enum.TryParse<CrisisSeverity>(aiSeverity, ignoreCase: true, out var severity))
-        {
-            return Problem("The AI decision service returned an invalid severity.");
-        }
-
         var request = new AssistanceRequest
         {
             RequesterId = requesterId,
             Title = dto.Title,
             Description = dto.Description,
-            Severity = severity,
+            Severity = dto.Severity,
             CrisisType = dto.CrisisType,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,

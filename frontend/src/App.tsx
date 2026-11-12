@@ -2,6 +2,7 @@ import './App.css';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import CoordinatorDashboard from './components/CoordinatorDashboard';
+import InventoryDashboard from './components/InventoryDashboard';
 import Login from './components/Login';
 import RequestsDashboard from './components/RequestsDashboard';
 import ShelterDashboard from './components/ShelterDashboard';
@@ -53,6 +54,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Coordinator']}>
                 <VolunteerDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/inventory'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator', 'EmergencyCoordinator', 'IncidentManager', 'SystemAdministrator']}>
+                <InventoryDashboard />
               </ProtectedRoute>
             }
           />

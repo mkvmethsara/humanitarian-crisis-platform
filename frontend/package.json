@@ -13,6 +13,7 @@
     "@microsoft/signalr": "^10.0.11",
     "axios": "^1.11.0",
     "leaflet": "^1.9.4",
+    "leaflet-geosearch": "^5.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-leaflet": "^5.0.0",
