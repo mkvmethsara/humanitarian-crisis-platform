@@ -108,7 +108,7 @@ export default function VolunteerDashboard() {
     setIsSubmitting(true);
 
     try {
-      await axiosClient.post(
+      const response = await axiosClient.post<Volunteer>(
         volunteersEndpoint,
         {
           FullName: formData.FullName.trim(),
@@ -125,8 +125,9 @@ export default function VolunteerDashboard() {
         },
       );
 
+      setVolunteers((previous) => [...previous, response.data]);
       setFormData(initialFormData);
-      await fetchVolunteers();
+      setSubmitMessage('Volunteer registered successfully.');
     } catch (error: unknown) {
       console.error('Unable to register volunteer:', error);
       if (axios.isAxiosError(error) && error.response?.status === 401) {

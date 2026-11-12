@@ -45,6 +45,9 @@ public class AssistanceRequest
     public Guid? RequesterId { get; set; }
     public User? Requester { get; set; }
 
+    public Guid? VolunteerId { get; set; }
+    public User? Volunteer { get; set; }
+
     public string? ContactNumber { get; set; }
 
     [Timestamp]
