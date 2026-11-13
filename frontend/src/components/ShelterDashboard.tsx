@@ -27,6 +27,7 @@ interface ShelterFormData {
   totalCapacity: string;
   currentOccupancy: string;
   contactNumber: string;
+  managerEmail: string;
 }
 
 interface CriticalRequest {
@@ -40,6 +41,7 @@ const initialFormData: ShelterFormData = {
   totalCapacity: '',
   currentOccupancy: '',
   contactNumber: '',
+  managerEmail: '',
 };
 
 const registrationMarkerIcon = L.divIcon({
@@ -65,33 +67,29 @@ export default function ShelterDashboard() {
   // --- EXISTING LOGIC & API CALLS (Preserved) ---
   const fetchShelters = useCallback(async () => {
     try {
-      const response = await axiosClient.get<Shelter[]>('/shelters');
-      setShelters(response.data);
+      if (isShelterManager) {
+        const response = await axiosClient.get<Shelter>('/shelters/my-shelter');
+        setShelters([response.data]);
+      } else {
+        const response = await axiosClient.get<Shelter[]>('/shelters');
+        setShelters(response.data);
+      }
       setErrorMessage(null);
     } catch (error: unknown) {
       console.error('Unable to load shelters:', error);
-      setErrorMessage('Unable to load shelters. Please try again later.');
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        setErrorMessage('No shelter assigned yet. Please wait for the Coordinator to assign your facility.');
+      } else {
+        setErrorMessage('Unable to load shelters. Please try again later.');
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isShelterManager]);
 
   useEffect(() => {
-    const loadShelters = async () => {
-      try {
-        const response = await axiosClient.get<Shelter[]>('/shelters');
-        setShelters(response.data);
-        setErrorMessage(null);
-      } catch (error: unknown) {
-        console.error('Unable to load shelters:', error);
-        setErrorMessage('Unable to load shelters. Please try again later.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    void loadShelters();
-  }, []);
+    void fetchShelters();
+  }, [fetchShelters]);
 
   useEffect(() => {
     const fetchCriticalRequests = async () => {
@@ -145,6 +143,7 @@ export default function ShelterDashboard() {
           totalCapacity: Number(formData.totalCapacity),
           currentOccupancy: Number(formData.currentOccupancy),
           contactNumber: formData.contactNumber.trim(),
+          managerEmail: formData.managerEmail.trim() || null,
         },
         {
           headers: {
@@ -557,6 +556,21 @@ export default function ShelterDashboard() {
                           value={formData.contactNumber}
                           onChange={handleInputChange}
                           placeholder="e.g. 011 2 345 678"
+                          className="w-full rounded-md border border-[#1a3049] bg-[#08111f] p-2.5 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="managerEmail" className="block text-[11px] font-mono text-slate-300 mb-1 uppercase tracking-wider">
+                          Manager Email <span className="text-slate-500">(optional)</span>
+                        </label>
+                        <input
+                          id="managerEmail"
+                          name="managerEmail"
+                          type="email"
+                          value={formData.managerEmail}
+                          onChange={handleInputChange}
+                          placeholder="manager@example.com"
                           className="w-full rounded-md border border-[#1a3049] bg-[#08111f] p-2.5 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
                         />
                       </div>

@@ -1,8 +1,12 @@
 using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Models;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -12,10 +16,37 @@ namespace HumanitarianPlatform.API.Controllers;
 public class SheltersController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly UserManager<User> _userManager;
 
-    public SheltersController(ApplicationDbContext context)
+    public SheltersController(ApplicationDbContext context, UserManager<User> userManager)
     {
         _context = context;
+        _userManager = userManager;
+    }
+
+    [HttpGet("my-shelter")]
+    [Authorize]
+    public async Task<ActionResult<Shelter>> GetMyShelter()
+    {
+        var userId =
+            User.FindFirstValue(ClaimTypes.NameIdentifier) ??
+            User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized("The authenticated user ID is missing from the token.");
+        }
+
+        var shelter = await _context.Shelters
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.ManagerId == userId);
+
+        if (shelter == null)
+        {
+            return NotFound();
+        }
+
+        return shelter;
     }
 
     [HttpGet]
@@ -44,8 +75,31 @@ public class SheltersController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<Shelter>> CreateShelter(Shelter shelter)
+    public async Task<ActionResult<Shelter>> CreateShelter(CreateShelterRequest request)
     {
+        string? managerId = null;
+        if (!string.IsNullOrWhiteSpace(request.ManagerEmail))
+        {
+            var manager = await _userManager.FindByEmailAsync(request.ManagerEmail.Trim());
+            if (manager == null || manager.Role != UserRole.ShelterManager)
+            {
+                return BadRequest("Manager email must belong to an existing ShelterManager.");
+            }
+
+            managerId = manager.Id.ToString();
+        }
+
+        var shelter = new Shelter
+        {
+            Name = request.Name,
+            Latitude = request.Latitude,
+            Longitude = request.Longitude,
+            TotalCapacity = request.TotalCapacity,
+            CurrentOccupancy = request.CurrentOccupancy,
+            ContactNumber = request.ContactNumber,
+            ManagerId = managerId
+        };
+
         _context.Shelters.Add(shelter);
         await _context.SaveChangesAsync();
 
@@ -93,3 +147,13 @@ public class SheltersController : ControllerBase
         return NoContent();
     }
 }
+
+public record CreateShelterRequest(
+    string Name,
+    double Latitude,
+    double Longitude,
+    int TotalCapacity,
+    int CurrentOccupancy,
+    string ContactNumber,
+    string? ManagerEmail = null
+);
