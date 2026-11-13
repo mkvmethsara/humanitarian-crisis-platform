@@ -9,7 +9,9 @@ public enum RequestStatus
     Verified,
     Assigned,
     Resolved,
-    Closed
+    Closed,
+    Acknowledged,
+    EnRoute
 }
 
 public enum CrisisSeverity

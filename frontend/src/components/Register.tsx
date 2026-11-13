@@ -5,6 +5,8 @@ import axiosClient from '../api/axiosClient';
 
 export default function Register() {
   const navigate = useNavigate();
+  const [fullName, setFullName] = useState('');
+  const [contactNumber, setContactNumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -14,8 +16,8 @@ export default function Register() {
     event.preventDefault();
     setErrorMessage(null);
 
-    if (!email.trim() || !password) {
-      setErrorMessage('Please enter your email and password.');
+    if (!fullName.trim() || !contactNumber.trim() || !email.trim() || !password) {
+      setErrorMessage('Please enter your full name, contact number, email, and password.');
       return;
     }
 
@@ -23,6 +25,8 @@ export default function Register() {
 
     try {
       const response = await axiosClient.post('/Auth/register', {
+        fullName: fullName.trim(),
+        contactNumber: contactNumber.trim(),
         email: email.trim(),
         password,
         role: 'FieldVolunteer',
@@ -68,6 +72,38 @@ export default function Register() {
         <p className='mb-6 text-slate-400'>Create a volunteer account to help coordinate crisis response.</p>
 
         <form onSubmit={handleSubmit} className='grid gap-4 text-left'>
+          <div>
+            <label htmlFor='register-full-name' className='text-sm text-slate-400'>
+              Full Name
+            </label>
+            <input
+              id='register-full-name'
+              type='text'
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              autoComplete='name'
+              placeholder='Your full name'
+              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
+              required
+            />
+          </div>
+
+          <div>
+            <label htmlFor='register-contact-number' className='text-sm text-slate-400'>
+              Contact Number
+            </label>
+            <input
+              id='register-contact-number'
+              type='tel'
+              value={contactNumber}
+              onChange={(event) => setContactNumber(event.target.value)}
+              autoComplete='tel'
+              placeholder='Your contact number'
+              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
+              required
+            />
+          </div>
+
           <div>
             <label htmlFor='register-email' className='text-sm text-slate-400'>
               Email

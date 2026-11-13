@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -127,48 +127,47 @@ export default function RequestsDashboard() {
   const [notification, setNotification] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
+  const fetchRequests = useCallback(async (signal?: AbortSignal) => {
     if (!token) {
-      return () => controller.abort();
+      return;
     }
 
-    const fetchRequests = async () => {
-      try {
-        const response = await axiosClient.get<AssistanceRequest[]>(
-          '/assistancerequests',
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            signal: controller.signal,
-          },
-        );
-        setRequests(response.data);
-      } catch (error: unknown) {
-        if (axios.isCancel(error)) {
-          return;
-        }
-
-        if (axios.isAxiosError(error)) {
-          const responseData = error.response?.data;
-          const responseMessage =
-            typeof responseData === 'string'
-              ? responseData
-              : responseData && typeof responseData === 'object' && 'message' in responseData
-                ? String(responseData.message)
-                : null;
-          setErrorMessage(responseMessage || 'Unable to load assistance requests. Please try again.');
-        } else {
-          setErrorMessage('Unable to load assistance requests. Please try again.');
-        }
-      } finally {
-        setIsLoading(false);
+    try {
+      const response = await axiosClient.get<AssistanceRequest[]>(
+        '/assistancerequests',
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal,
+        },
+      );
+      setRequests(response.data);
+    } catch (error: unknown) {
+      if (axios.isCancel(error)) {
+        return;
       }
-    };
 
-    void fetchRequests();
-    return () => controller.abort();
+      if (axios.isAxiosError(error)) {
+        const responseData = error.response?.data;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+        setErrorMessage(responseMessage || 'Unable to load assistance requests. Please try again.');
+      } else {
+        setErrorMessage('Unable to load assistance requests. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchRequests(controller.signal);
+    return () => controller.abort();
+  }, [fetchRequests]);
 
   useEffect(() => {
     if (!isCoordinator || !token) {
@@ -295,11 +294,23 @@ export default function RequestsDashboard() {
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
   };
 
-  const updateAssignmentStatus = (requestId: string, status: AssignmentStatus) => {
-    setAssignmentStatuses((currentStatuses) => ({
-      ...currentStatuses,
-      [requestId]: status,
-    }));
+  const handleStatusChange = async (requestId: string, status: AssignmentStatus) => {
+    try {
+      const response = await axiosClient.put(`/Requests/${requestId}/status`, status);
+      if (response.status !== 200) {
+        throw new Error(`Status update returned HTTP ${response.status}.`);
+      }
+
+      setAssignmentStatuses((currentStatuses) => ({
+        ...currentStatuses,
+        [requestId]: status,
+      }));
+
+      await fetchRequests();
+    } catch (error: unknown) {
+      console.error(`Unable to update request ${requestId} status to ${status}:`, error);
+      setErrorMessage('Unable to update the mission status. Please try again.');
+    }
   };
 
   const getMarkerIcon = (severityNumber: number | string) => {
@@ -815,7 +826,7 @@ export default function RequestsDashboard() {
                                       <button
                                         key={status}
                                         type="button"
-                                        onClick={() => updateAssignmentStatus(request.id, status)}
+                                        onClick={() => void handleStatusChange(request.id, status)}
                                         aria-pressed={isActive}
                                         className={`rounded-md border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors ${
                                           isActive
