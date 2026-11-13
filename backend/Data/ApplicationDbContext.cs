@@ -51,6 +51,14 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
 
         modelBuilder.Entity<IdentityRole<Guid>>().HasData(roles);
 
+        modelBuilder.Entity<Volunteer>(entity =>
+        {
+            entity.HasOne(volunteer => volunteer.User)
+                .WithOne()
+                .HasForeignKey<Volunteer>(volunteer => volunteer.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AssistanceRequest>(entity =>
         {
             entity.HasKey(a => a.Id);

@@ -114,6 +114,48 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
 
+    [HttpPut("/api/Requests/{id:guid}/status")]
+    [Authorize]
+    public async Task<ActionResult<AssistanceRequest>> UpdateStatus(Guid id, [FromBody] string? status)
+    {
+        var request = await _context.AssistanceRequests.FindAsync(id);
+        if (request == null)
+        {
+            return NotFound();
+        }
+
+        if (string.IsNullOrWhiteSpace(status))
+        {
+            return BadRequest("Status is required.");
+        }
+
+        var normalizedStatus = status.Trim().Replace(" ", string.Empty);
+        if (!Enum.TryParse<RequestStatus>(normalizedStatus, true, out var parsedStatus) ||
+            parsedStatus is not (RequestStatus.Acknowledged or RequestStatus.EnRoute or RequestStatus.Resolved))
+        {
+            return BadRequest("Status must be Acknowledged, EnRoute, or Resolved.");
+        }
+
+        if (parsedStatus is RequestStatus.Acknowledged or RequestStatus.EnRoute)
+        {
+            var userIdClaim =
+                User.FindFirstValue(ClaimTypes.NameIdentifier) ??
+                User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+            if (!Guid.TryParse(userIdClaim, out var volunteerId))
+            {
+                return Unauthorized("The authenticated user ID is missing or invalid.");
+            }
+
+            request.VolunteerId = volunteerId;
+        }
+
+        request.Status = parsedStatus;
+        await _context.SaveChangesAsync();
+
+        return Ok(request);
+    }
+
     [HttpGet]
     [Authorize]
     public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests()

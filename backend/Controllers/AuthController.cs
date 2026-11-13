@@ -52,26 +52,69 @@ public class AuthController : ControllerBase
         }
         var roleName = role.ToString();
 
+        if (role == UserRole.FieldVolunteer &&
+            (string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.ContactNumber)))
+        {
+            return BadRequest("Full name and contact number are required for FieldVolunteer registration.");
+        }
+
         if (await _context.Users.AnyAsync(u => u.Email == normalizedEmail))
         {
             return Conflict("A user with this email already exists.");
         }
 
-        var user = new User
+        var strategy = _context.Database.CreateExecutionStrategy();
+        var roleAssignmentSucceeded = await strategy.ExecuteAsync(async () =>
         {
-            Email = normalizedEmail,
-            UserName = normalizedEmail,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            SecurityStamp = Guid.NewGuid().ToString(),
-            Role = role,
-            IsActive = true
-        };
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var user = new User
+                {
+                    Email = normalizedEmail,
+                    UserName = normalizedEmail,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
+                    SecurityStamp = Guid.NewGuid().ToString(),
+                    Role = role,
+                    IsActive = true
+                };
 
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
+                _context.Users.Add(user);
+                await _context.SaveChangesAsync();
 
-        var roleResult = await _userManager.AddToRoleAsync(user, roleName);
-        if (!roleResult.Succeeded)
+                var roleResult = await _userManager.AddToRoleAsync(user, roleName);
+                if (!roleResult.Succeeded)
+                {
+                    await transaction.RollbackAsync();
+                    return false;
+                }
+
+                if (role == UserRole.FieldVolunteer)
+                {
+                    _context.Volunteers.Add(new Volunteer
+                    {
+                        UserId = user.Id,
+                        FullName = request.FullName.Trim(),
+                        ContactNumber = request.ContactNumber.Trim(),
+                        Skills = string.Empty,
+                        IsAvailable = true,
+                        Latitude = 0,
+                        Longitude = 0
+                    });
+                    await _context.SaveChangesAsync();
+                }
+
+                await transaction.CommitAsync();
+                return true;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        });
+
+        if (!roleAssignmentSucceeded)
         {
             return Problem("The user was created, but the requested role could not be assigned.");
         }

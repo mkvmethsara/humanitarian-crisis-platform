@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
@@ -29,7 +30,8 @@ interface Volunteer {
 }
 
 type SeverityFilter = 'all' | number;
-type AssignmentStatus = 'Assigned' | 'En Route' | 'Resolved';
+type AssignmentStatus = 'Assigned' | 'Acknowledged' | 'En Route' | 'Resolved';
+type TaskTab = 'assignments' | 'available';
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
@@ -116,6 +118,7 @@ export default function RequestsDashboard() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
+  const [taskTab, setTaskTab] = useState<TaskTab>('assignments');
   const [isDutyOnline, setIsDutyOnline] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
@@ -124,48 +127,47 @@ export default function RequestsDashboard() {
   const [notification, setNotification] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
+  const fetchRequests = useCallback(async (signal?: AbortSignal) => {
     if (!token) {
-      return () => controller.abort();
+      return;
     }
 
-    const fetchRequests = async () => {
-      try {
-        const response = await axiosClient.get<AssistanceRequest[]>(
-          '/assistancerequests',
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            signal: controller.signal,
-          },
-        );
-        setRequests(response.data);
-      } catch (error: unknown) {
-        if (axios.isCancel(error)) {
-          return;
-        }
-
-        if (axios.isAxiosError(error)) {
-          const responseData = error.response?.data;
-          const responseMessage =
-            typeof responseData === 'string'
-              ? responseData
-              : responseData && typeof responseData === 'object' && 'message' in responseData
-                ? String(responseData.message)
-                : null;
-          setErrorMessage(responseMessage || 'Unable to load assistance requests. Please try again.');
-        } else {
-          setErrorMessage('Unable to load assistance requests. Please try again.');
-        }
-      } finally {
-        setIsLoading(false);
+    try {
+      const response = await axiosClient.get<AssistanceRequest[]>(
+        '/assistancerequests',
+        {
+          headers: { Authorization: `Bearer ${token}` },
+          signal,
+        },
+      );
+      setRequests(response.data);
+    } catch (error: unknown) {
+      if (axios.isCancel(error)) {
+        return;
       }
-    };
 
-    void fetchRequests();
-    return () => controller.abort();
+      if (axios.isAxiosError(error)) {
+        const responseData = error.response?.data;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+        setErrorMessage(responseMessage || 'Unable to load assistance requests. Please try again.');
+      } else {
+        setErrorMessage('Unable to load assistance requests. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchRequests(controller.signal);
+    return () => controller.abort();
+  }, [fetchRequests]);
 
   useEffect(() => {
     if (!isCoordinator || !token) {
@@ -268,6 +270,18 @@ export default function RequestsDashboard() {
   const filteredRequests =
     severityFilter === 'all' ? requests : requests.filter((request) => getNumericSeverity(request.severity) === severityFilter);
 
+  const isAssignedTask = (request: AssistanceRequest) =>
+    Boolean(request.volunteerId) ||
+    request.status === 'Assigned' ||
+    request.status === 'Resolved' ||
+    request.status === 2 ||
+    request.status === 3 ||
+    Boolean(assignmentStatuses[request.id] && assignmentStatuses[request.id] !== 'Assigned');
+
+  const displayedRequests = isFieldVolunteer
+    ? filteredRequests.filter((request) => taskTab === 'assignments' ? isAssignedTask(request) : !isAssignedTask(request))
+    : filteredRequests;
+
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
 
   const focusRequest = (request: AssistanceRequest) => {
@@ -278,6 +292,25 @@ export default function RequestsDashboard() {
   const resetMapView = () => {
     setSelectedRequestId(null);
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
+  };
+
+  const handleStatusChange = async (requestId: string, status: AssignmentStatus) => {
+    try {
+      const response = await axiosClient.put(`/Requests/${requestId}/status`, status);
+      if (response.status !== 200) {
+        throw new Error(`Status update returned HTTP ${response.status}.`);
+      }
+
+      setAssignmentStatuses((currentStatuses) => ({
+        ...currentStatuses,
+        [requestId]: status,
+      }));
+
+      await fetchRequests();
+    } catch (error: unknown) {
+      console.error(`Unable to update request ${requestId} status to ${status}:`, error);
+      setErrorMessage('Unable to update the mission status. Please try again.');
+    }
   };
 
   const getMarkerIcon = (severityNumber: number | string) => {
@@ -360,23 +393,31 @@ export default function RequestsDashboard() {
                 </p>
               </div>
               {isFieldVolunteer ? (
-                <label className="flex cursor-pointer items-center gap-3 rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Duty Status</span>
-                  <span className={`font-mono text-[10px] uppercase tracking-[0.15em] ${isDutyOnline ? 'text-emerald-300' : 'text-slate-500'}`}>
-                    {isDutyOnline ? 'Online' : 'Offline'}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={isDutyOnline}
-                    onChange={(event) => setIsDutyOnline(event.target.checked)}
-                    className="peer sr-only"
-                    aria-label="Toggle duty status"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={`relative h-5 w-9 rounded-full transition-colors ${isDutyOnline ? 'bg-emerald-500/70' : 'bg-slate-700'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform ${isDutyOnline ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
-                  ></span>
-                </label>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  <Link
+                    to="/"
+                    className="rounded-md border border-cyan-500/50 bg-cyan-400/10 px-3 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.15em] text-cyan-300 transition-colors hover:bg-cyan-400/20"
+                  >
+                    Report Field Incident
+                  </Link>
+                  <label className="flex cursor-pointer items-center gap-3 rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Duty Status</span>
+                    <span className={`font-mono text-[10px] uppercase tracking-[0.15em] ${isDutyOnline ? 'text-emerald-300' : 'text-slate-500'}`}>
+                      {isDutyOnline ? 'Online' : 'Offline'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={isDutyOnline}
+                      onChange={(event) => setIsDutyOnline(event.target.checked)}
+                      className="peer sr-only"
+                      aria-label="Toggle duty status"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`relative h-5 w-9 rounded-full transition-colors ${isDutyOnline ? 'bg-emerald-500/70' : 'bg-slate-700'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform ${isDutyOnline ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
+                    ></span>
+                  </label>
+                </div>
               ) : criticalRequestsCount > 0 ? (
                 <div className="flex items-center gap-2 rounded-md border border-red-500/25 bg-red-500/5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-red-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
@@ -616,29 +657,59 @@ export default function RequestsDashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#13283d] px-5 py-4">
                   <div>
                     <h2 id="table-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">
-                      {isFieldVolunteer ? 'My Assignments' : 'Assistance Requests'}
+                      {isFieldVolunteer ? (taskTab === 'assignments' ? 'My Assignments' : 'Available Tasks') : 'Assistance Requests'}
                     </h2>
                     <p className="mt-1 font-mono text-[11px] text-slate-500">
-                      {isFieldVolunteer ? 'Track and update your assigned tasks.' : 'Review incoming requests and adjust their severity'}
+                      {isFieldVolunteer
+                        ? taskTab === 'assignments'
+                          ? 'Track and update your assigned field missions.'
+                          : 'Review tasks available for field response.'
+                        : 'Review incoming requests and adjust their severity'}
                     </p>
                   </div>
-                  <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-lg border border-[#13283d] bg-[#08111f] p-1">
-                    {(['all', 3, 2, 1, 0] as SeverityFilter[]).map((filter) => {
-                      const isActive = severityFilter === filter;
-                      return (
-                        <button
-                          key={filter}
-                          type="button"
-                          onClick={() => setSeverityFilter(filter)}
-                          aria-pressed={isActive}
-                          className={`rounded-md px-3 py-1 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors ${
-                            isActive ? 'bg-[#13283d] text-slate-100' : 'text-slate-500 hover:text-slate-300'
-                          }`}
-                        >
-                          {filter === 'all' ? 'All' : severityLabels[filter]}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center justify-end gap-3">
+                    {isFieldVolunteer && (
+                      <div role="tablist" aria-label="Task views" className="flex gap-1 rounded-lg border border-[#13283d] bg-[#08111f] p-1">
+                        {([
+                          ['assignments', 'My Assignments'],
+                          ['available', 'Available Tasks'],
+                        ] as const).map(([tab, label]) => {
+                          const isActive = taskTab === tab;
+                          return (
+                            <button
+                              key={tab}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => setTaskTab(tab)}
+                              className={`rounded-md px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
+                                isActive ? 'bg-[#13283d] text-cyan-300' : 'text-slate-500 hover:text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-lg border border-[#13283d] bg-[#08111f] p-1">
+                      {(['all', 3, 2, 1, 0] as SeverityFilter[]).map((filter) => {
+                        const isActive = severityFilter === filter;
+                        return (
+                          <button
+                            key={filter}
+                            type="button"
+                            onClick={() => setSeverityFilter(filter)}
+                            aria-pressed={isActive}
+                            className={`rounded-md px-3 py-1 font-mono text-[10px] uppercase tracking-[0.15em] transition-colors ${
+                              isActive ? 'bg-[#13283d] text-slate-100' : 'text-slate-500 hover:text-slate-300'
+                            }`}
+                          >
+                            {filter === 'all' ? 'All' : severityLabels[filter]}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -652,13 +723,16 @@ export default function RequestsDashboard() {
                         <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>
                           {isFieldVolunteer ? 'Status' : 'Override'}
                         </th>
+                        {isFieldVolunteer && (
+                          <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Actions</th>
+                        )}
                         {isCoordinator && (
                           <th scope="col" className={`px-5 py-3 font-medium ${labelClass}`}>Dispatch</th>
                         )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#102236]">
-                      {filteredRequests.map((request) => {
+                      {displayedRequests.map((request) => {
                         const isSelected = request.id === selectedRequestId;
                         return (
                           <tr
@@ -709,6 +783,7 @@ export default function RequestsDashboard() {
                                       className="rounded-md border border-[#1a3049] bg-[#08111f] px-2.5 py-1.5 text-xs text-slate-200 transition-colors hover:border-[#24405e] focus:border-cyan-500/50 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                                     >
                                       <option value="Assigned">Assigned</option>
+                                      <option value="Acknowledged">Acknowledged</option>
                                       <option value="En Route">En Route</option>
                                       <option value="Resolved">Resolved</option>
                                     </select>
@@ -738,6 +813,36 @@ export default function RequestsDashboard() {
                                 </>
                               )}
                             </td>
+                            {isFieldVolunteer && (
+                              <td className="px-5 py-3.5">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {([
+                                    ['Acknowledged', 'Acknowledge'],
+                                    ['En Route', 'En Route'],
+                                    ['Resolved', 'Resolved'],
+                                  ] as const).map(([status, label]) => {
+                                    const isActive = assignmentStatuses[request.id] === status;
+                                    return (
+                                      <button
+                                        key={status}
+                                        type="button"
+                                        onClick={() => void handleStatusChange(request.id, status)}
+                                        aria-pressed={isActive}
+                                        className={`rounded-md border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.08em] transition-colors ${
+                                          isActive
+                                            ? status === 'Resolved'
+                                              ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                                              : 'border-cyan-500/50 bg-cyan-400/10 text-cyan-300'
+                                            : 'border-[#1a3049] text-slate-500 hover:border-cyan-500/40 hover:text-cyan-300'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            )}
                             {isCoordinator && (
                               <td className="px-5 py-3.5">
                                 {request.volunteerId || request.status === 'Assigned' || request.status === 2 ? (
@@ -782,9 +887,15 @@ export default function RequestsDashboard() {
                       })}
                     </tbody>
                   </table>
-                  {filteredRequests.length === 0 && (
+                  {displayedRequests.length === 0 && (
                     <p className="p-5 text-sm text-slate-500">
-                      {requests.length === 0 ? 'No assistance requests found.' : 'No requests match this severity.'}
+                      {requests.length === 0
+                        ? 'No assistance requests found.'
+                        : isFieldVolunteer && taskTab === 'available'
+                          ? 'No available tasks match this severity.'
+                          : isFieldVolunteer
+                            ? 'No assignments match this severity.'
+                            : 'No requests match this severity.'}
                     </p>
                   )}
                 </div>

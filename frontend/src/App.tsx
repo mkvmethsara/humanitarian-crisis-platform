@@ -4,6 +4,7 @@ import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import CoordinatorDashboard from './components/CoordinatorDashboard';
 import InventoryDashboard from './components/InventoryDashboard';
 import Login from './components/Login';
+import Register from './components/Register';
 import RequestsDashboard from './components/RequestsDashboard';
 import ShelterDashboard from './components/ShelterDashboard';
 import VolunteerDashboard from './components/VolunteerDashboard';
@@ -17,6 +18,7 @@ function App() {
         <Routes>
           <Route path='/' element={<CrisisReportingDashboard />} />
           <Route path='/login' element={<Login />} />
+          <Route path='/register' element={<Register />} />
           <Route
             path='/coordinator'
             element={

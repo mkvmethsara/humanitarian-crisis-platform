@@ -8,6 +8,11 @@ export interface AuthContextType {
   logout: () => void;
 }
 
+export interface AuthTokenState {
+  role: string;
+  email: string;
+}
+
 export const AuthContext = createContext<AuthContextType | null>(null);
 
 function decodeToken(token: string | null): Record<string, unknown> {
@@ -15,7 +20,12 @@ function decodeToken(token: string | null): Record<string, unknown> {
     return {};
   }
 
-  const payload = token.split('.')[1];
+  const tokenParts = token.split('.');
+  if (tokenParts.length !== 3) {
+    return {};
+  }
+
+  const payload = tokenParts[1];
   if (!payload) {
     return {};
   }
@@ -25,31 +35,36 @@ function decodeToken(token: string | null): Record<string, unknown> {
   return JSON.parse(atob(paddedBase64)) as Record<string, unknown>;
 }
 
-export function getRoleFromToken(token: string | null): string {
+export function getAuthStateFromToken(token: string | null): AuthTokenState | null {
   try {
     const decodedToken = decodeToken(token);
+    const expiresAt = decodedToken.exp;
+    if (typeof expiresAt === 'number' && expiresAt <= Date.now() / 1000) {
+      return null;
+    }
+
     const extractedRole =
       decodedToken['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? decodedToken.role;
-
-    return Array.isArray(extractedRole) ? String(extractedRole[0] ?? '') : String(extractedRole ?? '');
-  } catch {
-    return '';
-  }
-}
-
-export function getEmailFromToken(token: string | null): string {
-  try {
-    const decodedToken = decodeToken(token);
+    const role = Array.isArray(extractedRole) ? String(extractedRole[0] ?? '') : String(extractedRole ?? '');
     const extractedEmail =
       decodedToken.email ??
       decodedToken['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ??
       decodedToken.name ??
       decodedToken['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'];
+    const email = typeof extractedEmail === 'string' ? extractedEmail : '';
 
-    return typeof extractedEmail === 'string' ? extractedEmail : '';
+    return role && email ? { role, email } : null;
   } catch {
-    return '';
+    return null;
   }
+}
+
+export function getRoleFromToken(token: string | null): string {
+  return getAuthStateFromToken(token)?.role ?? '';
+}
+
+export function getEmailFromToken(token: string | null): string {
+  return getAuthStateFromToken(token)?.email ?? '';
 }
 
 export function useAuth(): AuthContextType {
