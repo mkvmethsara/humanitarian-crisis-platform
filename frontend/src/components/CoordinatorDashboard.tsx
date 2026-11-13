@@ -1,13 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
-import L from 'leaflet';
-import { MapContainer, Marker, TileLayer } from 'react-leaflet';
-import { useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
-import axiosClient from '../api/axiosClient';
 import { useSignalR } from '../hooks/useSignalR';
 import { useAuth } from '../context/AuthContext';
+import SeverityBar from './SeverityBar';
+import StatPanel from './StatPanel';
 
 interface AssistanceRequest {
   id: number;
@@ -32,7 +30,6 @@ interface Volunteer {
 export default function CoordinatorDashboard() {
   const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
-  const navigate = useNavigate();
   const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
