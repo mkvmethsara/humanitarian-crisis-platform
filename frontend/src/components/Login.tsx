@@ -134,6 +134,12 @@ export default function Login() {
           </button>
         </form>
 
+        <p className='mt-4 text-center text-sm text-slate-500'>
+          <Link to='/register' className='text-cyan-400/80 hover:text-cyan-300'>
+            Want to help? Register as a Volunteer
+          </Link>
+        </p>
+
         <p className='mt-6 text-center'>
           <Link to='/' className='text-slate-500 hover:text-cyan-400'>
             Return to crisis reporting
