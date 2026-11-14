@@ -9,6 +9,7 @@ export default function Register() {
   const [contactNumber, setContactNumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'FieldVolunteer' | 'ShelterManager'>('FieldVolunteer');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -29,7 +30,7 @@ export default function Register() {
         contactNumber: contactNumber.trim(),
         email: email.trim(),
         password,
-        role: 'FieldVolunteer',
+        role,
       });
 
       if (response.status !== 200) {
@@ -64,7 +65,7 @@ export default function Register() {
         className='relative z-10 w-[360px] bg-[#0a1628]/90 border border-[#13283d] rounded-2xl backdrop-blur-xl p-6 shadow-2xl'
       >
         <p className='font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-400/80 mb-2'>
-          // VOLUNTEER ACCESS REQUEST
+          // SYSTEM ACCESS REQUEST
         </p>
         <h1 id='register-title' className='mb-3 text-3xl font-semibold text-slate-200'>
           Register
@@ -134,6 +135,26 @@ export default function Register() {
               className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
               required
             />
+          </div>
+
+          <div>
+            <label htmlFor='register-role' className='text-sm text-slate-400'>
+              Role
+            </label>
+            <select
+              id='register-role'
+              value={role}
+              onChange={(event) => {
+                const selectedRole = event.target.value;
+                if (selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager') {
+                  setRole(selectedRole);
+                }
+              }}
+              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
+            >
+              <option value='FieldVolunteer'>FieldVolunteer</option>
+              <option value='ShelterManager'>ShelterManager</option>
+            </select>
           </div>
 
           {errorMessage && (
