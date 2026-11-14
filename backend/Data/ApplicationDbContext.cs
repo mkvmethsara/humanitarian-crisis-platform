@@ -14,6 +14,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
 
     public DbSet<AssistanceRequest> AssistanceRequests { get; set; }
     public DbSet<AuditLog> AuditLogs { get; set; }
+    public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
     public DbSet<Volunteer> Volunteers { get; set; }
 
