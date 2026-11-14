@@ -1,21 +1,23 @@
 import './App.css';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import CrisisReportingDashboard from './components/CrisisReportingDashboard';
-import CoordinatorDashboard from './components/CoordinatorDashboard';
 import InventoryDashboard from './components/InventoryDashboard';
 import Login from './components/Login';
 import Register from './components/Register';
 import RequestsDashboard from './components/RequestsDashboard';
 import ShelterDashboard from './components/ShelterDashboard';
 import VolunteerDashboard from './components/VolunteerDashboard';
+import Overview from './components/Overview';
 import ProtectedRoute from './components/ProtectedRoute';
 import AuthProvider from './context/AuthProvider';
+import { ThemeProvider } from './context/useTheme';
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
           <Route path='/' element={<CrisisReportingDashboard />} />
           <Route path='/login' element={<Login />} />
           <Route path='/register' element={<Register />} />
@@ -23,7 +25,7 @@ function App() {
             path='/coordinator'
             element={
               <ProtectedRoute allowedRoles={['Coordinator']}>
-                <CoordinatorDashboard />
+                <Overview />
               </ProtectedRoute>
             }
           />
@@ -31,7 +33,7 @@ function App() {
             path='/overview'
             element={
               <ProtectedRoute allowedRoles={['Coordinator']}>
-                <CoordinatorDashboard />
+                <Overview />
               </ProtectedRoute>
             }
           />
@@ -75,9 +77,10 @@ function App() {
               </main>
             }
           />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 
