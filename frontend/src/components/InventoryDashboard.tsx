@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeToggle';
 import axiosClient from '../api/axiosClient';
+import '../context/useTheme';
 
 interface InventoryItem {
   id: string;
@@ -11,20 +13,6 @@ interface InventoryItem {
   status: 'In Stock' | 'Low Stock' | 'Depleted';
   location: string;
 }
-
-const panelClass = 'rounded-xl border border-[#13283d] bg-[#0a1628]/70';
-
-const statusStyles: Record<InventoryItem['status'], string> = {
-  'In Stock': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
-  'Low Stock': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-  Depleted: 'border-red-500/30 bg-red-500/10 text-red-300',
-};
-
-const statusDotStyles: Record<InventoryItem['status'], string> = {
-  'In Stock': 'bg-cyan-400',
-  'Low Stock': 'bg-amber-400',
-  Depleted: 'bg-red-500',
-};
 
 export default function InventoryDashboard() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -69,6 +57,7 @@ export default function InventoryDashboard() {
       isMounted = false;
     };
   }, []);
+
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
   const filteredInventory = inventory.filter((item) =>
@@ -127,81 +116,100 @@ export default function InventoryDashboard() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#050b17] font-sans text-slate-200">
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="inventory" />
-      <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
+      <main className="relative flex flex-1 flex-col overflow-hidden">
         <div
           className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]"
           aria-hidden="true"
         ></div>
 
-        <header className="relative flex h-16 flex-shrink-0 items-center justify-between border-b border-[#111f33] px-6">
-          <div className="flex items-center space-x-3 font-mono text-[11px] uppercase tracking-[0.25em]">
-            <span className="text-slate-500">Human Aid</span>
-            <span className="text-slate-600">/</span>
-            <span className="font-semibold text-cyan-400">Logistics &amp; Resources</span>
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+          <div className="tx-muted text-[13px]">
+            Human Aid <span className="tx-faint mx-1.5">/</span>
+            <span className="tx-head font-medium">Logistics &amp; Resources</span>
           </div>
-          <div className="flex items-center rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em]">
-            <span className="relative mr-2.5 flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75"></span>
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400"></span>
+          <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              System connected
             </span>
-            <span className="font-semibold text-cyan-300">System connected</span>
-            <span className="ml-3 border-l border-[#1a3049] pl-3 text-slate-500">Prototype</span>
+            <ThemeToggle />
           </div>
         </header>
 
-        <div className="relative flex-1 overflow-auto scroll-smooth p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">
+        <div className="ops-scroll flex-1 overflow-auto p-8">
+          <div className="mx-auto max-w-[1400px] space-y-6">
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-500/80">{'// Theater: Western Province'}</div>
-              <h1 className="mt-2 text-2xl font-medium text-slate-50">Inventory &amp; Resources</h1>
-              <p className="mt-1 text-sm text-slate-400">Tactical supply visibility across the active humanitarian response grid.</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--primary)]">
+                {'// Theater: Western Province'}
+              </p>
+              <h1 className="mt-2 text-[26px] font-semibold tracking-tight tx-head">Inventory &amp; Resources</h1>
+              <p className="mt-1 text-sm tx-muted">
+                Tactical supply visibility across the active humanitarian response grid.
+              </p>
             </div>
 
             <section className="grid gap-4 md:grid-cols-3" aria-label="Inventory telemetry">
-              <div className={`${panelClass} p-5`}>
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Total Unique Assets</p>
-                <p className="mt-3 font-mono text-4xl font-bold text-slate-100">{inventory.length}</p>
+              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
+                  <span>Total Unique Assets</span>
+                </div>
+                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums tx-head">
+                  {inventory.length}
+                </div>
               </div>
-              <div className={`${panelClass} p-5`}>
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Critical Low Stock</p>
-                <p className="mt-3 font-mono text-4xl font-bold text-amber-400">{lowStockCount}</p>
+              
+              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
+                  <span>Critical Low Stock</span>
+                </div>
+                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums text-amber-500">
+                  {lowStockCount}
+                </div>
               </div>
-              <div className={`${panelClass} p-5`}>
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">Depleted Resources</p>
-                <p className="mt-3 font-mono text-4xl font-bold text-red-400">{depletedCount}</p>
+              
+              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
+                  <span>Depleted Resources</span>
+                </div>
+                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums text-red-500">
+                  {depletedCount}
+                </div>
               </div>
             </section>
 
-            <section className="flex flex-col gap-4 rounded-xl border border-red-500/25 bg-red-500/10 p-5 text-red-200 sm:flex-row sm:items-center sm:justify-between" aria-label="Critical inventory alert">
+            <section className="ha-card flex flex-col gap-4 rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Critical inventory alert">
               <div className="flex items-start gap-3">
-                <span className="mt-1 flex h-2.5 w-2.5 flex-shrink-0 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]" aria-hidden="true"></span>
+                <span className="mt-1.5 flex h-2 w-2 flex-shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-red-400">Critical shortage</p>
-                  <h2 className="mt-1 text-sm font-semibold text-red-200">Medical Supplies — Galle Medical Hub</h2>
-                  <p className="mt-1 font-mono text-[11px] text-red-300/80">Current stock: 18 units / Demand: 60 units</p>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-red-500">Critical shortage</p>
+                  <h2 className="mt-1 text-sm font-semibold tx-head">Medical Supplies — Galle Medical Hub</h2>
+                  <p className="mt-1 text-[11px] font-medium tx-muted">Current stock: 18 units / Demand: 60 units</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSearchQuery('Medical')}
-                className="whitespace-nowrap rounded-md border border-red-500/30 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.15em] text-red-300 transition-colors hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-200"
+                className="whitespace-nowrap rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-medium uppercase tracking-wide text-red-500 transition-colors hover:bg-red-500/20"
               >
                 Review affected requests
               </button>
             </section>
 
-            <section className={`${panelClass} overflow-hidden`} aria-labelledby="inventory-table-heading">
-              <div className="flex flex-col gap-4 border-b border-[#13283d] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <section className="ha-card overflow-hidden rounded-2xl" aria-labelledby="inventory-table-heading">
+              <div className="flex flex-col gap-4 ha-bb px-6 py-5 sm:flex-row sm:items-center sm:justify-between bg-[var(--surface-2)]">
                 <div>
-                  <h2 id="inventory-table-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-100">Logistics Data</h2>
-                  <p className="mt-1 font-mono text-[11px] text-slate-500">Live resource allocation register</p>
+                  <h2 id="inventory-table-heading" className="text-[15px] font-semibold tx-head">Logistics Data</h2>
+                  <p className="mt-0.5 text-xs tx-muted">Live resource allocation register</p>
                 </div>
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
                   <label className="relative block w-full sm:w-72">
                     <span className="sr-only">Filter inventory</span>
-                    <svg className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 tx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <circle cx="11" cy="11" r="7"></circle>
                       <path d="m20 20-4-4"></path>
                     </svg>
@@ -210,74 +218,84 @@ export default function InventoryDashboard() {
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
                       placeholder="Filter resources..."
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] py-2 pl-9 pr-3 font-mono text-xs text-slate-200 outline-none transition-colors placeholder:text-slate-600 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] py-2.5 pl-10 pr-4 text-sm tx-head outline-none transition-colors placeholder:tx-faint focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                     />
                   </label>
                   <button
                     type="button"
                     onClick={() => setIsAddModalOpen(true)}
-                    className="rounded-md border border-[#1a3049] bg-[#0a1628] px-4 py-2 font-mono text-xs uppercase text-cyan-400 transition-colors hover:bg-[#0f1f35]"
+                    className="flex items-center justify-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
                   >
                     + Register Asset
                   </button>
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-left">
-                  <thead className="bg-[#08111f]/60 font-mono text-[10px] uppercase tracking-widest text-slate-500">
+              
+              <div className="ops-scroll overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="ha-bb ha-thead">
                     <tr>
-                      <th className="px-5 py-3 font-medium">Resource</th>
-                      <th className="px-5 py-3 font-medium">Category</th>
-                      <th className="px-5 py-3 font-medium">Quantity</th>
-                      <th className="px-5 py-3 font-medium">Minimum Threshold</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Location</th>
-                      <th className="px-5 py-3 text-right font-medium">Action</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Resource</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Category</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Quantity</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Min Threshold</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Status</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Location</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#13283d]">
+                  <tbody className="ha-divide">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs uppercase tracking-widest text-slate-500">
+                        <td colSpan={7} className="px-6 py-10 text-center text-sm tx-faint">
                           Loading inventory...
                         </td>
                       </tr>
                     ) : errorMessage ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs text-red-300">
+                        <td colSpan={7} className="px-6 py-10 text-center text-sm text-red-500">
                           {errorMessage}
                         </td>
                       </tr>
                     ) : filteredInventory.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-5 py-8 text-center font-mono text-xs uppercase tracking-widest text-slate-500">
+                        <td colSpan={7} className="px-6 py-10 text-center text-sm tx-faint">
                           No inventory assets found.
                         </td>
                       </tr>
                     ) : (filteredInventory.map((item) => {
                       const hasRequestedResupply = resupplyRequests.includes(item.id);
+                      
+                      let pillClass = 'pill-green';
+                      if (item.status === 'Depleted') pillClass = 'pill-red';
+                      else if (item.status === 'Low Stock') pillClass = 'pill-amber';
+
+                      let dotClass = 'bg-emerald-500';
+                      if (item.status === 'Depleted') dotClass = 'bg-red-500';
+                      else if (item.status === 'Low Stock') dotClass = 'bg-amber-500';
+
                       return (
-                        <tr key={item.id} className="transition-colors hover:bg-white/[0.02]">
-                          <td className="whitespace-nowrap px-5 py-4">
-                            <div className="font-medium text-slate-200">{item.name}</div>
-                            <div className="mt-1 font-mono text-[10px] text-slate-600">{item.id}</div>
+                        <tr key={item.id} className="ha-row transition-colors group">
+                          <td className="whitespace-nowrap px-6 py-4">
+                            <div className="font-semibold tx-head group-hover:text-[var(--primary)] transition-colors">{item.name}</div>
+                            <div className="mt-1 text-[11px] font-mono tx-muted">{item.id}</div>
                           </td>
-                          <td className="whitespace-nowrap px-5 py-4 font-mono text-xs text-slate-400">{item.category}</td>
-                          <td className="whitespace-nowrap px-5 py-4 font-mono text-sm text-slate-200">{item.quantity}</td>
-                          <td className="whitespace-nowrap px-5 py-4 font-mono text-sm text-slate-400">{item.minimumThreshold}</td>
-                          <td className="whitespace-nowrap px-5 py-4">
-                            <span className={`inline-flex items-center gap-2 rounded-md border px-2 py-1 font-mono text-[11px] ${statusStyles[item.status]}`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${statusDotStyles[item.status]}`} aria-hidden="true"></span>
+                          <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.category}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.quantity}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.minimumThreshold}</td>
+                          <td className="whitespace-nowrap px-6 py-4">
+                            <span className={`ha-pill ${pillClass} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden="true"></span>
                               {item.status}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-400">{item.location}</td>
-                          <td className="whitespace-nowrap px-5 py-4 text-right">
+                          <td className="whitespace-nowrap px-6 py-4 text-sm tx-body">{item.location}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-right">
                             <button
                               type="button"
                               onClick={() => requestResupply(item.id)}
                               disabled={hasRequestedResupply}
-                              className="font-mono text-xs uppercase text-cyan-400 transition-colors hover:text-cyan-300 disabled:cursor-default disabled:text-slate-600"
+                              className="text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
                             >
                               {hasRequestedResupply ? 'Resupply Requested' : 'Request Resupply'}
                             </button>
@@ -292,43 +310,54 @@ export default function InventoryDashboard() {
           </div>
         </div>
       </main>
+      
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <section className={`${panelClass} w-full max-w-xl bg-[#0a1628]/95`} role="dialog" aria-modal="true" aria-labelledby="register-asset-heading">
-            <div className="flex items-center justify-between border-b border-[#13283d] px-6 py-4">
-              <h2 id="register-asset-heading" className="font-mono text-sm font-semibold uppercase tracking-[0.2em] text-cyan-300">Register Incoming Asset</h2>
-              <button type="button" onClick={closeAssetModal} className="text-xl text-slate-500 hover:text-slate-200" aria-label="Close modal">×</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-xl rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="register-asset-heading">
+            <div className="flex items-center justify-between ha-bb px-6 py-5">
+              <h2 id="register-asset-heading" className="text-[15px] font-semibold tx-head">Register Incoming Asset</h2>
+              <button type="button" onClick={closeAssetModal} className="rounded-lg p-1.5 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]" aria-label="Close modal">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            <form onSubmit={handleSubmit} className="space-y-4 p-6">
+            
+            <form onSubmit={handleSubmit} className="space-y-5 p-6">
               <label className="block">
-                <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-slate-400">Asset Name</span>
-                <input name="name" required value={formData.name} onChange={handleFormChange} className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-200 outline-none focus:border-cyan-500/50" />
+                <span className="mb-2 block text-xs font-medium tx-strong">Asset Name <span className="text-[var(--primary)]">*</span></span>
+                <input name="name" required value={formData.name} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
               </label>
-              <div className="grid gap-4 sm:grid-cols-2">
+              
+              <div className="grid gap-5 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-slate-400">Category</span>
-                  <select name="category" value={formData.category} onChange={handleFormChange} className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-200 outline-none focus:border-cyan-500/50">
+                  <span className="mb-2 block text-xs font-medium tx-strong">Category <span className="text-[var(--primary)]">*</span></span>
+                  <select name="category" value={formData.category} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]">
                     <option>Medical</option>
                     <option>Rations</option>
                     <option>Vehicles</option>
                   </select>
                 </label>
+                
                 <label className="block">
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-slate-400">Location</span>
-                  <input name="location" required value={formData.location} onChange={handleFormChange} className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-200 outline-none focus:border-cyan-500/50" />
+                  <span className="mb-2 block text-xs font-medium tx-strong">Location <span className="text-[var(--primary)]">*</span></span>
+                  <input name="location" required value={formData.location} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
                 </label>
+                
                 <label className="block">
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-slate-400">Quantity</span>
-                  <input name="quantity" required min="0" type="number" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-200 outline-none focus:border-cyan-500/50" />
+                  <span className="mb-2 block text-xs font-medium tx-strong">Quantity <span className="text-[var(--primary)]">*</span></span>
+                  <input name="quantity" required min="0" type="number" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
                 </label>
+                
                 <label className="block">
-                  <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-widest text-slate-400">Minimum Threshold</span>
-                  <input name="minimumThreshold" required min="0" type="number" value={formData.minimumThreshold} onChange={handleFormChange} className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 text-sm text-slate-200 outline-none focus:border-cyan-500/50" />
+                  <span className="mb-2 block text-xs font-medium tx-strong">Minimum Threshold <span className="text-[var(--primary)]">*</span></span>
+                  <input name="minimumThreshold" required min="0" type="number" value={formData.minimumThreshold} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
                 </label>
               </div>
-              <div className="flex justify-end gap-3 border-t border-[#13283d] pt-4">
-                <button type="button" onClick={closeAssetModal} className="rounded-md border border-[#1a3049] px-4 py-2 font-mono text-xs uppercase text-slate-400 hover:bg-[#0f1f35] hover:text-slate-200">Cancel</button>
-                <button type="submit" className="rounded-md border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 font-mono text-xs uppercase text-cyan-300 hover:bg-cyan-500/20">Commit to Database</button>
+              
+              <div className="flex justify-end gap-3 ha-bt pt-5 mt-2">
+                <button type="button" onClick={closeAssetModal} className="btn-ghost rounded-lg px-5 py-2.5 text-sm font-medium">Cancel</button>
+                <button type="submit" className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]">Commit to Database</button>
               </div>
             </form>
           </section>

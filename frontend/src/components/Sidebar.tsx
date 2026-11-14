@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 
 interface SidebarProps {
   activeTab: string;
@@ -55,29 +56,27 @@ const NAVIGATION_MENU: Array<{
   },
 ];
 
-const baseLinkClass = 'flex items-center px-4 py-3 hover:bg-slate-800 rounded-lg transition-colors';
-const activeLinkClass = 'flex items-center px-4 py-3 bg-white text-slate-900 rounded-lg font-semibold';
+const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';
+const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-4 py-3 rounded-xl text-sm font-medium';
 
 export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: SidebarProps) {
   const { userRole } = useAuth();
   const getLinkClass = (tab: string) => (activeTab === tab ? activeLinkClass : baseLinkClass);
-  const iconClass = (tab: string) =>
-    activeTab === tab ? 'w-5 h-5 mr-3' : 'w-5 h-5 mr-3 text-slate-400';
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col justify-between flex-shrink-0 z-20">
+    <aside className="ha-sb w-64 flex flex-col justify-between flex-shrink-0 z-20">
       <div>
-        <div className="flex items-center px-6 py-6 border-b border-slate-800">
-          <div className="w-8 h-8 bg-white rounded-md flex items-center justify-center mr-3 text-slate-900 font-bold">
+        <div className="ha-sb-brand flex items-center px-6 py-6">
+          <div className="ha-sb-logo w-9 h-9 rounded-xl flex items-center justify-center mr-3">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
           </div>
           <div>
-            <h1 className="text-white font-bold text-lg leading-tight">Human Aid</h1>
-            <p className="text-xs text-slate-400">Response Coordination</p>
+            <h1 className="tx-head font-semibold text-[17px] leading-tight">Human Aid</h1>
+            <p className="tx-muted text-xs">Response Coordination</p>
           </div>
         </div>
 
-        <nav className="p-4 space-y-2">
+        <nav className="p-4 space-y-1.5">
           {NAVIGATION_MENU
             .filter((item) =>
               item.allowedRoles.some((role) => role.toLowerCase() === userRole.toLowerCase()),
@@ -89,13 +88,13 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
               className={`${getLinkClass(item.activeTab)}${item.label === 'Requests' ? ' justify-between' : ''}`}
             >
               <span className="flex items-center">
-                <svg className={iconClass(item.activeTab)} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={item.iconPath}></path>
+                <svg className="ha-sb-icon w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d={item.iconPath}></path>
                 </svg>
                 {item.label}
               </span>
               {item.label === 'Requests' && criticalRequestsCount > 0 && (
-                <span className="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
+                <span className="bg-red-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full">
                   {criticalRequestsCount}
                 </span>
               )}
@@ -105,11 +104,11 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
       </div>
 
       <div className="p-4 space-y-4">
-        <div className="bg-slate-800 rounded-lg p-4 border border-slate-700">
-          <p className="text-xs text-slate-400 font-semibold mb-1 uppercase tracking-wider">Active Response</p>
-          <p className="text-sm text-white font-bold mb-2">Western Province Floods</p>
-          <div className="flex items-center text-xs text-emerald-400">
-            <div className="w-2 h-2 bg-emerald-400 rounded-full mr-2"></div>
+        <div className="ha-sb-card rounded-xl p-4">
+          <p className="tx-muted text-xs font-medium mb-1">Active response</p>
+          <p className="tx-head text-sm font-semibold mb-2">Western Province Floods</p>
+          <div className="tx-body flex items-center text-xs">
+            <div className="ha-sb-dot w-2 h-2 rounded-full mr-2"></div>
             Coordination workspace
           </div>
         </div>

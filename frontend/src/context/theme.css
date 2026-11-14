@@ -1,0 +1,217 @@
+/* ==========================================================================
+   Human Aid: shared theme tokens (light + dark)
+   Light values reproduce the current Overview design exactly.
+   Dark values are low-glare: soft blue-grey surfaces, no pure black/white.
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --page: #f5f7fb;
+  --header-bg: rgba(245, 247, 251, 0.85);
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --tab-track: #f1f5f9;
+  --line: rgba(226, 232, 240, 0.85);
+  --line-soft: #f1f5f9;
+  --line-btn: #e2e8f0;
+  --hover: rgba(248, 250, 252, 0.8);
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --scroll: #cbd5e1;
+
+  --tx-head: #0f172a;
+  --tx-strong: #334155;
+  --tx-body: #475569;
+  --tx-muted: #64748b;
+  --tx-faint: #94a3b8;
+
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --link: #2563eb;
+  --link-hover: #1d4ed8;
+
+  --attn-bg: rgba(255, 247, 237, 0.75);
+  --attn-line: rgba(254, 215, 170, 0.75);
+
+  --tile-red-bg: #fef2f2;     --tile-red-fg: #ef4444;
+  --tile-orange-bg: #fff7ed;  --tile-orange-fg: #f97316;
+  --tile-amber-bg: #fffbeb;   --tile-amber-fg: #d97706;
+  --tile-violet-bg: #f5f3ff;  --tile-violet-fg: #8b5cf6;
+  --tile-blue-bg: #eff6ff;    --tile-blue-fg: #2563eb;
+  --tile-green-bg: #ecfdf5;   --tile-green-fg: #059669;
+  --tile-orange-strong-bg: #ffedd5; --tile-orange-strong-fg: #ea580c;
+
+  --pill-red-bg: #fef2f2;   --pill-red-fg: #dc2626;   --pill-red-ring: #fecaca;
+  --pill-amber-bg: #fffbeb; --pill-amber-fg: #b45309; --pill-amber-ring: #fde68a;
+  --pill-green-bg: #ecfdf5; --pill-green-fg: #047857; --pill-green-ring: #a7f3d0;
+
+  --fg-red: #dc2626; --fg-amber: #d97706; --fg-slate: #64748b;
+  --fg-blue: #2563eb; --fg-orange: #ea580c; --fg-green: #059669;
+
+  --btn-red-bg: #fef2f2;   --btn-red-fg: #dc2626;  --btn-red-hover: #fee2e2;
+  --btn-orange: #f97316;   --btn-orange-hover: #ea580c;
+  --btn-amber: #f59e0b;    --btn-amber-hover: #d97706;
+  --badge-orange: #f97316;
+
+  --sb-bg: #ffffff;
+  --sb-link-hover-bg: #f8fafc;
+  --sb-active-bg: #eff6ff;
+  --sb-active-fg: #1d4ed8;
+  --sb-active-icon: #2563eb;
+  --sb-icon: #94a3b8;
+  --sb-dot: #10b981;
+
+  --pin-stroke: #ffffff;
+  --map-bg: #eef1f5;
+  --popup-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --page: #0f1420;
+  --header-bg: rgba(15, 20, 32, 0.85);
+  --surface: #161c2a;
+  --surface-2: #1a2131;
+  --tab-track: #1d2434;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-soft: rgba(255, 255, 255, 0.055);
+  --line-btn: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.03);
+  --shadow: none;
+  --scroll: rgba(148, 163, 184, 0.28);
+
+  --tx-head: #e8ecf4;
+  --tx-strong: #d3d9e6;
+  --tx-body: #b4bdcc;
+  --tx-muted: #8793a7;
+  --tx-faint: #5f6b80;
+
+  --primary: #3b6fe0;
+  --primary-hover: #5483ea;
+  --link: #7aa7ff;
+  --link-hover: #a3c0ff;
+
+  --attn-bg: rgba(251, 146, 60, 0.07);
+  --attn-line: rgba(251, 146, 60, 0.20);
+
+  --tile-red-bg: rgba(248, 113, 113, 0.12);    --tile-red-fg: #f87171;
+  --tile-orange-bg: rgba(251, 146, 60, 0.12);  --tile-orange-fg: #fb923c;
+  --tile-amber-bg: rgba(251, 191, 36, 0.12);   --tile-amber-fg: #fbbf24;
+  --tile-violet-bg: rgba(167, 139, 250, 0.14); --tile-violet-fg: #a78bfa;
+  --tile-blue-bg: rgba(96, 165, 250, 0.14);    --tile-blue-fg: #7db0ff;
+  --tile-green-bg: rgba(52, 211, 153, 0.12);   --tile-green-fg: #34d399;
+  --tile-orange-strong-bg: rgba(251, 146, 60, 0.16); --tile-orange-strong-fg: #fb923c;
+
+  --pill-red-bg: rgba(248, 113, 113, 0.12);   --pill-red-fg: #fca5a5;   --pill-red-ring: rgba(248, 113, 113, 0.28);
+  --pill-amber-bg: rgba(251, 191, 36, 0.12);  --pill-amber-fg: #fcd34d; --pill-amber-ring: rgba(251, 191, 36, 0.28);
+  --pill-green-bg: rgba(52, 211, 153, 0.12);  --pill-green-fg: #6ee7b7; --pill-green-ring: rgba(52, 211, 153, 0.28);
+
+  --fg-red: #fca5a5; --fg-amber: #fbbf24; --fg-slate: #8b97ab;
+  --fg-blue: #8db4ff; --fg-orange: #fdba74; --fg-green: #6ee7b7;
+
+  --btn-red-bg: rgba(248, 113, 113, 0.14); --btn-red-fg: #fca5a5; --btn-red-hover: rgba(248, 113, 113, 0.22);
+  --btn-orange: #d9680f;  --btn-orange-hover: #ea7a1a;
+  --btn-amber: #b97a0a;   --btn-amber-hover: #cf8c14;
+  --badge-orange: #d9680f;
+
+  --sb-bg: #121826;
+  --sb-link-hover-bg: rgba(255, 255, 255, 0.04);
+  --sb-active-bg: rgba(122, 167, 255, 0.13);
+  --sb-active-fg: #b3cbff;
+  --sb-active-icon: #7aa7ff;
+  --sb-icon: #6b778c;
+  --sb-dot: #34d399;
+
+  --pin-stroke: #dbe3f0;
+  --map-bg: #1b2232;
+  --popup-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Surfaces ---------- */
+.ha-page { background: var(--page); color: var(--tx-body); }
+.ha-header { background: var(--header-bg); border-bottom: 1px solid var(--line); }
+.ha-card { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.ha-attn { background: var(--attn-bg); border: 1px solid var(--attn-line); }
+.ha-bt { border-top: 1px solid var(--line-soft); }
+.ha-bb { border-bottom: 1px solid var(--line-soft); }
+.ha-divide > * + * { border-top: 1px solid var(--line-soft); }
+.ha-row:hover { background: var(--hover); }
+.ha-thead { background: var(--surface-2); }
+
+/* ---------- Text ---------- */
+.tx-head { color: var(--tx-head); }
+.tx-strong { color: var(--tx-strong); }
+.tx-body { color: var(--tx-body); }
+.tx-muted { color: var(--tx-muted); }
+.tx-faint { color: var(--tx-faint); }
+.fg-red { color: var(--fg-red); } .fg-amber { color: var(--fg-amber); } .fg-slate { color: var(--fg-slate); }
+.fg-blue { color: var(--fg-blue); } .fg-orange { color: var(--fg-orange); } .fg-green { color: var(--fg-green); }
+
+/* ---------- Icon tiles & pills ---------- */
+.tile-red    { background: var(--tile-red-bg);    color: var(--tile-red-fg); }
+.tile-orange { background: var(--tile-orange-bg); color: var(--tile-orange-fg); }
+.tile-amber  { background: var(--tile-amber-bg);  color: var(--tile-amber-fg); }
+.tile-violet { background: var(--tile-violet-bg); color: var(--tile-violet-fg); }
+.tile-blue   { background: var(--tile-blue-bg);   color: var(--tile-blue-fg); }
+.tile-green  { background: var(--tile-green-bg);  color: var(--tile-green-fg); }
+.tile-orange-strong { background: var(--tile-orange-strong-bg); color: var(--tile-orange-strong-fg); }
+
+.ha-pill { box-shadow: inset 0 0 0 1px var(--ring); }
+.pill-red   { background: var(--pill-red-bg);   color: var(--pill-red-fg);   --ring: var(--pill-red-ring); }
+.pill-amber { background: var(--pill-amber-bg); color: var(--pill-amber-fg); --ring: var(--pill-amber-ring); }
+.pill-green { background: var(--pill-green-bg); color: var(--pill-green-fg); --ring: var(--pill-green-ring); }
+.badge-orange { background: var(--badge-orange); color: #fff; }
+
+/* ---------- Buttons ---------- */
+.ha-link { color: var(--link); } .ha-link:hover { color: var(--link-hover); }
+.btn-ghost { background: var(--surface); border: 1px solid var(--line-btn); color: var(--tx-strong); }
+.btn-ghost:hover { background: var(--surface-2); }
+.btn-red { background: var(--btn-red-bg); color: var(--btn-red-fg); } .btn-red:hover { background: var(--btn-red-hover); }
+.btn-orange { background: var(--btn-orange); color: #fff; } .btn-orange:hover { background: var(--btn-orange-hover); }
+.btn-amber { background: var(--btn-amber); color: #fff; } .btn-amber:hover { background: var(--btn-amber-hover); }
+.ha-icon-btn { background: var(--surface); border: 1px solid var(--line); color: var(--tx-muted); box-shadow: var(--shadow); }
+.ha-icon-btn:hover { color: var(--tx-head); }
+.ha-kebab { color: var(--tx-faint); } .ha-kebab:hover { color: var(--tx-head); }
+.ha-avatar { background: var(--primary); color: #fff; }
+
+.ha-tabs { background: var(--tab-track); }
+.ha-tab { color: var(--tx-body); } .ha-tab:hover { color: var(--tx-head); }
+.ha-tab-active, .ha-tab-active:hover { background: var(--primary); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+.ha-tab-count { background: var(--surface); color: var(--tx-muted); }
+.ha-tab-active .ha-tab-count { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+/* ---------- Sidebar ---------- */
+.ha-sb { background: var(--sb-bg); border-right: 1px solid var(--line); color: var(--tx-body); }
+.ha-sb-brand { border-bottom: 1px solid var(--line); }
+.ha-sb-logo { background: var(--primary); color: #fff; }
+.ha-sb-link { color: var(--tx-body); }
+.ha-sb-link:hover { background: var(--sb-link-hover-bg); color: var(--tx-head); }
+.ha-sb-link .ha-sb-icon { color: var(--sb-icon); }
+.ha-sb-link-active, .ha-sb-link-active:hover { background: var(--sb-active-bg); color: var(--sb-active-fg); }
+.ha-sb-link-active .ha-sb-icon { color: var(--sb-active-icon); }
+.ha-sb-card { background: var(--surface-2); border: 1px solid var(--line); }
+.ha-sb-dot { background: var(--sb-dot); }
+
+/* ---------- Map ---------- */
+.ops-pin { background: transparent; border: 0; }
+.ops-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
+:root[data-theme="dark"] .ops-map .leaflet-tile-pane {
+  /* same OpenStreetMap detail, converted to a low-glare dark map */
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6);
+}
+.ops-map .leaflet-popup-content-wrapper { background: var(--surface); color: var(--tx-head); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--popup-shadow); }
+.ops-map .leaflet-popup-tip { background: var(--surface); }
+.ops-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
+.ops-map .ha-popup-sub { color: var(--tx-muted); }
+.ops-map .leaflet-bar { border: 1px solid var(--line-btn); box-shadow: var(--shadow); border-radius: 10px; overflow: hidden; }
+.ops-map .leaflet-bar a { background: var(--surface); color: var(--tx-strong); border-bottom-color: var(--line-btn); }
+.ops-map .leaflet-bar a:hover { background: var(--surface-2); }
+.ops-map .leaflet-control-attribution { background: var(--header-bg); color: var(--tx-muted); }
+.ops-map .leaflet-control-attribution a { color: var(--tx-body); }
+
+/* ---------- Scrollbars ---------- */
+.ops-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.ops-scroll::-webkit-scrollbar-track { background: transparent; }
+.ops-scroll::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 9999px; }

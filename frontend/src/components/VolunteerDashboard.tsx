@@ -3,9 +3,11 @@ import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeToggle';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import '../context/useTheme';
 
 interface Volunteer {
   id: number;
@@ -42,8 +44,8 @@ const initialFormData: VolunteerFormData = {
 const volunteersEndpoint = '/volunteers';
 
 export default function VolunteerDashboard() {
-  const { userEmail, userRole } = useAuth();
-  // --- EXISTING STATE (Preserved) ---
+  const { userEmail } = useAuth();
+  
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [formData, setFormData] = useState<VolunteerFormData>(initialFormData);
   const [isLoading, setIsLoading] = useState(true);
@@ -52,7 +54,6 @@ export default function VolunteerDashboard() {
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
 
-  // --- EXISTING LOGIC & API CALLS (Preserved) ---
   const fetchVolunteers = useCallback(async () => {
     try {
       const response = await axiosClient.get<Volunteer[]>(volunteersEndpoint);
@@ -140,7 +141,6 @@ export default function VolunteerDashboard() {
     }
   };
 
-  // --- DERIVED METRICS FOR STAT CARDS ---
   const totalVolunteers = volunteers.length;
   const availableNow = volunteers.filter((v) => v.isAvailable).length;
   const currentlyAssigned = totalVolunteers - availableNow;
@@ -152,7 +152,7 @@ export default function VolunteerDashboard() {
   ).length;
 
   const getVolunteerIcon = (volunteer: Volunteer) => {
-      const markerColor = volunteer.isAvailable ? '#10b981' : '#22d3ee';
+      const markerColor = volunteer.isAvailable ? '#10b981' : '#f59e0b';
 
       return L.divIcon({
         className: 'volunteer-tactical-marker',
@@ -164,26 +164,19 @@ export default function VolunteerDashboard() {
   };
 
   return (
-      <div className="flex h-screen overflow-hidden bg-[#050b17] font-sans text-slate-200">
-      {/* Global Leaflet Dark Popups Override */}
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <style>{`
-        .leaflet-tile-pane {
-          filter: grayscale(0.8) brightness(0.5) sepia(0.4) hue-rotate(180deg) saturate(1.5);
-        }
-        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
-          background-color: #0b1325 !important;
-          color: #e2e8f0 !important;
-          border: 1px solid #1a2a47 !important;
-          border-radius: 6px !important;
-          box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5) !important;
-        }
-        .leaflet-popup-close-button {
-          color: #94a3b8 !important;
-        }
-        .volunteer-tactical-marker {
-          background: transparent;
-          border: 0;
-        }
+        .volunteers-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
+        .volunteers-map .leaflet-tile-pane { filter: grayscale(0.2) saturate(0.8); }
+        :root[data-theme="dark"] .volunteers-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6); }
+        
+        .volunteers-map .leaflet-control-attribution { display: none; }
+        .volunteers-map .leaflet-popup-content-wrapper { background: var(--surface); color: var(--tx-head); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--popup-shadow); }
+        .volunteers-map .leaflet-popup-tip { background: var(--surface); }
+        .volunteers-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
+        .volunteers-map .leaflet-popup-close-button { color: var(--tx-muted) !important; }
+        
+        .volunteer-tactical-marker { background: transparent; border: 0; }
         .volunteer-marker-ring {
           position: relative;
           display: grid;
@@ -209,73 +202,60 @@ export default function VolunteerDashboard() {
           height: 10px;
           border-radius: 9999px;
           background: var(--marker-color);
-          box-shadow: 0 0 0 2px #08111f;
+          box-shadow: 0 0 0 2px var(--map-bg);
         }
       `}</style>
 
-      {/* Sidebar Navigation */}
       <Sidebar activeTab="volunteers" criticalRequestsCount={criticalRequestsCount} />
 
-      {/* Main Content Area */}
-      <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
+      <main className="relative flex flex-1 flex-col overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
-        {/* Top Navbar */}
-        <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-[#111f33] px-6">
-          <div className="flex items-center space-x-3 font-mono text-[11px] uppercase tracking-[0.25em]">
-            <span className="text-slate-500">Human Aid</span>
-            <span className="text-slate-600">/</span>
-            <span className="font-semibold text-cyan-400">Volunteer Operations</span>
+        
+        {/* Identical Header Structure */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+          <div className="tx-muted text-[13px]">
+            Human Aid <span className="tx-faint mx-1.5">/</span>
+            <span className="tx-head font-medium">Volunteer operations</span>
           </div>
 
-          <div className="flex items-center space-x-4">
-            {/* Live System Pill */}
-            <div className="flex items-center rounded-md border border-[#163046] bg-[#0a1628]/70 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.15em]">
-              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 mr-2 animate-pulse" />
-              <span className="font-semibold text-cyan-300">System connected</span>
-              <span className="ml-3 border-l border-[#1a3049] pl-3 text-slate-500">Prototype</span>
-            </div>
-
-            {/* User Profile */}
-            <div className="flex items-center gap-3 border-l border-[#111f33] pl-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#1a3049] bg-[#0c1b30] font-mono text-xs font-bold text-cyan-300">
-                {userEmail.slice(0, 2).toUpperCase() || 'U'}
-              </div>
-              <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
-                <div className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-slate-500">
-                  {userRole || 'User'}
-                </div>
-              </div>
-            </div>
+          <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+              </span>
+              System connected
+            </span>
+            <ThemeToggle />
+            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
+              {userEmail.slice(0, 2).toUpperCase() || 'U'}
+            </span>
           </div>
         </header>
 
-        {/* Scrollable Dashboard Body */}
-        <div className="flex-1 overflow-auto scroll-smooth p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">
+        <div className="ops-scroll flex-1 overflow-auto p-6 lg:p-8">
+          <div className="mx-auto max-w-[1400px] space-y-6">
             
-            {/* Page Header */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-500/80">
-                  {'// Theater: Western Province'}
-                </p>
-                <h1 className="mt-2 text-2xl font-medium text-slate-50">Volunteer Tracking</h1>
-                <p className="mt-1 text-sm text-slate-400">
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Volunteer operations</h1>
+                <p className="tx-muted mt-1 text-sm">
                   Coordinate volunteer availability, skills, and indicative deployment locations.
                 </p>
               </div>
 
-              <div className="flex items-center space-x-3">
-                <span className="flex items-center gap-2 rounded-md border border-emerald-500/25 bg-emerald-500/5 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.2em] text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  {availableNow} field ready
-                </span>
+              <div className="flex items-center gap-3">
+                {availableNow > 0 && (
+                  <div className="ha-card flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm text-emerald-500">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                    {availableNow} field ready
+                  </div>
+                )}
                 <button
                   onClick={() => document.getElementById('register-volunteer-form')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="flex items-center rounded-md border border-[#1a3049] bg-[#0a1628] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 transition-colors hover:bg-[#0f1f35] hover:text-cyan-200"
+                  className="flex items-center rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
                 >
-                  <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
                   </svg>
                   Register Volunteer
@@ -283,147 +263,92 @@ export default function VolunteerDashboard() {
               </div>
             </div>
 
-            {/* Notifications & System States */}
             {isLoading && (
-              <div className="flex items-center gap-3 rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-4 font-mono text-xs text-slate-300">
-                <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping mr-2" />
+              <div className="ha-card flex items-center gap-3 rounded-2xl p-5 text-sm tx-body">
+                <span className="animate-spin inline-block w-4 h-4 border-2 border-[var(--primary)] border-t-transparent rounded-full" />
                 Querying database records...
               </div>
             )}
             {errorMessage && (
-              <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 font-mono text-xs text-red-300">
+              <div className="ha-card rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 text-sm tx-head">
                 {errorMessage}
               </div>
             )}
 
-            {/* Stat Cards Grid */}
             {!isLoading && !errorMessage && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {/* Total Volunteers */}
-                <div className="flex flex-col justify-between rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-5">
-                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
                     <span>Total Volunteers</span>
-                    <span className="text-slate-600 font-bold">REQ-ALL</span>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-3xl font-mono font-bold text-white tracking-tight">
-                      {String(totalVolunteers).padStart(2, '0')}
-                    </div>
-                    <div className="mt-3 flex h-1 w-full overflow-hidden rounded-full bg-[#13283d]">
-                      <div className="bg-cyan-500 h-full" style={{ width: `${totalVolunteers ? (availableNow / totalVolunteers) * 100 : 0}%` }} />
-                      <div className="bg-amber-500 h-full" style={{ width: `${totalVolunteers ? (currentlyAssigned / totalVolunteers) * 100 : 0}%` }} />
-                    </div>
-                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
-                      <span>Roster size</span>
-                      <span className="text-slate-400">Verified</span>
-                    </div>
+                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight">
+                    {String(totalVolunteers).padStart(2, '0')}
+                  </div>
+                  <div className="mt-2 text-xs font-medium tx-muted">
+                    Verified roster size
                   </div>
                 </div>
 
-                {/* Available Now */}
-                <div className="flex flex-col justify-between rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-5">
-                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
                     <span>Available / Standby</span>
-                    <span className="text-emerald-500 font-bold">STB-01</span>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-3xl font-mono font-bold text-emerald-400 tracking-tight">
-                      {String(availableNow).padStart(2, '0')}
-                    </div>
-                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#13283d]">
-                      <div
-                        className="bg-emerald-500 h-full"
-                        style={{ width: `${totalVolunteers ? (availableNow / totalVolunteers) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
-                      <span>Instant deployment</span>
-                      <span className="text-emerald-400">Ready</span>
-                    </div>
+                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-emerald-500">
+                    {String(availableNow).padStart(2, '0')}
+                  </div>
+                  <div className="mt-2 text-xs font-medium text-emerald-500">
+                    Ready for deployment
                   </div>
                 </div>
 
-                {/* Currently Assigned */}
-                <div className="flex flex-col justify-between rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-5">
-                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
                     <span>Active Deployments</span>
-                    <span className="text-amber-500 font-bold">DEP-02</span>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-3xl font-mono font-bold text-amber-300 tracking-tight">
-                      {String(currentlyAssigned).padStart(2, '0')}
-                    </div>
-                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#13283d]">
-                      <div
-                        className="bg-amber-500 h-full"
-                        style={{ width: `${totalVolunteers ? (currentlyAssigned / totalVolunteers) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
-                      <span>Field operations</span>
-                      <span className="text-amber-400">Assigned</span>
-                    </div>
+                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-amber-500">
+                    {String(currentlyAssigned).padStart(2, '0')}
+                  </div>
+                  <div className="mt-2 text-xs font-medium text-amber-500">
+                    Assigned to field
                   </div>
                 </div>
 
-                {/* Specialist Volunteers */}
-                <div className="flex flex-col justify-between rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-5">
-                  <div className="flex justify-between items-center text-[11px] font-mono text-slate-400 tracking-wider uppercase">
+                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
+                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
                     <span>Specialist Personnel</span>
-                    <span className="text-cyan-500 font-bold">SPC-TRK</span>
                   </div>
-                  <div className="mt-3">
-                    <div className="text-3xl font-mono font-bold text-cyan-300 tracking-tight">
-                      {String(specialistCount).padStart(2, '0')}
-                    </div>
-                    <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[#13283d]">
-                      <div
-                        className="bg-cyan-500 h-full"
-                        style={{ width: `${totalVolunteers ? (specialistCount / totalVolunteers) * 100 : 0}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[10px] font-mono text-slate-400 mt-2">
-                      <span>Medical / Rescue</span>
-                      <span className="text-cyan-400">Specialized</span>
-                    </div>
+                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-[var(--primary)]">
+                    {String(specialistCount).padStart(2, '0')}
+                  </div>
+                  <div className="mt-2 text-xs font-medium text-[var(--primary)]">
+                    Medical & Rescue
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Split Section: Map & Side Queue View */}
             {!isLoading && !errorMessage && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Geographic Map Section (2 Columns) */}
-                <div className="flex h-[460px] flex-col overflow-hidden rounded-xl border border-[#13283d] bg-[#0a1628]/70 lg:col-span-2">
-                  <div className="flex items-center justify-between border-b border-[#13283d] bg-[#08111f]/60 px-5 py-4">
+                <div className="ha-card volunteers-map flex h-[500px] flex-col overflow-hidden rounded-2xl lg:col-span-2">
+                  <div className="flex items-center justify-between ha-bb px-6 py-4">
                     <div>
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-100">
+                      <h2 className="text-[15px] font-semibold tx-head">
                         Indicative Deployment Map
                       </h2>
-                      <p className="mt-1 font-mono text-[11px] text-slate-500">Geographic coordinates from verified registry</p>
-                    </div>
-                    <div className="flex items-center space-x-2 font-mono text-[10px] uppercase tracking-[0.15em] text-slate-400">
-                      <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-                      <span className="text-cyan-400 tracking-wider">LIVE MAPPING</span>
+                      <p className="mt-0.5 text-xs tx-muted">Geographic coordinates from verified registry</p>
                     </div>
                   </div>
 
-                  <div className="flex-1 w-full bg-[#050b17] relative z-0">
+                  <div className="flex-1 w-full relative z-0">
                     <MapContainer
                       center={[6.8412, 80.0034]}
                       zoom={10}
-                      style={{ height: '100%', width: '100%', background: '#050b17' }}
+                      style={{ height: '100%', width: '100%' }}
                     >
-                      {/* Dark Matter tiles for authentic tactical command styling */}
                       <TileLayer
-                        attribution="Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={16}
-                      />
-                      <TileLayer
-                        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-                        maxZoom={16}
+                        attribution="&copy; OpenStreetMap contributors"
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        maxZoom={19}
                       />
                       {volunteers
                         .filter(
@@ -440,24 +365,25 @@ export default function VolunteerDashboard() {
                             icon={getVolunteerIcon(volunteer)}
                           >
                             <Popup>
-                              <div className="p-1 space-y-1 text-xs">
-                                <div className="font-bold text-cyan-300 font-mono">{volunteer.fullName}</div>
-                                <div className="text-[11px] text-slate-300">
-                                  <span className="text-slate-500 font-mono">TEL: </span>
+                              <div className="p-1 text-xs tx-body">
+                                <div className="mb-2 font-bold text-sm text-[var(--primary)]">{volunteer.fullName}</div>
+                                <div className="mb-1">
+                                  <span className="font-medium tx-strong">Tel: </span>
                                   {volunteer.contactNumber}
                                 </div>
-                                <div className="text-[11px] text-slate-300">
-                                  <span className="text-slate-500 font-mono">SKILLS: </span>
+                                <div className="mb-2">
+                                  <span className="font-medium tx-strong">Skills: </span>
                                   {volunteer.skills}
                                 </div>
-                                <div className="mt-1">
+                                <div>
                                   <span
-                                    className={`inline-block px-2 py-0.5 text-[10px] rounded font-mono ${
+                                    className={`ha-pill inline-block px-2.5 py-1 text-[10px] font-medium rounded-full ${
                                       volunteer.isAvailable
-                                        ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                                        : 'bg-amber-950 text-amber-300 border border-amber-800'
+                                        ? 'pill-green'
+                                        : 'pill-amber'
                                     }`}
                                   >
+                                    <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 ${volunteer.isAvailable ? 'bg-emerald-500' : 'bg-amber-500'}`} />
                                     {volunteer.isAvailable ? 'AVAILABLE' : 'DEPLOYED'}
                                   </span>
                                 </div>
@@ -469,47 +395,41 @@ export default function VolunteerDashboard() {
                   </div>
                 </div>
 
-                {/* Tactical Priority / Readiness Queue (1 Column) */}
-                <div className="flex h-[460px] flex-col overflow-hidden rounded-xl border border-[#13283d] bg-[#0a1628]/70">
-                  <div className="flex items-center justify-between border-b border-[#13283d] bg-[#08111f]/60 px-5 py-4">
+                <div className="ha-card flex h-[500px] flex-col overflow-hidden rounded-2xl">
+                  <div className="flex items-center justify-between ha-bb px-6 py-4">
                     <div>
-                      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-100">
-                        Readiness Queue
-                      </h2>
-                      <p className="text-[11px] text-slate-500 font-mono">Fast dispatch prioritization</p>
+                      <h2 className="text-[15px] font-semibold tx-head">Readiness Queue</h2>
+                      <p className="mt-0.5 text-xs tx-muted">Fast dispatch prioritization</p>
                     </div>
-                    <span className="rounded border border-[#1a3049] bg-[#08111f] px-2 py-0.5 font-mono text-[10px] text-slate-400">
-                      {availableNow} READY
-                    </span>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto p-3 space-y-2.5 custom-scrollbar">
+                  <div className="ops-scroll flex-1 overflow-y-auto p-4 space-y-3">
                     {volunteers.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-xs font-mono text-slate-500">
+                      <div className="h-full flex items-center justify-center text-sm tx-faint">
                         No volunteer records active.
                       </div>
                     ) : (
                       volunteers.map((v) => (
                         <div
                           key={v.id}
-                          className="flex items-center justify-between rounded-md border border-[#1a3049] bg-[#08111f] p-3 transition-colors hover:bg-white/[0.02]"
+                          className="ha-card flex items-center justify-between rounded-xl p-4 transition-colors hover:bg-[var(--hover)]"
                         >
-                          <div className="min-w-0 pr-2">
+                          <div className="min-w-0 pr-3">
                             <div className="flex items-center space-x-2">
-                              <span className="font-semibold text-xs text-slate-200 truncate">{v.fullName}</span>
-                              <span className="text-[10px] font-mono text-slate-500">#{v.id.toString().padStart(4, '0')}</span>
+                              <span className="text-sm font-semibold tx-head truncate">{v.fullName}</span>
+                              <span className="text-[10px] font-medium tx-faint">#{v.id.toString().padStart(4, '0')}</span>
                             </div>
-                            <div className="text-[11px] text-slate-400 truncate mt-0.5">{v.skills}</div>
+                            <div className="text-xs tx-muted truncate mt-1">{v.skills}</div>
                           </div>
                           <div>
                             {v.isAvailable ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950/60 text-emerald-400 border border-emerald-800/50 whitespace-nowrap">
-                                <span className="h-1 w-1 rounded-full bg-emerald-400 mr-1.5" />
+                              <span className="ha-pill pill-green inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-medium whitespace-nowrap">
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 mr-1.5" />
                                 Standby
                               </span>
                             ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono bg-amber-950/60 text-amber-300 border border-amber-800/50 whitespace-nowrap">
-                                <span className="h-1 w-1 rounded-full bg-amber-400 mr-1.5" />
+                              <span className="ha-pill pill-amber inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-medium whitespace-nowrap">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 mr-1.5" />
                                 Deployed
                               </span>
                             )}
@@ -522,59 +442,51 @@ export default function VolunteerDashboard() {
               </div>
             )}
 
-            {/* Clean Data Table: Volunteer Personnel Directory */}
             {!isLoading && !errorMessage && (
-              <div className="overflow-hidden rounded-xl border border-[#13283d] bg-[#0a1628]/70">
-                <div className="flex flex-col items-start justify-between gap-2 border-b border-[#13283d] bg-[#08111f]/60 px-5 py-4 sm:flex-row sm:items-center">
+              <div className="ha-card overflow-hidden rounded-2xl">
+                <div className="flex flex-col items-start justify-between gap-3 ha-bb px-6 py-5 sm:flex-row sm:items-center bg-[var(--surface-2)]">
                   <div>
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-100">
-                      Volunteer Registry & Roster
-                    </h2>
-                    <p className="text-[11px] text-slate-500 font-mono">
+                    <h2 className="text-[15px] font-semibold tx-head">Volunteer Registry & Roster</h2>
+                    <p className="mt-0.5 text-xs tx-muted">
                       Showing {totalVolunteers} authorized operational field personnel
                     </p>
                   </div>
-                  <span className="rounded border border-[#1a3049] bg-[#08111f] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                    Coordinator Managed
-                  </span>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#13283d] bg-[#08111f]/60 font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                <div className="ops-scroll overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="ha-bb ha-thead">
                       <tr>
-                        <th scope="col" className="px-5 py-3 font-semibold">Volunteer Name & Contact</th>
-                        <th scope="col" className="px-5 py-3 font-semibold">Specialized Skills</th>
-                        <th scope="col" className="px-5 py-3 font-semibold">Deployment Status</th>
-                        <th scope="col" className="px-5 py-3 font-semibold">Indicative Coordinates</th>
-                        <th scope="col" className="px-5 py-3 font-semibold text-right">Actions</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted">Volunteer Name & Contact</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted">Specialized Skills</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted">Deployment Status</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted">Indicative Coordinates</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#102236]">
+                    <tbody className="ha-divide">
                       {volunteers.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-5 py-8 text-center text-slate-500 font-mono">
+                          <td colSpan={5} className="px-6 py-10 text-center text-sm tx-faint">
                             No volunteers currently registered.
                           </td>
                         </tr>
                       ) : (
                         volunteers.map((volunteer) => (
-                          <tr key={volunteer.id} className="transition-colors hover:bg-white/[0.02]">
-                            {/* Volunteer info */}
-                            <td className="px-5 py-3.5">
-                              <p className="font-semibold text-slate-200 text-sm">{volunteer.fullName}</p>
-                              <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                          <tr key={volunteer.id} className="ha-row transition-colors group">
+                            <td className="px-6 py-4">
+                              <p className="text-sm font-semibold tx-head group-hover:text-[var(--primary)] transition-colors">{volunteer.fullName}</p>
+                              <p className="text-xs tx-muted mt-1">
                                 {volunteer.contactNumber}
                               </p>
                             </td>
 
-                            {/* Skills as subtle tags */}
-                            <td className="px-5 py-3.5">
-                              <div className="flex flex-wrap gap-1.5 max-w-sm">
+                            <td className="px-6 py-4">
+                              <div className="flex flex-wrap gap-1.5 max-w-[280px]">
                                 {volunteer.skills.split(',').map((skill, index) => (
                                   <span
                                     key={index}
-                                    className="inline-flex items-center rounded-full border border-[#1a3049] bg-[#08111f] px-2.5 py-0.5 font-mono text-[11px] text-slate-300"
+                                    className="inline-flex items-center rounded-md ha-card px-2.5 py-1 text-[11px] font-medium tx-body"
                                   >
                                     {skill.trim()}
                                   </span>
@@ -582,34 +494,31 @@ export default function VolunteerDashboard() {
                               </div>
                             </td>
 
-                            {/* Deployment status pill badges */}
-                            <td className="px-5 py-3.5">
+                            <td className="px-6 py-4">
                               {volunteer.isAvailable ? (
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-2" />
+                                <span className="ha-pill pill-green inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2" />
                                   Standby (Available)
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-amber-950/60 text-amber-300 border border-amber-800/40">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 mr-2" />
+                                <span className="ha-pill pill-amber inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-2" />
                                   Active (Deployed)
                                 </span>
                               )}
                             </td>
 
-                            {/* Assignment / Location */}
-                            <td className="px-5 py-3.5">
-                              <div className="text-slate-300 font-medium">
+                            <td className="px-6 py-4">
+                              <div className="text-sm font-medium tx-strong">
                                 {volunteer.isAvailable ? 'Unassigned' : 'Theater En Route'}
                               </div>
-                              <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                              <div className="text-xs tx-muted mt-1">
                                 {volunteer.latitude.toFixed(4)}, {volunteer.longitude.toFixed(4)}
                               </div>
                             </td>
 
-                            {/* Actions */}
-                            <td className="px-5 py-3.5 text-right font-mono">
-                              <button className="text-cyan-400 hover:text-cyan-300 font-medium text-xs transition-colors inline-flex items-center gap-1">
+                            <td className="px-6 py-4 text-right">
+                              <button className="text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium text-xs transition-colors inline-flex items-center gap-1.5">
                                 <span>Details</span>
                                 <span aria-hidden="true">&rarr;</span>
                               </button>
@@ -623,26 +532,22 @@ export default function VolunteerDashboard() {
               </div>
             )}
 
-            {/* Registration Form Section */}
-            <div id="register-volunteer-form" className="rounded-xl border border-[#13283d] bg-[#0a1628]/70 p-6">
-              <div className="mb-5 flex items-center justify-between border-b border-[#13283d] pb-3">
+            <div id="register-volunteer-form" className="ha-card rounded-2xl p-8 shadow-sm">
+              <div className="mb-6 flex items-start justify-between ha-bb pb-5">
                 <div>
-                  <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-100">
-                    Register Personnel Profile
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <h2 className="text-[15px] font-semibold tx-head">Register Personnel Profile</h2>
+                  <p className="text-xs tx-muted mt-1">
                     Submit verified emergency response personnel into the central operations database.
                   </p>
                 </div>
-                <span className="text-[10px] font-mono uppercase text-slate-400">AUTH REQUIRED</span>
               </div>
 
               {submitMessage && (
                 <div
-                  className={`p-3 mb-5 rounded text-xs font-mono border ${
+                  className={`p-4 mb-6 rounded-xl border-l-4 text-sm font-medium tx-head ${
                     submitMessage.includes('expired') || submitMessage.includes('Unable')
-                      ? 'border-red-500/25 bg-red-500/5 text-red-300'
-                      : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-300'
+                      ? 'border-l-red-500 bg-[var(--tile-red-bg)]'
+                      : 'border-l-emerald-500 bg-[var(--tile-green-bg)]'
                   }`}
                 >
                   {submitMessage}
@@ -652,15 +557,15 @@ export default function VolunteerDashboard() {
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="FullName" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                      Full Name <span className="text-red-400">*</span>
+                    <label htmlFor="FullName" className="block text-xs font-medium tx-strong mb-1.5">
+                      Full Name <span className="text-[var(--primary)]">*</span>
                     </label>
                     <input
                       id="FullName"
                       name="FullName"
                       type="text"
                       required
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                       placeholder="e.g. Dinuka Perera"
                       value={formData.FullName}
                       onChange={handleInputChange}
@@ -668,15 +573,15 @@ export default function VolunteerDashboard() {
                   </div>
 
                   <div>
-                    <label htmlFor="ContactNumber" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                      Contact Number <span className="text-red-400">*</span>
+                    <label htmlFor="ContactNumber" className="block text-xs font-medium tx-strong mb-1.5">
+                      Contact Number <span className="text-[var(--primary)]">*</span>
                     </label>
                     <input
                       id="ContactNumber"
                       name="ContactNumber"
                       type="tel"
                       required
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                       placeholder="e.g. 07X XXX XXXX"
                       value={formData.ContactNumber}
                       onChange={handleInputChange}
@@ -684,15 +589,15 @@ export default function VolunteerDashboard() {
                   </div>
 
                   <div className="md:col-span-2">
-                    <label htmlFor="Skills" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                      Specialized Skills (Comma separated) <span className="text-red-400">*</span>
+                    <label htmlFor="Skills" className="block text-xs font-medium tx-strong mb-1.5">
+                      Specialized Skills (Comma separated) <span className="text-[var(--primary)]">*</span>
                     </label>
                     <input
                       id="Skills"
                       name="Skills"
                       type="text"
                       required
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                       placeholder="e.g. Medical, Rescue, Logistics, Water Safety"
                       value={formData.Skills}
                       onChange={handleInputChange}
@@ -700,8 +605,8 @@ export default function VolunteerDashboard() {
                   </div>
 
                   <div>
-                    <label htmlFor="Latitude" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                      Operational Latitude <span className="text-red-400">*</span>
+                    <label htmlFor="Latitude" className="block text-xs font-medium tx-strong mb-1.5">
+                      Operational Latitude <span className="text-[var(--primary)]">*</span>
                     </label>
                     <input
                       id="Latitude"
@@ -709,7 +614,7 @@ export default function VolunteerDashboard() {
                       type="number"
                       step="any"
                       required
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                       placeholder="6.9271"
                       value={formData.Latitude}
                       onChange={handleInputChange}
@@ -717,8 +622,8 @@ export default function VolunteerDashboard() {
                   </div>
 
                   <div>
-                    <label htmlFor="Longitude" className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                      Operational Longitude <span className="text-red-400">*</span>
+                    <label htmlFor="Longitude" className="block text-xs font-medium tx-strong mb-1.5">
+                      Operational Longitude <span className="text-[var(--primary)]">*</span>
                     </label>
                     <input
                       id="Longitude"
@@ -726,15 +631,14 @@ export default function VolunteerDashboard() {
                       type="number"
                       step="any"
                       required
-                      className="w-full rounded-md border border-[#1a3049] bg-[#08111f] px-3 py-2 font-mono text-xs text-slate-200 placeholder-slate-600 outline-none transition-colors focus:border-cyan-500/50 focus:ring-2 focus:ring-cyan-500/20"
+                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                       placeholder="79.8612"
                       value={formData.Longitude}
                       onChange={handleInputChange}
                     />
                   </div>
 
-                  {/* Operational Availability Toggle */}
-                  <div className="flex items-center rounded-md border border-[#13283d] bg-[#08111f] p-3.5 md:col-span-2">
+                  <div className="flex items-center rounded-lg ha-card p-4 md:col-span-2">
                     <label className="flex items-center cursor-pointer select-none">
                       <div className="relative">
                         <input
@@ -746,20 +650,20 @@ export default function VolunteerDashboard() {
                         />
                         <div
                           className={`w-9 h-5 rounded-full transition-colors ${
-                            formData.IsAvailable ? 'bg-emerald-500' : 'bg-slate-700'
+                            formData.IsAvailable ? 'bg-emerald-500' : 'bg-[var(--line-btn)]'
                           }`}
                         />
                         <div
-                          className={`dot absolute left-1 top-1 bg-white w-3 h-3 rounded-full transition-transform ${
+                          className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform shadow-sm ${
                             formData.IsAvailable ? 'transform translate-x-4' : ''
                           }`}
                         />
                       </div>
-                      <div className="ml-3">
-                        <span className="text-xs font-mono uppercase tracking-wide text-slate-200">
+                      <div className="ml-4">
+                        <span className="text-sm font-medium tx-head">
                           Immediate Deployment Availability
                         </span>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs tx-muted mt-0.5">
                           Sets operational status to standby for field assignments.
                         </p>
                       </div>
@@ -767,21 +671,20 @@ export default function VolunteerDashboard() {
                   </div>
                 </div>
 
-                {/* Form Action Buttons */}
-                <div className="flex items-center justify-end space-x-3 border-t border-[#13283d] pt-3">
+                <div className="flex items-center justify-end space-x-4 ha-bt pt-5">
                   <button
                     type="button"
                     onClick={() => setFormData(initialFormData)}
-                    className="px-4 py-2 text-xs font-mono uppercase tracking-wider text-slate-400 hover:text-slate-200 transition-colors"
+                    className="px-4 py-2 text-sm font-medium tx-muted hover:text-[var(--tx-head)] transition-colors"
                   >
                     Clear Fields
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="flex items-center rounded-md border border-[#1a3049] bg-[#0a1628] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-cyan-300 transition-colors hover:bg-[#0f1f35] hover:text-cyan-200 disabled:opacity-50"
+                    className="flex items-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50"
                   >
-                    <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                     </svg>
                     {isSubmitting ? 'Registering...' : 'Register Personnel'}
