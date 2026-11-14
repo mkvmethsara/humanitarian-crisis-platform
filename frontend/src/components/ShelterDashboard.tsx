@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { HubConnectionBuilder } from '@microsoft/signalr';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
@@ -52,7 +53,7 @@ const registrationMarkerIcon = L.divIcon({
 });
 
 export default function ShelterDashboard() {
-  const { userEmail, userRole } = useAuth();
+  const { token, userEmail, userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
   // --- EXISTING STATE (Preserved) ---
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -90,6 +91,33 @@ export default function ShelterDashboard() {
   useEffect(() => {
     void fetchShelters();
   }, [fetchShelters]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const connection = new HubConnectionBuilder()
+      .withUrl('http://localhost:5129/crisishub', {
+        accessTokenFactory: () => token,
+      })
+      .build();
+
+    connection.on('ReceiveEmergencyUpdate', () => {
+      void fetchShelters();
+    });
+
+    connection.start().catch((error: unknown) => {
+      console.error('Failed to start shelter updates connection:', error);
+    });
+
+    return () => {
+      connection.off('ReceiveEmergencyUpdate');
+      void connection.stop().catch((error: unknown) => {
+        console.error('Failed to stop shelter updates connection:', error);
+      });
+    };
+  }, [fetchShelters, token]);
 
   useEffect(() => {
     const fetchCriticalRequests = async () => {

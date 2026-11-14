@@ -1,9 +1,11 @@
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Enums;
+using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -17,11 +19,16 @@ public class SheltersController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
+    private readonly IHubContext<CrisisHub> _hubContext;
 
-    public SheltersController(ApplicationDbContext context, UserManager<User> userManager)
+    public SheltersController(
+        ApplicationDbContext context,
+        UserManager<User> userManager,
+        IHubContext<CrisisHub> hubContext)
     {
         _context = context;
         _userManager = userManager;
+        _hubContext = hubContext;
     }
 
     [HttpGet("my-shelter")]
@@ -128,6 +135,7 @@ public class SheltersController : ControllerBase
         existingShelter.ContactNumber = shelter.ContactNumber;
 
         await _context.SaveChangesAsync();
+        await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterUpdated");
 
         return NoContent();
     }
