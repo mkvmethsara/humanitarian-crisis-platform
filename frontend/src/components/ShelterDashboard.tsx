@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { HubConnectionBuilder } from '@microsoft/signalr';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
@@ -29,6 +30,7 @@ interface ShelterFormData {
   totalCapacity: string;
   currentOccupancy: string;
   contactNumber: string;
+  managerEmail: string;
 }
 
 interface CriticalRequest {
@@ -42,6 +44,7 @@ const initialFormData: ShelterFormData = {
   totalCapacity: '',
   currentOccupancy: '',
   contactNumber: '',
+  managerEmail: '',
 };
 
 const registrationMarkerIcon = L.divIcon({
@@ -52,7 +55,7 @@ const registrationMarkerIcon = L.divIcon({
 });
 
 export default function ShelterDashboard() {
-  const { userEmail, userRole } = useAuth();
+  const { token, userEmail, userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
   
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -66,16 +69,25 @@ export default function ShelterDashboard() {
 
   const fetchShelters = useCallback(async () => {
     try {
-      const response = await axiosClient.get<Shelter[]>('/shelters');
-      setShelters(response.data);
+      if (isShelterManager) {
+        const response = await axiosClient.get<Shelter>('/shelters/my-shelter');
+        setShelters([response.data]);
+      } else {
+        const response = await axiosClient.get<Shelter[]>('/shelters');
+        setShelters(response.data);
+      }
       setErrorMessage(null);
     } catch (error: unknown) {
       console.error('Unable to load shelters:', error);
-      setErrorMessage('Unable to load shelters. Please try again later.');
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        setErrorMessage('No shelter assigned yet. Please wait for the Coordinator to assign your facility.');
+      } else {
+        setErrorMessage('Unable to load shelters. Please try again later.');
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isShelterManager]);
 
   useEffect(() => {
     void fetchShelters();
@@ -133,6 +145,7 @@ export default function ShelterDashboard() {
           totalCapacity: Number(formData.totalCapacity),
           currentOccupancy: Number(formData.currentOccupancy),
           contactNumber: formData.contactNumber.trim(),
+          managerEmail: formData.managerEmail.trim() || null,
         },
         {
           headers: {

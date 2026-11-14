@@ -16,5 +16,7 @@ public class Shelter
 
     public string ContactNumber { get; set; } = string.Empty;
 
+    public string? ManagerId { get; set; }
+
     public bool IsFull => CurrentOccupancy >= TotalCapacity;
 }

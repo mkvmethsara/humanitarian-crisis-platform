@@ -1,5 +1,7 @@
-using HumanitarianPlatform.API.DTOs;
+using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -7,51 +9,27 @@ namespace HumanitarianPlatform.API.Controllers;
 [Route("api/[controller]")]
 public class InventoryController : ControllerBase
 {
-    private static readonly List<InventoryItemDto> _mockDatabase =
-    [
-        new InventoryItemDto
-        {
-            Id = "INV-001",
-            Name = "Emergency Trauma Kits",
-            Category = "Medical",
-            Quantity = 42,
-            MinimumThreshold = 20,
-            Status = "In Stock",
-            Location = "Colombo Logistics Hub",
-        },
-        new InventoryItemDto
-        {
-            Id = "INV-002",
-            Name = "Family Food Ration Packs",
-            Category = "Rations",
-            Quantity = 18,
-            MinimumThreshold = 50,
-            Status = "Low Stock",
-            Location = "Kegalle Field Depot",
-        },
-        new InventoryItemDto
-        {
-            Id = "INV-003",
-            Name = "All-Terrain Response Vehicles",
-            Category = "Vehicles",
-            Quantity = 7,
-            MinimumThreshold = 4,
-            Status = "In Stock",
-            Location = "Western Province Motor Pool",
-        },
-    ];
+    private readonly ApplicationDbContext _context;
+
+    public InventoryController(ApplicationDbContext context)
+    {
+        _context = context;
+    }
 
     [HttpGet]
-    public ActionResult<IEnumerable<InventoryItemDto>> GetInventory()
+    public async Task<ActionResult<IEnumerable<InventoryItem>>> GetInventory()
     {
-        return _mockDatabase;
+        return await _context.InventoryItems
+            .AsNoTracking()
+            .ToListAsync();
     }
 
     [HttpPost]
-    public ActionResult<InventoryItemDto> AddInventoryItem([FromBody] InventoryItemDto newItem)
+    public async Task<ActionResult<InventoryItem>> AddInventoryItem([FromBody] InventoryItem newItem)
     {
-        newItem.Id = $"INV-{(_mockDatabase.Count + 1).ToString("D3")}";
-        _mockDatabase.Add(newItem);
+        newItem.Id = $"INV-{(await _context.InventoryItems.CountAsync() + 1).ToString("D3")}";
+        _context.InventoryItems.Add(newItem);
+        await _context.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetInventory), null, newItem);
     }
