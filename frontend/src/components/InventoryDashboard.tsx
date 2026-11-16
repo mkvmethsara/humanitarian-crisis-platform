@@ -65,10 +65,23 @@ export default function InventoryDashboard() {
     || item.location.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
-  const requestResupply = (itemId: string) => {
-    setResupplyRequests((currentRequests) =>
-      currentRequests.includes(itemId) ? currentRequests : [...currentRequests, itemId],
-    );
+  const requestResupply = async (itemId: string) => {
+    try {
+      const response = await axiosClient.post<InventoryItem>(
+        `/Inventory/${encodeURIComponent(itemId)}/resupply`,
+      );
+      setInventory((currentInventory) =>
+        currentInventory.map((item) => item.id === itemId ? response.data : item),
+      );
+      setResupplyRequests((currentRequests) =>
+        currentRequests.includes(itemId) ? currentRequests : [...currentRequests, itemId],
+      );
+
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to request inventory resupply:', error);
+      setErrorMessage('Unable to request resupply. Please try again.');
+    }
   };
 
   const handleFormChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
