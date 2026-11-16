@@ -1,5 +1,6 @@
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +8,7 @@ namespace HumanitarianPlatform.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "Coordinator, EmergencyCoordinator, IncidentManager, SystemAdministrator")]
 public class InventoryController : ControllerBase
 {
     private readonly ApplicationDbContext _context;

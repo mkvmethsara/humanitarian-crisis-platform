@@ -15,6 +15,7 @@ namespace HumanitarianPlatform.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class AuthController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
@@ -31,6 +32,7 @@ public class AuthController : ControllerBase
         _userManager = userManager;
     }
 
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<ActionResult> Register([FromBody] RegisterRequestDto request)
     {

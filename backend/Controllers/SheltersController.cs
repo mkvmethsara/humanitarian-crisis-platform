@@ -57,7 +57,6 @@ public class SheltersController : ControllerBase
     }
 
     [HttpGet]
-    [AllowAnonymous]
     public async Task<ActionResult<IEnumerable<Shelter>>> GetShelters()
     {
         return await _context.Shelters
@@ -66,7 +65,6 @@ public class SheltersController : ControllerBase
     }
 
     [HttpGet("{id:int}")]
-    [AllowAnonymous]
     public async Task<ActionResult<Shelter>> GetShelterById(int id)
     {
         var shelter = await _context.Shelters
@@ -82,6 +80,7 @@ public class SheltersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Coordinator, ShelterManager")]
     public async Task<ActionResult<Shelter>> CreateShelter(CreateShelterRequest request)
     {
         string? managerId = null;
@@ -114,6 +113,7 @@ public class SheltersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Coordinator, ShelterManager")]
     public async Task<IActionResult> UpdateShelter(int id, Shelter shelter)
     {
         if (id != shelter.Id)
@@ -141,6 +141,7 @@ public class SheltersController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Coordinator, ShelterManager")]
     public async Task<IActionResult> DeleteShelter(int id)
     {
         var shelter = await _context.Shelters.FindAsync(id);
