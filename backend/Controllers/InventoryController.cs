@@ -35,4 +35,72 @@ public class InventoryController : ControllerBase
 
         return CreatedAtAction(nameof(GetInventory), null, newItem);
     }
+
+
+    [HttpPut("{id}")]
+    public async Task<ActionResult<InventoryItem>> UpdateInventoryItem(
+        string id,
+        [FromBody] InventoryItem updatedItem,
+        CancellationToken cancellationToken)
+    {
+        var item = await _context.InventoryItems
+            .FirstOrDefaultAsync(inventoryItem => inventoryItem.Id == id, cancellationToken);
+
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        item.Name = updatedItem.Name;
+        item.Category = updatedItem.Category;
+        item.Quantity = updatedItem.Quantity;
+        item.MinimumThreshold = updatedItem.MinimumThreshold;
+        item.Status = updatedItem.Status;
+        item.Location = updatedItem.Location;
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(item);
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> DeleteInventoryItem(string id, CancellationToken cancellationToken)
+    {
+        var item = await _context.InventoryItems
+            .FirstOrDefaultAsync(inventoryItem => inventoryItem.Id == id, cancellationToken);
+
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        _context.InventoryItems.Remove(item);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpPost("{id}/resupply")]
+    public async Task<ActionResult<InventoryItem>> ResupplyInventoryItem(string id, CancellationToken cancellationToken)
+    {
+        var item = await _context.InventoryItems
+            .FirstOrDefaultAsync(inventoryItem => inventoryItem.Id == id, cancellationToken);
+
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        item.Quantity = Math.Max(item.Quantity, item.MinimumThreshold);
+        item.Status = item.Quantity == 0
+            ? "Depleted"
+            : item.Quantity < item.MinimumThreshold ? "Low Stock" : "In Stock";
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(item);
+    }
 }
+
+
+

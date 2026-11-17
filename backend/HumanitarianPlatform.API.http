@@ -1,6 +1,21 @@
 @HumanitarianPlatform.API_HostAddress = http://localhost:5129
 
-GET {{HumanitarianPlatform.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### Update an inventory item
+PUT {{HumanitarianPlatform.API_HostAddress}}/api/Inventory/INV-001
+Content-Type: application/json
 
-###
+{
+  "id": "INV-001",
+  "name": "First Aid Kits",
+  "category": "Medical",
+  "quantity": 10,
+  "minimumThreshold": 20,
+  "status": "Low Stock",
+  "location": "Central Warehouse"
+}
+
+### Request resupply for an inventory item
+POST {{HumanitarianPlatform.API_HostAddress}}/api/Inventory/INV-001/resupply
+
+### Delete an inventory item
+DELETE {{HumanitarianPlatform.API_HostAddress}}/api/Inventory/INV-001
