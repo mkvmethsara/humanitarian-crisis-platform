@@ -57,7 +57,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/override-severity")]
-    [Authorize]
+    [Authorize(Roles = "Coordinator")]
     public async Task<ActionResult> OverrideSeverity(Guid id, [FromBody] string newSeverity)
     {
         if (!Enum.TryParse<CrisisSeverity>(newSeverity, ignoreCase: true, out var severity) ||
@@ -98,7 +98,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPut("{id:int}/dispatch")]
-    [Authorize]
+    [Authorize(Roles = "Coordinator")]
     public async Task<ActionResult> DispatchVolunteer(int id, [FromBody] DispatchVolunteerDto dto)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
@@ -115,7 +115,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPut("/api/Requests/{id:guid}/status")]
-    [Authorize]
+    [Authorize(Roles = "Coordinator")]
     public async Task<ActionResult<AssistanceRequest>> UpdateStatus(Guid id, [FromBody] string? status)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
@@ -157,7 +157,6 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize]
     public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests()
     {
         var requests = await _context.AssistanceRequests

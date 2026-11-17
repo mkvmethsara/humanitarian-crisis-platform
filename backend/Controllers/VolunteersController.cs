@@ -49,6 +49,7 @@ public class VolunteersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Coordinator, VolunteerCoordinator")]
     public async Task<ActionResult<Volunteer>> CreateVolunteer(Volunteer volunteer)
     {
         _context.Volunteers.Add(volunteer);
@@ -58,6 +59,7 @@ public class VolunteersController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
+    [Authorize(Roles = "Coordinator, VolunteerCoordinator")]
     public async Task<IActionResult> UpdateVolunteer(int id, Volunteer volunteer)
     {
         if (id != volunteer.Id)
@@ -84,6 +86,7 @@ public class VolunteersController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Coordinator, VolunteerCoordinator")]
     public async Task<IActionResult> DeleteVolunteer(int id)
     {
         var volunteer = await _context.Volunteers.FindAsync(id);
@@ -99,6 +102,7 @@ public class VolunteersController : ControllerBase
     }
 
     [HttpPatch("{id:int}/status")]
+    [Authorize(Roles = "Coordinator, VolunteerCoordinator")]
     public async Task<IActionResult> UpdateVolunteerStatus(int id, [FromBody] UpdateVolunteerStatusDto statusDto)
     {
         var volunteer = await _context.Volunteers.FindAsync(id);
