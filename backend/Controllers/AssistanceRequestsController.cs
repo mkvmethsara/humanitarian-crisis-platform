@@ -97,9 +97,9 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(new { message = "Request severity overridden successfully." });
     }
 
-    [HttpPut("{id:int}/dispatch")]
+    [HttpPut("{id:guid}/dispatch")]
     [Authorize(Roles = "Coordinator")]
-    public async Task<ActionResult> DispatchVolunteer(int id, [FromBody] DispatchVolunteerDto dto)
+    public async Task<ActionResult> DispatchVolunteer(Guid id, [FromBody] DispatchVolunteerDto dto)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
         if (request == null)
@@ -108,6 +108,7 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         request.VolunteerId = dto.VolunteerId;
+        request.Status = RequestStatus.Assigned;
 
         await _context.SaveChangesAsync();
 
