@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
@@ -166,6 +166,7 @@ function FitToMarkers({ points }: { points: [number, number][] }) {
 
 export default function Overview() {
   const { userEmail } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'ALL' | Status>('ALL');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -358,7 +359,13 @@ export default function Overview() {
                     <div className="min-w-0">
                       <h3 className="tx-head text-sm font-semibold">{item.title}</h3>
                       <p className="tx-muted mt-0.5 text-xs leading-relaxed">{item.body}</p>
-                      <button className={`${item.btn} mt-3 rounded-lg px-3.5 py-1.5 text-xs font-medium transition`}>{item.cta}</button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/requests')}
+                        className={`${item.btn} mt-3 rounded-lg px-3.5 py-1.5 text-xs font-medium transition`}
+                      >
+                        {item.cta}
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -407,10 +414,21 @@ export default function Overview() {
                         {Icons.ClockSm}{issue.time}
                       </span>
                       <div className="hidden w-[96px] shrink-0 md:block"><StatusPill status={issue.status} /></div>
-                      <button className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/requests')}
+                        className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
+                      >
                         Assign {Icons.Chevron}
                       </button>
-                      <button className="ha-kebab shrink-0 transition" aria-label="More">{Icons.More}</button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/requests')}
+                        className="ha-kebab shrink-0 transition"
+                        aria-label="More"
+                      >
+                        {Icons.More}
+                      </button>
                     </div>
                   ))}
                 </div>
