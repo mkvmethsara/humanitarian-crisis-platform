@@ -4,5 +4,5 @@ namespace HumanitarianPlatform.API.Services;
 
 public interface ICrisisClassificationService
 {
-    Task ClassifySeverityAsync(AssistanceRequest request);
+    Task<CrisisSeverity> ClassifySeverityAsync(AssistanceRequest request);
 }

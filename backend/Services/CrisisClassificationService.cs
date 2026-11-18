@@ -41,7 +41,7 @@ public class CrisisClassificationService : ICrisisClassificationService
         _context = context;
     }
 
-    public async Task ClassifySeverityAsync(AssistanceRequest request)
+    public async Task<CrisisSeverity> ClassifySeverityAsync(AssistanceRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -64,6 +64,7 @@ public class CrisisClassificationService : ICrisisClassificationService
         });
 
         await _context.SaveChangesAsync();
+        return severity;
     }
 
     private static bool ContainsAny(string description, IEnumerable<string> keywords) =>

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,10 +15,14 @@ namespace HumanitarianPlatform.API.Controllers;
 public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly ICrisisClassificationService _classificationService;
 
-    public AssistanceRequestsController(ApplicationDbContext context)
+    public AssistanceRequestsController(
+        ApplicationDbContext context,
+        ICrisisClassificationService classificationService)
     {
         _context = context;
+        _classificationService = classificationService;
     }
 
     [HttpPost]
@@ -49,6 +54,8 @@ public class AssistanceRequestsController : ControllerBase
             ContactNumber = dto.ContactNumber,
             Status = RequestStatus.Pending
         };
+
+        request.Severity = await _classificationService.ClassifySeverityAsync(request);
 
         _context.AssistanceRequests.Add(request);
         await _context.SaveChangesAsync();
