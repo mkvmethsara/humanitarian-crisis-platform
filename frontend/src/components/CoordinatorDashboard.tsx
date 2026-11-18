@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import axiosClient from '../api/axiosClient';
 import Sidebar from './Sidebar';
 import 'leaflet/dist/leaflet.css';
 import { useSignalR } from '../hooks/useSignalR';
@@ -22,6 +23,7 @@ interface AssistanceRequest {
 
 interface Volunteer {
   id: string;
+  userId?: string | null;
   fullName: string;
   contactNumber: string;
   isAvailable: boolean;
@@ -54,12 +56,10 @@ export default function CoordinatorDashboard() {
     const fetchData = async () => {
       try {
         const [requestsRes, volunteersRes] = await Promise.all([
-          axios.get<AssistanceRequest[]>('http://localhost:5129/api/assistancerequests', {
-            headers: { Authorization: `Bearer ${token}` },
+          axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
             signal: controller.signal,
           }),
-          axios.get<Volunteer[]>('http://localhost:5129/api/volunteers', {
-            headers: { Authorization: `Bearer ${token}` },
+          axiosClient.get<Volunteer[]>('/volunteers', {
             signal: controller.signal,
           }).catch(() => ({ data: [] as Volunteer[] })),
         ]);
@@ -106,16 +106,15 @@ export default function CoordinatorDashboard() {
     setDispatchSuccess(null);
 
     try {
-      await axios.put(
-        `http://localhost:5129/api/assistancerequests/${selectedRequest.id}/dispatch`,
+      await axiosClient.put(
+        `/assistancerequests/${selectedRequest.id}/dispatch`,
         { volunteerId: selectedVolunteerId },
-        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       setRequests((prev) =>
         prev.map((req) =>
           req.id === selectedRequest.id
-            ? { ...req, volunteerId: selectedVolunteerId }
+            ? { ...req, volunteerId: selectedVolunteerId, status: 'Assigned' }
             : req
         )
       );
@@ -125,7 +124,15 @@ export default function CoordinatorDashboard() {
         handleCloseDispatchModal();
       }, 1500);
     } catch (error: unknown) {
-      setDispatchError('Failed to dispatch volunteer. Please try again.');
+      if (axios.isAxiosError(error)) {
+        const responseMessage =
+          typeof error.response?.data === 'string'
+            ? error.response.data
+            : error.response?.data?.message;
+        setDispatchError(responseMessage || 'Failed to dispatch volunteer. Please try again.');
+      } else {
+        setDispatchError('Failed to dispatch volunteer. Please try again.');
+      }
     } finally {
       setIsDispatching(false);
     }
@@ -412,7 +419,7 @@ export default function CoordinatorDashboard() {
               <label htmlFor="volunteer-select" className="block text-sm font-semibold text-slate-700">
                 Select Available Volunteer
               </label>
-              {volunteers.length > 0 ? (
+              {volunteers.filter((volunteer) => volunteer.isAvailable && volunteer.userId).length > 0 ? (
                 <select
                   id="volunteer-select"
                   value={selectedVolunteerId}
@@ -420,20 +427,16 @@ export default function CoordinatorDashboard() {
                   className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
                 >
                   <option value="">-- Choose a Volunteer --</option>
-                  {volunteers.map((vol) => (
-                    <option key={vol.id} value={vol.id}>
-                      {vol.fullName} {vol.isAvailable ? '(Available)' : '(Busy)'}
+                  {volunteers.filter((volunteer) => volunteer.isAvailable && volunteer.userId).map((vol) => (
+                    <option key={vol.userId} value={vol.userId ?? ''}>
+                      {vol.fullName} (Available)
                     </option>
                   ))}
                 </select>
               ) : (
-                <input
-                  type="text"
-                  placeholder="Enter Volunteer GUID"
-                  value={selectedVolunteerId}
-                  onChange={(e) => setSelectedVolunteerId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
-                />
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
+                  No available volunteers found.
+                </p>
               )}
             </div>
 

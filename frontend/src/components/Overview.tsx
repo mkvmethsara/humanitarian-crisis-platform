@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import axiosClient from '../api/axiosClient';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 import 'leaflet/dist/leaflet.css';
 
@@ -45,39 +46,39 @@ const Icons = {
 type Priority = 'High' | 'Medium' | 'Low';
 type Status = 'OPEN' | 'IN PROGRESS' | 'RESOLVED';
 
-const issues: {
-  id: number; icon: ReactNode; title: string; coordinates: string;
-  priority: Priority; time: string; status: Status; latitude: number; longitude: number;
-}[] = [
-  { id: 1, icon: Icons.Alert, title: 'Sector 4 Flooding', coordinates: '6.9382, 79.8612', priority: 'High', time: '2h left', status: 'IN PROGRESS', latitude: 6.9382, longitude: 79.8612 },
-  { id: 2, icon: Icons.Bulb, title: 'Broken streetlight — Elm St', coordinates: '6.9134, 79.8731', priority: 'Medium', time: '2h left', status: 'OPEN', latitude: 6.9134, longitude: 79.8731 },
-  { id: 3, icon: Icons.Wind, title: 'Gas leak on Park Avenue', coordinates: '6.9454, 79.8428', priority: 'Low', time: '5.8d left', status: 'OPEN', latitude: 6.9454, longitude: 79.8428 },
-  { id: 4, icon: Icons.Trash, title: 'Overflowing bin — Market St', coordinates: '6.9187, 79.8861', priority: 'Medium', time: '4h left', status: 'RESOLVED', latitude: 6.9187, longitude: 79.8861 },
-  { id: 5, icon: Icons.Sign, title: 'Damaged sign — Highway 12', coordinates: '6.9042, 79.8519', priority: 'High', time: '7h left', status: 'IN PROGRESS', latitude: 6.9042, longitude: 79.8519 },
-];
+interface AssistanceRequest {
+  id: string;
+  title: string;
+  crisisType: string;
+  severity: number | string;
+  latitude: number;
+  longitude: number;
+  status: number | string;
+  volunteerId?: string | null;
+}
 
-const reportRows: { id: string; issue: string; location: string; category: string; status: Status; priority: Priority; reported: string; age: string }[] = [
-  { id: 'REQ-0024', issue: 'Pothole on Main St', location: 'Main St & 1st Ave', category: 'Roads', status: 'IN PROGRESS', priority: 'High', reported: 'Apr 25, 9:24 AM', age: '7h' },
-  { id: 'REQ-0023', issue: 'Broken streetlight — Elm St', location: 'Elm St & 3rd Ave', category: 'Infrastructure', status: 'OPEN', priority: 'Medium', reported: 'Apr 25, 8:12 AM', age: '9h' },
-  { id: 'REQ-0022', issue: 'Overflowing bin — Park Ave', location: 'Park Ave & 2nd St', category: 'Sanitation', status: 'RESOLVED', priority: 'Medium', reported: 'Apr 24, 4:45 PM', age: '1d' },
-  { id: 'REQ-0021', issue: 'Flooding near Sector 4', location: 'Sector 4, Western Province', category: 'Flood', status: 'OPEN', priority: 'High', reported: 'Apr 24, 9:24 AM', age: '2d' },
-  { id: 'REQ-0020', issue: 'Damaged sign — Highway 12', location: 'Highway 12 North', category: 'Roads', status: 'IN PROGRESS', priority: 'High', reported: 'Apr 23, 9:24 AM', age: '3d' },
-];
+interface Issue {
+  id: string;
+  icon: ReactNode;
+  title: string;
+  coordinates: string;
+  priority: Priority;
+  time: string;
+  status: Status;
+  latitude: number;
+  longitude: number;
+}
 
-const tabs: { key: 'ALL' | Status; label: string; count: number }[] = [
-  { key: 'ALL', label: 'All', count: 24 },
-  { key: 'OPEN', label: 'Open', count: 8 },
-  { key: 'IN PROGRESS', label: 'In progress', count: 6 },
-  { key: 'RESOLVED', label: 'Resolved', count: 10 },
-];
-
-const metrics = [
-  { label: 'Open issues', value: '2,128', delta: '8%', up: true, tile: 'tile-blue', trend: 'fg-blue', icon: Icons.Inbox },
-  { label: 'Overdue', value: '126', delta: '15%', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Clock },
-  { label: 'Unassigned', value: '18', delta: '20%', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
-  { label: 'Avg. response time', value: '10h 24m', delta: '5%', up: false, tile: 'tile-violet', trend: 'fg-green', icon: Icons.Bolt },
-  { label: 'Avg. resolution time', value: '18h 42m', delta: '7%', up: false, tile: 'tile-green', trend: 'fg-green', icon: Icons.Check },
-];
+interface ReportRow {
+  id: string;
+  issue: string;
+  location: string;
+  category: string;
+  status: Status;
+  priority: Priority;
+  reported: string;
+  age: string;
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Style helpers                                                             */
@@ -114,15 +115,39 @@ const pinIcon = (priority: Priority) =>
     popupAnchor: [0, -32],
   });
 
-const points: [number, number][] = issues.map((i) => [i.latitude, i.longitude]);
+const normalizePriority = (severity: number | string): Priority => {
+  if (typeof severity === 'string') {
+    const normalized = severity.toLowerCase();
+    if (normalized === 'critical' || normalized === 'high') return 'High';
+    if (normalized === 'medium') return 'Medium';
+    return 'Low';
+  }
+  if (severity >= 3) return 'High';
+  if (severity === 2) return 'Medium';
+  return 'Low';
+};
+
+const normalizeStatus = (status: number | string): Status => {
+  if (typeof status === 'string') {
+    const normalized = status.toLowerCase().replace(/[\s_-]/g, '');
+    if (normalized === 'resolved' || normalized === 'closed') return 'RESOLVED';
+    if (normalized === 'pending' || normalized === 'verified') return 'OPEN';
+    return 'IN PROGRESS';
+  }
+  if (status === 3 || status === 4) return 'RESOLVED';
+  if (status === 0 || status === 1) return 'OPEN';
+  return 'IN PROGRESS';
+};
 
 /** Re-measures the container and fits all markers (fixes the zoomed-out map). */
-function FitToMarkers() {
+function FitToMarkers({ points }: { points: [number, number][] }) {
   const map = useMap();
   useEffect(() => {
     const fit = () => {
       map.invalidateSize();
-      map.fitBounds(points, { padding: [56, 56], maxZoom: 14 });
+      if (points.length > 0) {
+        map.fitBounds(points, { padding: [56, 56], maxZoom: 14 });
+      }
     };
     const t = setTimeout(fit, 120);
     const ro = new ResizeObserver(() => map.invalidateSize());
@@ -131,7 +156,7 @@ function FitToMarkers() {
       clearTimeout(t);
       ro.disconnect();
     };
-  }, [map]);
+  }, [map, points]);
   return null;
 }
 
@@ -142,17 +167,117 @@ function FitToMarkers() {
 export default function Overview() {
   const { userEmail } = useAuth();
   const [activeTab, setActiveTab] = useState<'ALL' | Status>('ALL');
+  const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchRequests = async () => {
+      try {
+        setLoading(true);
+        setErrorMessage(null);
+        const response = await axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
+          signal: controller.signal,
+        });
+        setRequests(response.data);
+      } catch (error: unknown) {
+        if ((error as { code?: string }).code === 'ERR_CANCELED') {
+          return;
+        }
+        setErrorMessage('Unable to load live assistance requests. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchRequests();
+    return () => controller.abort();
+  }, []);
+
+  const issues = useMemo<Issue[]>(
+    () => requests
+      .filter((request) => {
+        const status = normalizeStatus(request.status);
+        const priority = normalizePriority(request.severity);
+        return status !== 'RESOLVED' && priority === 'High';
+      })
+      .slice(0, 5)
+      .map((request) => {
+        const priority = normalizePriority(request.severity);
+        return {
+          id: request.id,
+          icon: priority === 'High' ? Icons.Alert : Icons.Sign,
+          title: request.title,
+          coordinates: `${request.latitude.toFixed(4)}, ${request.longitude.toFixed(4)}`,
+          priority,
+          time: 'Live',
+          status: normalizeStatus(request.status),
+          latitude: request.latitude,
+          longitude: request.longitude,
+        };
+      }),
+    [requests],
+  );
+
+  const reportRows = useMemo<ReportRow[]>(
+    () => requests.map((request) => ({
+      id: `REQ-${request.id.slice(-4).toUpperCase()}`,
+      issue: request.title,
+      location: `${request.latitude.toFixed(4)}, ${request.longitude.toFixed(4)}`,
+      category: request.crisisType,
+      status: normalizeStatus(request.status),
+      priority: normalizePriority(request.severity),
+      reported: 'Live request',
+      age: 'Active',
+    })),
+    [requests],
+  );
 
   const rows = useMemo(
-    () => (activeTab === 'ALL' ? reportRows : reportRows.filter((r) => r.status === activeTab)),
-    [activeTab],
+    () => (activeTab === 'ALL' ? reportRows : reportRows.filter((row) => row.status === activeTab)),
+    [activeTab, reportRows],
+  );
+
+  const openIssues = requests.filter((request) => normalizeStatus(request.status) !== 'RESOLVED').length;
+  const overdue = requests.filter((request) =>
+    normalizeStatus(request.status) !== 'RESOLVED' && normalizePriority(request.severity) === 'High'
+  ).length;
+  const unassigned = requests.filter((request) =>
+    normalizeStatus(request.status) !== 'RESOLVED' && !request.volunteerId
+  ).length;
+
+  const tabs = [
+    { key: 'ALL' as const, label: 'All', count: requests.length },
+    { key: 'OPEN' as const, label: 'Open', count: reportRows.filter((row) => row.status === 'OPEN').length },
+    { key: 'IN PROGRESS' as const, label: 'In progress', count: reportRows.filter((row) => row.status === 'IN PROGRESS').length },
+    { key: 'RESOLVED' as const, label: 'Resolved', count: reportRows.filter((row) => row.status === 'RESOLVED').length },
+  ];
+
+  const metrics = [
+    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Live', up: true, tile: 'tile-blue', trend: 'fg-blue', icon: Icons.Inbox },
+    { label: 'Overdue', value: overdue.toLocaleString(), delta: 'Live', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Clock },
+    { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Live', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
+  ];
+
+  const points = useMemo<[number, number][]>(
+    () => issues.map((issue) => [issue.latitude, issue.longitude]),
+    [issues],
   );
 
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
-      <Sidebar activeTab="dashboard" criticalRequestsCount={3} />
+      <Sidebar
+        activeTab="dashboard"
+        criticalRequestsCount={requests.filter((request) =>
+          normalizePriority(request.severity) === 'High'
+        ).length}
+      />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top bar */}
@@ -172,7 +297,11 @@ export default function Overview() {
             <ThemeToggle />
             <button className="ha-icon-btn relative flex h-9 w-9 items-center justify-center rounded-full transition" aria-label="Notifications">
               {Icons.Bell}
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-medium text-white">3</span>
+              {overdue + unassigned > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-medium text-white">
+                  {overdue + unassigned}
+                </span>
+              )}
             </button>
             <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
               {userEmail?.slice(0, 2).toUpperCase() || 'U'}
@@ -194,6 +323,17 @@ export default function Overview() {
               </div>
             </div>
 
+            {loading && (
+              <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">
+                Loading live assistance requests...
+              </div>
+            )}
+            {errorMessage && (
+              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                {errorMessage}
+              </div>
+            )}
+
             {/* Needs attention */}
             <section className="ha-attn rounded-2xl p-5">
               <div className="mb-4 flex items-center gap-3">
@@ -203,15 +343,15 @@ export default function Overview() {
                     <h2 className="tx-head text-[15px] font-semibold">Needs attention</h2>
                     <span className="badge-orange rounded-full px-2.5 py-0.5 text-[11px] font-medium">Action required</span>
                   </div>
-                  <p className="tx-muted text-xs">3 items need action right now</p>
+                  <p className="tx-muted text-xs">{overdue + unassigned} items need action right now</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 {[
-                  { icon: Icons.Alert, tile: 'tile-red', title: '2 overdue — all within SLA', body: 'Every active report still has time on the clock.', cta: 'Resolve now', btn: 'btn-red' },
-                  { icon: Icons.Users, tile: 'tile-orange', title: '3 unassigned high-priority', body: 'Assign a team to start the clock.', cta: 'Assign now', btn: 'btn-orange' },
-                  { icon: Icons.Clock, tile: 'tile-amber', title: '1 nearing SLA breach', body: 'Less than 25% of the SLA window remaining.', cta: 'Review now', btn: 'btn-amber' },
+                  { icon: Icons.Alert, tile: 'tile-red', title: `${overdue} unresolved high-priority`, body: 'Live requests that require priority response.', cta: 'Resolve now', btn: 'btn-red' },
+                  { icon: Icons.Users, tile: 'tile-orange', title: `${unassigned} unassigned requests`, body: 'Active requests without an assigned volunteer.', cta: 'Assign now', btn: 'btn-orange' },
+                  { icon: Icons.Clock, tile: 'tile-amber', title: `${openIssues} open requests`, body: 'Requests that are not resolved or closed.', cta: 'Review now', btn: 'btn-amber' },
                 ].map((item) => (
                   <div key={item.title} className="ha-card flex items-start gap-3.5 rounded-xl p-4">
                     <span className={`${item.tile} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl`}>{item.icon}</span>
@@ -226,7 +366,7 @@ export default function Overview() {
             </section>
 
             {/* Metrics */}
-            <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+            <section className="grid grid-cols-2 gap-4 md:grid-cols-3">
               {metrics.map((m) => (
                 <div key={m.label} className="ha-card flex items-center gap-4 rounded-2xl p-5">
                   <span className={`${m.tile} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}>{m.icon}</span>
@@ -234,7 +374,7 @@ export default function Overview() {
                     <p className="tx-muted truncate text-xs uppercase tracking-wide">{m.label}</p>
                     <p className="tx-head mt-0.5 text-[22px] font-semibold tracking-tight">{m.value}</p>
                     <p className={`mt-0.5 text-xs font-medium ${m.trend}`}>
-                      {m.up ? '↗' : '↘'} {m.delta} <span className="tx-muted font-normal">vs. last week</span>
+                      <span className="tx-muted font-normal">{m.delta} data</span>
                     </p>
                   </div>
                 </div>
@@ -275,7 +415,9 @@ export default function Overview() {
                   ))}
                 </div>
 
-                <div className="ha-bt tx-muted px-6 py-3 text-xs">Showing 1–5 of 24 high-priority issues</div>
+                <div className="ha-bt tx-muted px-6 py-3 text-xs">
+                  Showing {issues.length} of {overdue} unresolved high-priority requests
+                </div>
               </div>
 
               <div className="ha-card ops-map flex flex-col overflow-hidden rounded-2xl">
@@ -291,7 +433,7 @@ export default function Overview() {
                       attribution="&copy; OpenStreetMap contributors"
                     />
                     <ZoomControl position="bottomright" />
-                    <FitToMarkers />
+                    <FitToMarkers points={points} />
                     {issues.map((issue) => (
                       <Marker key={issue.id} position={[issue.latitude, issue.longitude]} icon={pinIcon(issue.priority)}>
                         <Popup>
@@ -304,9 +446,9 @@ export default function Overview() {
                 </div>
                 <div className="tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3.5 text-xs">
                   {[
-                    ['bg-red-500', '5 Incidents'],
-                    ['bg-emerald-500', '3 Active shelters'],
-                    ['bg-blue-500', '12 Units'],
+                    ['bg-red-500', `${overdue} High-priority incidents`],
+                    ['bg-emerald-500', `${requests.filter((request) => normalizeStatus(request.status) === 'IN PROGRESS').length} In progress`],
+                    ['bg-blue-500', `${openIssues} Open requests`],
                   ].map(([color, text]) => (
                     <span key={text} className="flex items-center gap-2">
                       <span className={`h-2 w-2 rounded-full ${color}`} /> {text}

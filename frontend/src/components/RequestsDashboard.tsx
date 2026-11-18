@@ -27,6 +27,7 @@ interface AssistanceRequest {
 
 interface Volunteer {
   id: number;
+  userId: string | null;
   fullName: string;
   isAvailable: boolean;
 }
@@ -63,8 +64,8 @@ const severityColors: Record<number, string> = {
 
 const panelClass = 'ha-card rounded-2xl';
 const metricValueClass = 'mt-3 font-sans text-[28px] font-bold leading-none tracking-tight tabular-nums tx-head';
-const metricTagClass = 'tx-faint font-mono text-[9px] tracking-[0.15em]';
-const labelClass = 'tx-faint font-mono text-[10px] uppercase tracking-[0.2em]';
+//const metricTagClass = 'tx-faint font-mono text-[9px] tracking-[0.15em]';
+//const labelClass = 'tx-faint font-mono text-[10px] uppercase tracking-[0.2em]';
 
 const mapStyles = `
   .requests-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
@@ -168,17 +169,31 @@ export default function RequestsDashboard() {
       return;
     }
 
+    const controller = new AbortController();
+
     const fetchVolunteers = async () => {
       try {
-        const response = await axiosClient.get<Volunteer[]>('/volunteers');
-        setVolunteers(response.data.filter((volunteer) => volunteer.isAvailable));
+        const response = await axiosClient.get<Volunteer[]>('/volunteers', {
+          signal: controller.signal,
+        });
+
+        setVolunteers(
+          Array.isArray(response.data)
+            ? response.data.filter((volunteer) => volunteer.isAvailable && volunteer.userId)
+            : [],
+        );
       } catch (error: unknown) {
+        if (axios.isCancel(error)) {
+          return;
+        }
+
         console.error('Unable to load volunteers:', error);
         setErrorMessage('Unable to load volunteers for dispatch. Please try again.');
       }
     };
 
     void fetchVolunteers();
+    return () => controller.abort();
   }, [isCoordinator, token]);
 
   const handleDispatch = async (requestId: string, volunteerId: string) => {
@@ -188,7 +203,10 @@ export default function RequestsDashboard() {
     }
 
     try {
-      const response = await axiosClient.put(`/coordinator/requests/${requestId}/dispatch`, { volunteerId });
+      const response = await axiosClient.put(
+        `/assistancerequests/${requestId}/dispatch`,
+        { volunteerId },
+      );
       if (response.status !== 200) {
         throw new Error('Dispatch request did not succeed.');
       }
@@ -809,7 +827,7 @@ export default function RequestsDashboard() {
                                     >
                                       <option value="">Select volunteer</option>
                                       {volunteers.map((volunteer) => (
-                                        <option key={volunteer.id} value={String(volunteer.id)}>
+                                        <option key={volunteer.id} value={volunteer.userId ?? ''}>
                                           {volunteer.fullName}
                                         </option>
                                       ))}

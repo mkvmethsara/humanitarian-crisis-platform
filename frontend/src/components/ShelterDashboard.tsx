@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import { HubConnectionBuilder } from '@microsoft/signalr';
 import axios from 'axios';
 import L from 'leaflet';
@@ -66,6 +66,8 @@ export default function ShelterDashboard() {
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
   const [registrationLocation, setRegistrationLocation] = useState<[number, number] | null>(null);
+  const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+  const shelterMarkerRefs = useRef<Record<number, L.Marker | null>>({});
 
   const fetchShelters = useCallback(async () => {
     try {
@@ -121,6 +123,14 @@ export default function ShelterDashboard() {
       latitude: latitude.toFixed(6),
       longitude: longitude.toFixed(6),
     }));
+  }, []);
+
+  const handleInspectShelter = useCallback((shelter: Shelter) => {
+    setSelectedShelter(shelter);
+
+    document
+      .querySelector('.shelters-map')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -428,6 +438,10 @@ export default function ShelterDashboard() {
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         maxZoom={19}
                       />
+                      <SelectedShelterMapController
+                        shelter={selectedShelter}
+                        markerRefs={shelterMarkerRefs}
+                      />
                       <ShelterLocationSearch onLocationSelected={handleLocationSelected} />
                       <ShelterMapClickPicker onLocationSelected={handleLocationSelected} />
                       {shelters.map((shelter) => (
@@ -435,6 +449,9 @@ export default function ShelterDashboard() {
                           key={shelter.id}
                           position={[shelter.latitude, shelter.longitude]}
                           icon={getShelterIcon(shelter)}
+                          ref={(marker) => {
+                            shelterMarkerRefs.current[shelter.id] = marker;
+                          }}
                         >
                           <Popup>
                             <div className="text-xs tx-body min-w-[140px]">
@@ -677,7 +694,11 @@ export default function ShelterDashboard() {
                               </td>
 
                               <td className="px-6 py-4 text-right">
-                                <button className="btn-ghost inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors">
+                                <button
+                                  type="button"
+                                  onClick={() => handleInspectShelter(shelter)}
+                                  className="btn-ghost inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                                >
                                   Inspect
                                   <svg className="w-3.5 h-3.5 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
@@ -886,6 +907,33 @@ function ShelterMapClickPicker({ onLocationSelected }: { onLocationSelected: (la
       onLocationSelected(event.latlng.lat, event.latlng.lng);
     },
   });
+
+  return null;
+}
+
+function SelectedShelterMapController({
+  shelter,
+  markerRefs,
+}: {
+  shelter: Shelter | null;
+  markerRefs: MutableRefObject<Record<number, L.Marker | null>>;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!shelter) {
+      return;
+    }
+
+    const position: [number, number] = [shelter.latitude, shelter.longitude];
+    map.flyTo(position, Math.max(map.getZoom(), 14), { duration: 1.2 });
+
+    const timeoutId = window.setTimeout(() => {
+      markerRefs.current[shelter.id]?.openPopup();
+    }, 1250);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [map, markerRefs, shelter]);
 
   return null;
 }
