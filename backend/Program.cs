@@ -78,7 +78,7 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
-builder.Services.AddScoped<ICrisisClassificationService, CrisisClassificationService>();
+builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificationService>();
 builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
