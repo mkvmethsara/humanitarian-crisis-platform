@@ -99,6 +99,15 @@ public class AssistanceRequestsController : ControllerBase
             UserEmail = userEmail
         });
 
+        var aiDecisionAuditLogs = await _context.AiDecisionAuditLogs
+            .Where(log => log.AssistanceRequestId == request.Id)
+            .ToListAsync();
+
+        foreach (var aiDecisionAuditLog in aiDecisionAuditLogs)
+        {
+            aiDecisionAuditLog.HumanOverrideApplied = true;
+        }
+
         await _context.SaveChangesAsync();
 
         return Ok(new { message = "Request severity overridden successfully." });

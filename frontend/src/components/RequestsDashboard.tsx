@@ -32,6 +32,15 @@ interface Volunteer {
   isAvailable: boolean;
 }
 
+interface AiDecisionAuditLog {
+  id: string;
+  assistanceRequestId: string;
+  aiRecommendation: string;
+  confidenceScore: number;
+  humanOverrideApplied: boolean;
+  createdAt: string;
+}
+
 type SeverityFilter = 'all' | number;
 type AssignmentStatus = 'Assigned' | 'Acknowledged' | 'En Route' | 'Resolved';
 type TaskTab = 'assignments' | 'available';
@@ -106,6 +115,8 @@ export default function RequestsDashboard() {
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [aiDecisionAuditLogs, setAiDecisionAuditLogs] = useState<AiDecisionAuditLog[]>([]);
+  const [aiDecisionAuditError, setAiDecisionAuditError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(token !== null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
@@ -158,11 +169,38 @@ export default function RequestsDashboard() {
     }
   }, [token]);
 
+  const fetchAiDecisionAuditLogs = useCallback(async (signal?: AbortSignal) => {
+    if (!token || !isCoordinator) {
+      return;
+    }
+
+    try {
+      const response = await axiosClient.get<AiDecisionAuditLog[]>('/AiDecisionAuditLogs', {
+        signal,
+      });
+      setAiDecisionAuditLogs(response.data);
+      setAiDecisionAuditError(null);
+    } catch (error: unknown) {
+      if (axios.isCancel(error)) {
+        return;
+      }
+
+      console.error('Unable to load AI decision audit logs:', error);
+      setAiDecisionAuditError('Unable to load AI governance data. Please try again.');
+    }
+  }, [isCoordinator, token]);
+
   useEffect(() => {
     const controller = new AbortController();
     void fetchRequests(controller.signal);
     return () => controller.abort();
   }, [fetchRequests]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchAiDecisionAuditLogs(controller.signal);
+    return () => controller.abort();
+  }, [fetchAiDecisionAuditLogs]);
 
   useEffect(() => {
     if (!isCoordinator || !token) {
@@ -247,6 +285,7 @@ export default function RequestsDashboard() {
       setRequests((currentRequests) =>
         currentRequests.map((request) => (request.id === id ? { ...request, severity } : request)),
       );
+      await fetchAiDecisionAuditLogs();
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data;
@@ -295,6 +334,15 @@ export default function RequestsDashboard() {
     : filteredRequests;
 
   const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
+  const latestAiDecisionByRequest = useMemo(() => {
+    const logsByRequest = new Map<string, AiDecisionAuditLog>();
+    for (const log of aiDecisionAuditLogs) {
+      if (!logsByRequest.has(log.assistanceRequestId)) {
+        logsByRequest.set(log.assistanceRequestId, log);
+      }
+    }
+    return logsByRequest;
+  }, [aiDecisionAuditLogs]);
 
   const focusRequest = (request: AssistanceRequest) => {
     setSelectedRequestId(request.id);
@@ -419,6 +467,11 @@ export default function RequestsDashboard() {
             {errorMessage && (
               <div role="alert" className="ha-card rounded-xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-4 text-sm tx-head">
                 {errorMessage}
+              </div>
+            )}
+            {isCoordinator && aiDecisionAuditError && (
+              <div role="alert" className="ha-card rounded-xl border-l-4 border-l-amber-500 p-4 text-sm tx-head">
+                {aiDecisionAuditError}
               </div>
             )}
             {isCoordinator && notification && (
@@ -693,6 +746,7 @@ export default function RequestsDashboard() {
                     <tbody className="ha-divide">
                       {displayedRequests.map((request) => {
                         const isSelected = request.id === selectedRequestId;
+                        const aiDecision = latestAiDecisionByRequest.get(request.id);
                         return (
                           <tr
                             key={request.id}
@@ -708,6 +762,28 @@ export default function RequestsDashboard() {
                                 <span className="mt-1 block font-mono text-[10px] uppercase tracking-wider tx-muted">
                                   {formatRequestId(request.id)} · {request.crisisType}
                                 </span>
+                                {isCoordinator && (
+                                  <span className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                                    {aiDecision ? (
+                                      <>
+                                        <span className="tx-muted">
+                                          AI: {aiDecision.aiRecommendation}
+                                          {' · '}
+                                          {Math.round(aiDecision.confidenceScore * 100)}%
+                                        </span>
+                                        <span
+                                          className={`ha-pill ${
+                                            aiDecision.humanOverrideApplied ? 'pill-amber' : 'pill-green'
+                                          } inline-flex items-center rounded-full px-2 py-0.5 font-medium`}
+                                        >
+                                          {aiDecision.humanOverrideApplied ? 'Human Overridden' : 'AI Classified'}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="tx-faint">No AI decision logged</span>
+                                    )}
+                                  </span>
+                                )}
                               </button>
                             </td>
                             <td className="px-6 py-4">
