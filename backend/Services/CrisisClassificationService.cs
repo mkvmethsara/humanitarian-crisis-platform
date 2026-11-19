@@ -86,7 +86,7 @@ public class CrisisClassificationService : ICrisisClassificationService
         var model = _configuration["Gemini:Model"];
         if (string.IsNullOrWhiteSpace(model))
         {
-            model = "gemini-4-hydrogen";
+            model = "gemini-3.5-flash-lite";
         }
 
         try
