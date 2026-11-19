@@ -79,6 +79,7 @@ builder.Services
     });
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
 builder.Services.AddScoped<ICrisisClassificationService, CrisisClassificationService>();
+builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
