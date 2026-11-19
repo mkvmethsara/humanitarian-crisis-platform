@@ -140,19 +140,21 @@ public class AssistanceRequestsController : ControllerBase
         var volunteer = await _context.Volunteers
             .FirstOrDefaultAsync(volunteer => volunteer.UserId == volunteerUserId);
 
-        if (volunteer is null)
-        {
-            return BadRequest("Target volunteer record was not found.");
-        }
+        var isAvailable = volunteer is not null
+            ? volunteer.IsAvailable
+            : volunteerUser.IsAvailable;
 
-        if (!volunteerUser.IsAvailable || !volunteer.IsAvailable)
+        if (!isAvailable)
         {
             return BadRequest("Target volunteer is unavailable.");
         }
 
         request.VolunteerId = volunteerUserId;
         request.Status = RequestStatus.Assigned;
-        volunteer.IsAvailable = false;
+        if (volunteer is not null)
+        {
+            volunteer.IsAvailable = false;
+        }
         volunteerUser.IsAvailable = false;
 
         await _context.SaveChangesAsync();
