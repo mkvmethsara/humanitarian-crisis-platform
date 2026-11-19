@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -123,8 +124,38 @@ public class AssistanceRequestsController : ControllerBase
             return NotFound("Assistance request not found.");
         }
 
-        request.VolunteerId = dto.VolunteerId;
+        if (!Guid.TryParse(dto.VolunteerId, out var volunteerUserId))
+        {
+            return BadRequest("VolunteerId must be a valid GUID.");
+        }
+
+        var volunteerUser = await _context.Users
+            .FirstOrDefaultAsync(user => user.Id == volunteerUserId);
+
+        if (volunteerUser is null)
+        {
+            return BadRequest("Target volunteer user was not found.");
+        }
+
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(volunteer => volunteer.UserId == volunteerUserId);
+
+        var isAvailable = volunteer is not null
+            ? volunteer.IsAvailable
+            : volunteerUser.IsAvailable;
+
+        if (!isAvailable)
+        {
+            return BadRequest("Target volunteer is unavailable.");
+        }
+
+        request.VolunteerId = volunteerUserId;
         request.Status = RequestStatus.Assigned;
+        if (volunteer is not null)
+        {
+            volunteer.IsAvailable = false;
+        }
+        volunteerUser.IsAvailable = false;
 
         await _context.SaveChangesAsync();
 
@@ -132,7 +163,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPut("/api/Requests/{id:guid}/status")]
-    [Authorize(Roles = "Coordinator")]
+    [Authorize(Roles = "Coordinator,Volunteer")]
     public async Task<ActionResult<AssistanceRequest>> UpdateStatus(Guid id, [FromBody] string? status)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);
@@ -148,26 +179,42 @@ public class AssistanceRequestsController : ControllerBase
 
         var normalizedStatus = status.Trim().Replace(" ", string.Empty);
         if (!Enum.TryParse<RequestStatus>(normalizedStatus, true, out var parsedStatus) ||
-            parsedStatus is not (RequestStatus.Acknowledged or RequestStatus.EnRoute or RequestStatus.Resolved))
+            parsedStatus is not (
+                RequestStatus.Acknowledged or
+                RequestStatus.EnRoute or
+                RequestStatus.Resolved or
+                RequestStatus.Closed))
         {
-            return BadRequest("Status must be Acknowledged, EnRoute, or Resolved.");
+            return BadRequest("Status must be Acknowledged, EnRoute, Resolved, or Closed.");
         }
 
-        if (parsedStatus is RequestStatus.Acknowledged or RequestStatus.EnRoute)
+        if (parsedStatus is RequestStatus.Closed && !User.IsInRole("Coordinator"))
         {
-            var userIdClaim =
-                User.FindFirstValue(ClaimTypes.NameIdentifier) ??
-                User.FindFirstValue(JwtRegisteredClaimNames.Sub);
-
-            if (!Guid.TryParse(userIdClaim, out var volunteerId))
-            {
-                return Unauthorized("The authenticated user ID is missing or invalid.");
-            }
-
-            request.VolunteerId = volunteerId;
+            return Forbid();
         }
 
         request.Status = parsedStatus;
+
+        if (parsedStatus is RequestStatus.Resolved or RequestStatus.Closed &&
+            request.VolunteerId.HasValue)
+        {
+            var assignedVolunteerUserId = request.VolunteerId.Value;
+            var assignedVolunteer = await _context.Volunteers
+                .FirstOrDefaultAsync(volunteer => volunteer.UserId == assignedVolunteerUserId);
+            var assignedVolunteerUser = await _context.Users
+                .FirstOrDefaultAsync(user => user.Id == assignedVolunteerUserId);
+
+            if (assignedVolunteer is not null)
+            {
+                assignedVolunteer.IsAvailable = true;
+            }
+
+            if (assignedVolunteerUser is not null)
+            {
+                assignedVolunteerUser.IsAvailable = true;
+            }
+        }
+
         await _context.SaveChangesAsync();
 
         return Ok(request);
@@ -205,8 +252,4 @@ public record CreateAssistanceRequestDto(
     double Latitude,
     double Longitude,
     string? ContactNumber = null
-);
-
-public record DispatchVolunteerDto(
-    Guid VolunteerId
 );
