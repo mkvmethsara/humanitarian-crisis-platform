@@ -53,6 +53,7 @@ export default function VolunteerDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
+  const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
 
   const fetchVolunteers = useCallback(async () => {
     try {
@@ -94,6 +95,10 @@ export default function VolunteerDashboard() {
       ...previous,
       [name]: type === 'checkbox' ? checked : value,
     }));
+  };
+
+  const handleViewDetails = (volunteer: Volunteer) => {
+    setSelectedVolunteer(volunteer);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -518,7 +523,11 @@ export default function VolunteerDashboard() {
                             </td>
 
                             <td className="px-6 py-4 text-right">
-                              <button className="text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium text-xs transition-colors inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleViewDetails(volunteer)}
+                                className="text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium text-xs transition-colors inline-flex items-center gap-1.5"
+                              >
                                 <span>Details</span>
                                 <span aria-hidden="true">&rarr;</span>
                               </button>
@@ -695,6 +704,59 @@ export default function VolunteerDashboard() {
 
           </div>
         </div>
+        {selectedVolunteer && (
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="volunteer-details-heading"
+              className="ha-card w-full max-w-lg rounded-2xl p-6 shadow-2xl"
+            >
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider tx-muted">Volunteer profile</p>
+                <h2 id="volunteer-details-heading" className="mt-1 text-lg font-semibold tx-head">
+                  {selectedVolunteer.fullName}
+                </h2>
+              </div>
+              <dl className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Contact</dt>
+                  <dd className="mt-1.5 text-sm tx-head">{selectedVolunteer.contactNumber || 'Not provided'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Deployment status</dt>
+                  <dd className="mt-1.5 text-sm tx-head">
+                    {selectedVolunteer.isAvailable ? 'Standby (Available)' : 'Active (Deployed)'}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Specialized skills</dt>
+                  <dd className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedVolunteer.skills
+                      ? selectedVolunteer.skills.split(',').map((skill, index) => (
+                          <span
+                            key={`${skill}-${index}`}
+                            className="inline-flex items-center rounded-md ha-card px-2.5 py-1 text-[11px] font-medium tx-body"
+                          >
+                            {skill.trim()}
+                          </span>
+                        ))
+                      : <span className="text-sm tx-head">Not provided</span>}
+                  </dd>
+                </div>
+              </dl>
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSelectedVolunteer(null)}
+                  className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );
