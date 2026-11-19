@@ -41,6 +41,37 @@ interface AiDecisionAuditLog {
   createdAt: string;
 }
 
+interface ResourceMatchResult {
+  assistanceRequestId: string;
+  requestSummary: {
+    id: string;
+    title: string;
+    description: string;
+    crisisType: string;
+    severity: string;
+    latitude: number;
+    longitude: number;
+  };
+  recommendedVolunteers: {
+    id: number;
+    fullName: string;
+    skills: string;
+    distanceKm?: number;
+    distance?: number;
+    matchScore: number;
+    matchReason: string;
+  }[];
+  recommendedInventoryItems: {
+    id: string;
+    name: string;
+    category: string;
+    quantity: number;
+    location: string;
+    matchScore: number;
+    matchReason: string;
+  }[];
+}
+
 type SeverityFilter = 'all' | number;
 type AssignmentStatus = 'Assigned' | 'Acknowledged' | 'En Route' | 'Resolved';
 type TaskTab = 'assignments' | 'available';
@@ -128,6 +159,10 @@ export default function RequestsDashboard() {
   const [isDutyOnline, setIsDutyOnline] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
+  const [resourceMatchRequestId, setResourceMatchRequestId] = useState<string | null>(null);
+  const [resourceMatchResult, setResourceMatchResult] = useState<ResourceMatchResult | null>(null);
+  const [isLoadingResourceMatches, setIsLoadingResourceMatches] = useState(false);
+  const [resourceMatchError, setResourceMatchError] = useState<string | null>(null);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [selectedVolunteerIds, setSelectedVolunteerIds] = useState<Record<string, string>>({});
   const [notification, setNotification] = useState<string | null>(null);
@@ -201,6 +236,48 @@ export default function RequestsDashboard() {
     void fetchAiDecisionAuditLogs(controller.signal);
     return () => controller.abort();
   }, [fetchAiDecisionAuditLogs]);
+
+  useEffect(() => {
+    if (!resourceMatchRequestId) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const fetchResourceMatches = async () => {
+      setIsLoadingResourceMatches(true);
+      setResourceMatchError(null);
+      setResourceMatchResult(null);
+
+      try {
+        const response = await axiosClient.get<ResourceMatchResult>(
+          `/ResourceMatching/${resourceMatchRequestId}`,
+          { signal: controller.signal },
+        );
+        setResourceMatchResult(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) {
+          return;
+        }
+
+        console.error('Unable to load resource recommendations:', error);
+        const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+        setResourceMatchError(responseMessage || 'Unable to load recommendations. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingResourceMatches(false);
+        }
+      }
+    };
+
+    void fetchResourceMatches();
+    return () => controller.abort();
+  }, [resourceMatchRequestId]);
 
   useEffect(() => {
     if (!isCoordinator || !token) {
@@ -741,6 +818,9 @@ export default function RequestsDashboard() {
                         {isCoordinator && (
                           <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Dispatch</th>
                         )}
+                        {isCoordinator && (
+                          <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Recommendations</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="ha-divide">
@@ -920,6 +1000,17 @@ export default function RequestsDashboard() {
                                 )}
                               </td>
                             )}
+                            {isCoordinator && (
+                              <td className="px-6 py-4">
+                                <button
+                                  type="button"
+                                  onClick={() => setResourceMatchRequestId(request.id)}
+                                  className="rounded-lg border border-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition-colors hover:bg-[var(--surface-2)]"
+                                >
+                                  Smart Match
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -1003,6 +1094,114 @@ export default function RequestsDashboard() {
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {isCoordinator && resourceMatchRequestId && (
+              <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm sm:p-6">
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="resource-match-heading"
+                  className={`${panelClass} max-h-[90vh] w-full max-w-4xl overflow-y-auto p-6 shadow-2xl`}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider tx-muted">Smart Match</p>
+                      <h2 id="resource-match-heading" className="mt-1 text-lg font-semibold tx-head">
+                        {requests.find((request) => request.id === resourceMatchRequestId)?.title ?? 'Resource recommendations'}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setResourceMatchRequestId(null)}
+                      className="rounded-lg p-1.5 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
+                      aria-label="Close resource recommendations"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  {isLoadingResourceMatches ? (
+                    <p className="py-12 text-center text-sm tx-muted" role="status">Loading recommendations...</p>
+                  ) : resourceMatchError ? (
+                    <p className="py-12 text-center text-sm text-red-500" role="alert">{resourceMatchError}</p>
+                  ) : resourceMatchResult ? (
+                    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+                      <section aria-labelledby="recommended-volunteers-heading">
+                        <h3 id="recommended-volunteers-heading" className="text-sm font-semibold tx-head">
+                          Recommended volunteers
+                        </h3>
+                        {resourceMatchResult.recommendedVolunteers.length === 0 ? (
+                          <p className="mt-4 rounded-xl border border-[var(--line)] p-4 text-sm tx-faint">
+                            No volunteer recommendations available.
+                          </p>
+                        ) : (
+                          <ol className="mt-3 space-y-3">
+                            {resourceMatchResult.recommendedVolunteers.map((volunteer, index) => (
+                              <li key={volunteer.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div>
+                                    <p className="text-sm font-medium tx-head">
+                                      <span className="mr-2 font-mono text-xs tx-muted">{index + 1}.</span>
+                                      {volunteer.fullName}
+                                    </p>
+                                    <p className="mt-1 text-xs tx-body">{volunteer.skills || 'Skills not listed'}</p>
+                                  </div>
+                                  <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium tx-muted">
+                                    {typeof (volunteer.distanceKm ?? volunteer.distance) === 'number'
+                                      ? `${(volunteer.distanceKm ?? volunteer.distance)?.toFixed(1)} km`
+                                      : 'Distance unavailable'}
+                                  </span>
+                                </div>
+                                <p className="mt-3 text-xs leading-relaxed tx-muted">{volunteer.matchReason}</p>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                      </section>
+
+                      <section aria-labelledby="recommended-inventory-heading">
+                        <h3 id="recommended-inventory-heading" className="text-sm font-semibold tx-head">
+                          Recommended inventory
+                        </h3>
+                        {resourceMatchResult.recommendedInventoryItems.length === 0 ? (
+                          <p className="mt-4 rounded-xl border border-[var(--line)] p-4 text-sm tx-faint">
+                            No inventory recommendations available.
+                          </p>
+                        ) : (
+                          <ul className="mt-3 space-y-3">
+                            {resourceMatchResult.recommendedInventoryItems.map((item) => (
+                              <li key={item.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <p className="text-sm font-medium tx-head">{item.name}</p>
+                                  <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium tx-muted">
+                                    Qty: {item.quantity}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-xs tx-body">{item.location || 'Location unavailable'}</p>
+                                <p className="mt-3 text-xs leading-relaxed tx-muted">{item.matchReason}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    </div>
+                  ) : (
+                    <p className="py-12 text-center text-sm tx-muted" role="status">No recommendations are available.</p>
+                  )}
+                  <div className="mt-6 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setResourceMatchRequestId(null)}
+                      className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </section>
               </div>
             )}
           </div>
