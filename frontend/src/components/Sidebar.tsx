@@ -54,6 +54,14 @@ const NAVIGATION_MENU: Array<{
     iconPath:
       'M4 7.5L12 3l8 4.5M4 7.5v9L12 21l8-4.5v-9M4 7.5l8 4.5m0 0l8-4.5M12 12v9',
   },
+  {
+    label: 'AI Governance',
+    path: '/ai-governance',
+    activeTab: 'ai-governance',
+    allowedRoles: ['Coordinator'],
+    iconPath:
+      'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3zm-3 9 2 2 4-4',
+  },
 ];
 
 const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';
