@@ -1,5 +1,6 @@
 import './App.css';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import AiGovernanceDashboard from './components/AiGovernanceDashboard';
 import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import InventoryDashboard from './components/InventoryDashboard';
 import Login from './components/Login';
@@ -66,6 +67,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Coordinator', 'EmergencyCoordinator', 'IncidentManager', 'SystemAdministrator']}>
                 <InventoryDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/ai-governance'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <AiGovernanceDashboard />
               </ProtectedRoute>
             }
           />
