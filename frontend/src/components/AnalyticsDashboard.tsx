@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import axiosClient from '../api/axiosClient';
-import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
 import './AnalyticsDashboard.css';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 
 interface AssistanceRequest {
   id: number | string;
@@ -142,7 +141,6 @@ function BreakdownPanel({
 }
 
 export default function AnalyticsDashboard() {
-  const { userEmail } = useAuth();
   const [data, setData] = useState<AnalyticsData>({
     requests: [],
     shelters: [],
@@ -284,10 +282,7 @@ export default function AnalyticsDashboard() {
             <span className="tx-head font-medium">Analytics &amp; SitRep</span>
           </div>
           <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail?.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 

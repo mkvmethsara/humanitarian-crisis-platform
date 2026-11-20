@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 import axiosClient from '../api/axiosClient';
-import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
 
 interface AiDecisionAuditLog {
@@ -34,7 +33,6 @@ const metrics = [
 ];
 
 export default function AiGovernanceDashboard() {
-  const { userEmail } = useAuth();
   const [auditLogs, setAuditLogs] = useState<AiDecisionAuditLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -94,10 +92,7 @@ export default function AiGovernanceDashboard() {
             <span className="tx-head font-medium">AI Governance</span>
           </div>
           <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail?.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 

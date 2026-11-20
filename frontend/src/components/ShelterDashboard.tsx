@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { GeoSearchControl, OpenStreetMapProvider } from 'leaflet-geosearch';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-geosearch/dist/geosearch.css';
 import axiosClient from '../api/axiosClient';
@@ -54,7 +54,7 @@ const registrationMarkerIcon = L.divIcon({
 });
 
 export default function ShelterDashboard() {
-  const { userEmail, userRole } = useAuth();
+  const { userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
   
   const [shelters, setShelters] = useState<Shelter[]>([]);
@@ -229,7 +229,6 @@ export default function ShelterDashboard() {
   if (isShelterManager) {
     return (
       <ShelterManagerDashboard
-        userEmail={userEmail}
         shelter={shelters[0] ?? null}
         isLoading={isLoading}
         errorMessage={errorMessage}
@@ -315,10 +314,7 @@ export default function ShelterDashboard() {
               </span>
               System connected
             </span>
-            <ThemeToggle />
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 
@@ -721,13 +717,11 @@ export default function ShelterDashboard() {
 }
 
 function ShelterManagerDashboard({
-  userEmail,
   shelter,
   isLoading,
   errorMessage,
   onRefresh,
 }: {
-  userEmail: string;
   shelter: Shelter | null;
   isLoading: boolean;
   errorMessage: string | null;
@@ -788,10 +782,7 @@ function ShelterManagerDashboard({
             <span className="tx-head font-medium">Shelter Management</span>
           </div>
           <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <div className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail.slice(0, 2).toUpperCase() || 'U'}
-            </div>
+            <HeaderActions />
           </div>
         </header>
 

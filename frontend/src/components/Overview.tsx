@@ -4,8 +4,7 @@ import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
-import { useAuth } from '../context/AuthContext';
+import HeaderActions from './HeaderActions';
 import axiosClient from '../api/axiosClient';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 import 'leaflet/dist/leaflet.css';
@@ -32,7 +31,6 @@ const Icons = {
   Inbox: <Svg><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M4 13l2 6h12l2-6M4 13h5l1 2h4l1-2h5" /></Svg>,
   Bolt: <Svg><path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z" /></Svg>,
   Check: <Svg><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></Svg>,
-  Bell: <Svg><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6ZM10 19a2 2 0 0 0 4 0" /></Svg>,
   Calendar: <Svg><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M8 3v4m8-4v4M3.5 10h17" /></Svg>,
   Chevron: <Svg className="h-3.5 w-3.5"><path d="m6 9 6 6 6-6" /></Svg>,
   More: <Svg><circle cx="12" cy="5.5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="18.5" r="1" /></Svg>,
@@ -165,7 +163,6 @@ function FitToMarkers({ points }: { points: [number, number][] }) {
 /* -------------------------------------------------------------------------- */
 
 export default function Overview() {
-  const { userEmail } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'ALL' | Status>('ALL');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
@@ -295,18 +292,7 @@ export default function Overview() {
               </span>
               System connected
             </span>
-            <ThemeToggle />
-            <button className="ha-icon-btn relative flex h-9 w-9 items-center justify-center rounded-full transition" aria-label="Notifications">
-              {Icons.Bell}
-              {overdue + unassigned > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-medium text-white">
-                  {overdue + unassigned}
-                </span>
-              )}
-            </button>
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail?.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 

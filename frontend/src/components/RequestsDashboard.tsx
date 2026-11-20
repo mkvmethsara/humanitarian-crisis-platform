@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
@@ -141,7 +141,7 @@ const formatCoordinates = ([lat, lng]: [number, number]) =>
 const formatRequestId = (id: string) => `REQ-${id}`;
 
 export default function RequestsDashboard() {
-  const { userEmail, userRole } = useAuth();
+  const { userRole } = useAuth();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
@@ -486,10 +486,7 @@ export default function RequestsDashboard() {
               </span>
               System connected
             </span>
-            <ThemeToggle />
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 

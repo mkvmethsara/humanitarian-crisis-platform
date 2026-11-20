@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 import axiosClient from '../api/axiosClient';
 import '../context/useTheme';
 
@@ -180,7 +180,7 @@ export default function InventoryDashboard() {
               </span>
               System connected
             </span>
-            <ThemeToggle />
+            <HeaderActions />
           </div>
         </header>
 
