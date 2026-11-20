@@ -3,10 +3,9 @@ import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
-import ThemeToggle from './ThemeToggle';
+import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
-import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
 
 interface Volunteer {
@@ -44,8 +43,6 @@ const initialFormData: VolunteerFormData = {
 const volunteersEndpoint = '/volunteers';
 
 export default function VolunteerDashboard() {
-  const { userEmail } = useAuth();
-  
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [formData, setFormData] = useState<VolunteerFormData>(initialFormData);
   const [isLoading, setIsLoading] = useState(true);
@@ -231,10 +228,7 @@ export default function VolunteerDashboard() {
               </span>
               System connected
             </span>
-            <ThemeToggle />
-            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
-              {userEmail.slice(0, 2).toUpperCase() || 'U'}
-            </span>
+            <HeaderActions />
           </div>
         </header>
 
