@@ -14,12 +14,18 @@ interface InventoryItem {
   location: string;
 }
 
+interface ToastNotification {
+  type: 'success' | 'error';
+  message: string;
+}
+
 export default function InventoryDashboard() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [resupplyRequests, setResupplyRequests] = useState<string[]>([]);
+  const [pendingResupplyIds, setPendingResupplyIds] = useState<string[]>([]);
+  const [toast, setToast] = useState<ToastNotification | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [formData, setFormData] = useState({
     name: '',
@@ -58,6 +64,20 @@ export default function InventoryDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setToast(null);
+    }, 4000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [toast]);
+
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
   const filteredInventory = inventory.filter((item) =>
@@ -66,21 +86,31 @@ export default function InventoryDashboard() {
   );
 
   const requestResupply = async (itemId: string) => {
+    if (pendingResupplyIds.includes(itemId)) {
+      return;
+    }
+
+    setPendingResupplyIds((currentIds) => [...currentIds, itemId]);
+
     try {
       const response = await axiosClient.post<InventoryItem>(
         `/Inventory/${encodeURIComponent(itemId)}/resupply`,
       );
       setInventory((currentInventory) =>
-        currentInventory.map((item) => item.id === itemId ? response.data : item),
+        currentInventory.map((item) => (item.id === itemId ? response.data : item)),
       );
-      setResupplyRequests((currentRequests) =>
-        currentRequests.includes(itemId) ? currentRequests : [...currentRequests, itemId],
-      );
-
-      setErrorMessage(null);
+      setToast({
+        type: 'success',
+        message: `Resupply completed for ${response.data.name} (Stock: ${response.data.quantity}).`,
+      });
     } catch (error: unknown) {
       console.error('Unable to request inventory resupply:', error);
-      setErrorMessage('Unable to request resupply. Please try again.');
+      setToast({
+        type: 'error',
+        message: 'Unable to request resupply. Please try again.',
+      });
+    } finally {
+      setPendingResupplyIds((currentIds) => currentIds.filter((id) => id !== itemId));
     }
   };
 
@@ -277,7 +307,8 @@ export default function InventoryDashboard() {
                         </td>
                       </tr>
                     ) : (filteredInventory.map((item) => {
-                      const hasRequestedResupply = resupplyRequests.includes(item.id);
+                      const isPending = pendingResupplyIds.includes(item.id);
+                      const isStocked = item.status === 'In Stock';
                       
                       let pillClass = 'pill-green';
                       if (item.status === 'Depleted') pillClass = 'pill-red';
@@ -307,10 +338,16 @@ export default function InventoryDashboard() {
                             <button
                               type="button"
                               onClick={() => requestResupply(item.id)}
-                              disabled={hasRequestedResupply}
-                              className="text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
+                              disabled={isPending || isStocked}
+                              className="inline-flex items-center justify-end gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
                             >
-                              {hasRequestedResupply ? 'Resupply Requested' : 'Request Resupply'}
+                              {isPending && (
+                                <span
+                                  className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {isPending ? 'Requesting...' : isStocked ? 'In Stock' : 'Request Resupply'}
                             </button>
                           </td>
                         </tr>
@@ -323,6 +360,36 @@ export default function InventoryDashboard() {
           </div>
         </div>
       </main>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`ha-card fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-xs font-medium shadow-xl transition-all ${
+            toast.type === 'success'
+              ? 'border-emerald-500/40 text-emerald-500'
+              : 'border-red-500/40 text-red-500'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 flex-shrink-0 rounded-full ${
+              toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'
+            }`}
+            aria-hidden="true"
+          />
+          <span className="tx-head">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="ml-2 rounded p-1 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
+            aria-label="Dismiss notification"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
       
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
