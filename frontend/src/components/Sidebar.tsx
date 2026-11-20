@@ -62,6 +62,14 @@ const NAVIGATION_MENU: Array<{
     iconPath:
       'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3zm-3 9 2 2 4-4',
   },
+  {
+    label: 'Analytics & SitRep',
+    path: '/analytics',
+    activeTab: 'analytics',
+    allowedRoles: ['Coordinator'],
+    iconPath:
+      'M3 3v18h18M7 14l4-4 4 3 5-7',
+  },
 ];
 
 const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';

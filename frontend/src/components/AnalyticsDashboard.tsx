@@ -1,0 +1,380 @@
+import { useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
+import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
+import '../context/useTheme';
+import './AnalyticsDashboard.css';
+import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeToggle';
+
+interface AssistanceRequest {
+  id: number | string;
+  severity: number | string;
+  status: number | string;
+  crisisType?: string | null;
+}
+
+interface Shelter {
+  id: number | string;
+  totalCapacity: number;
+  currentOccupancy: number;
+}
+
+interface Volunteer {
+  id: number | string;
+  isAvailable: boolean;
+}
+
+interface InventoryItem {
+  id: number | string;
+  quantity: number;
+  minimumThreshold: number;
+  status?: string;
+}
+
+interface AnalyticsData {
+  requests: AssistanceRequest[];
+  shelters: Shelter[];
+  volunteers: Volunteer[];
+  inventory: InventoryItem[];
+}
+
+interface BreakdownItem {
+  label: string;
+  count: number;
+  color: string;
+}
+
+const severityBreakdown: BreakdownItem[] = [
+  { label: 'Critical', count: 0, color: 'bg-red-500' },
+  { label: 'High', count: 0, color: 'bg-orange-500' },
+  { label: 'Medium', count: 0, color: 'bg-amber-500' },
+  { label: 'Low', count: 0, color: 'bg-blue-500' },
+];
+
+const normalizeSeverity = (severity: number | string): string => {
+  if (typeof severity === 'number') {
+    if (severity >= 3) return 'Critical';
+    if (severity === 2) return 'High';
+    if (severity === 1) return 'Medium';
+    return 'Low';
+  }
+
+  const value = severity.trim().toLowerCase();
+  if (value === 'critical' || value === '3') return 'Critical';
+  if (value === 'high' || value === '2') return 'High';
+  if (value === 'medium' || value === '1') return 'Medium';
+  return 'Low';
+};
+
+const normalizeStatus = (status: number | string): string => {
+  if (typeof status === 'number') {
+    if (status === 3 || status === 4) return 'Resolved';
+    if (status === 0 || status === 1) return 'Open';
+    return 'In progress';
+  }
+
+  const value = status.toLowerCase().replace(/[\s_-]/g, '');
+  if (value === 'resolved' || value === 'closed') return 'Resolved';
+  if (value === 'pending' || value === 'verified' || value === 'open') return 'Open';
+  if (value === 'inprogress' || value === 'assigned' || value === 'acknowledged' || value === 'enroute') {
+    return 'In progress';
+  }
+  return status || 'Unknown';
+};
+
+const normalizeInventoryStatus = (item: InventoryItem): 'In Stock' | 'Low Stock' | 'Depleted' => {
+  const status = item.status?.trim().toLowerCase();
+  if (status === 'in stock') return 'In Stock';
+  if (status === 'low stock') return 'Low Stock';
+  if (status === 'depleted') return 'Depleted';
+  if (item.quantity <= 0) return 'Depleted';
+  return item.quantity < item.minimumThreshold ? 'Low Stock' : 'In Stock';
+};
+
+function BreakdownPanel({
+  title,
+  description,
+  items,
+  total,
+}: {
+  title: string;
+  description: string;
+  items: BreakdownItem[];
+  total: number;
+}) {
+  return (
+    <section className="ha-card rounded-2xl p-6">
+      <div className="mb-5">
+        <h2 className="tx-head text-[15px] font-semibold">{title}</h2>
+        <p className="tx-muted mt-1 text-xs">{description}</p>
+      </div>
+      <div className="space-y-4">
+        {items.map((item) => {
+          const percentage = total > 0 ? (item.count / total) * 100 : 0;
+          return (
+            <div key={item.label}>
+              <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                <span className="tx-body">{item.label}</span>
+                <span className="tx-muted tabular-nums">
+                  {item.count.toLocaleString()} <span className="tx-faint">({percentage.toFixed(0)}%)</span>
+                </span>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700/70"
+                role="progressbar"
+                aria-label={`${item.label}: ${item.count} of ${total}`}
+                aria-valuemin={0}
+                aria-valuemax={total}
+                aria-valuenow={item.count}
+              >
+                <div className={`${item.color} h-full rounded-full transition-[width]`} style={{ width: `${percentage}%` }} />
+              </div>
+            </div>
+          );
+        })}
+        {items.length === 0 && (
+          <p className="tx-muted py-4 text-center text-sm">No request data available.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export default function AnalyticsDashboard() {
+  const { userEmail } = useAuth();
+  const [data, setData] = useState<AnalyticsData>({
+    requests: [],
+    shelters: [],
+    volunteers: [],
+    inventory: [],
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchAnalytics = async () => {
+      try {
+        setIsLoading(true);
+        setErrorMessage(null);
+        const [requestsResponse, sheltersResponse, volunteersResponse, inventoryResponse] =
+          await Promise.all([
+            axiosClient.get<AssistanceRequest[]>('/assistancerequests', { signal: controller.signal }),
+            axiosClient.get<Shelter[]>('/shelters', { signal: controller.signal }),
+            axiosClient.get<Volunteer[]>('/volunteers', { signal: controller.signal }),
+            axiosClient.get<InventoryItem[]>('/inventory', { signal: controller.signal }),
+          ]);
+
+        setData({
+          requests: requestsResponse.data,
+          shelters: sheltersResponse.data,
+          volunteers: volunteersResponse.data,
+          inventory: inventoryResponse.data,
+        });
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load analytics data:', error);
+        setErrorMessage('Unable to load analytics data. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    };
+
+    void fetchAnalytics();
+    return () => controller.abort();
+  }, []);
+
+  const criticalRequests = data.requests.filter(
+    (request) => normalizeSeverity(request.severity) === 'Critical',
+  ).length;
+  const totalCapacity = data.shelters.reduce((sum, shelter) => sum + Math.max(0, shelter.totalCapacity || 0), 0);
+  const currentOccupancy = data.shelters.reduce(
+    (sum, shelter) => sum + Math.max(0, shelter.currentOccupancy || 0),
+    0,
+  );
+  const capacityUtilization = totalCapacity > 0 ? (currentOccupancy / totalCapacity) * 100 : 0;
+  const availableVolunteers = data.volunteers.filter((volunteer) => volunteer.isAvailable).length;
+  const lowStockItems = data.inventory.filter((item) => normalizeInventoryStatus(item) === 'Low Stock').length;
+  const depletedItems = data.inventory.filter((item) => normalizeInventoryStatus(item) === 'Depleted').length;
+  const inStockItems = Math.max(0, data.inventory.length - lowStockItems - depletedItems);
+
+  const severityItems = severityBreakdown.map((item) => ({
+    ...item,
+    count: data.requests.filter((request) => normalizeSeverity(request.severity) === item.label).length,
+  }));
+  const statusItems = useMemo(() => {
+    const counts = new Map<string, number>([['Open', 0], ['In progress', 0], ['Resolved', 0]]);
+    data.requests.forEach((request) => {
+      const status = normalizeStatus(request.status);
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    });
+    const order = ['Open', 'In progress', 'Resolved'];
+    return [...counts.entries()]
+      .sort(([first], [second]) => {
+        const firstOrder = order.indexOf(first);
+        const secondOrder = order.indexOf(second);
+        if (firstOrder !== -1 || secondOrder !== -1) {
+          return (firstOrder === -1 ? order.length : firstOrder) - (secondOrder === -1 ? order.length : secondOrder);
+        }
+        return first.localeCompare(second);
+      })
+      .map(([label, count], index) => ({
+        label,
+        count,
+        color: ['bg-blue-500', 'bg-amber-500', 'bg-emerald-500'][index % 3],
+      }));
+  }, [data.requests]);
+  const crisisItems = useMemo(() => {
+    const counts = new Map<string, number>();
+    data.requests.forEach((request) => {
+      const crisisType = request.crisisType?.trim() || 'Unspecified';
+      counts.set(crisisType, (counts.get(crisisType) ?? 0) + 1);
+    });
+    return [...counts.entries()]
+      .sort((first, second) => second[1] - first[1] || first[0].localeCompare(second[0]))
+      .map(([label, count], index) => ({
+        label,
+        count,
+        color: ['bg-cyan-500', 'bg-violet-500', 'bg-blue-500', 'bg-teal-500', 'bg-indigo-500'][index % 5],
+      }));
+  }, [data.requests]);
+
+  const sitRepSummary = `There are ${data.requests.length.toLocaleString()} assistance requests, including ${criticalRequests.toLocaleString()} critical. Shelter capacity is ${capacityUtilization.toFixed(1)}% utilized (${currentOccupancy.toLocaleString()} of ${totalCapacity.toLocaleString()} beds). ${availableVolunteers.toLocaleString()} of ${data.volunteers.length.toLocaleString()} volunteers are available. Inventory includes ${inStockItems.toLocaleString()} in-stock, ${lowStockItems.toLocaleString()} low-stock, and ${depletedItems.toLocaleString()} depleted items.`;
+
+  const metrics = [
+    {
+      label: 'Total & Critical Requests',
+      value: data.requests.length.toLocaleString(),
+      detail: `${criticalRequests.toLocaleString()} critical`,
+      tile: 'tile-red',
+      icon: <path d="M12 9v3m0 4h.01m-6.94 4h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 17c-.77 1.33.19 3 1.72 3Z" />,
+    },
+    {
+      label: 'Shelter Capacity Utilization',
+      value: `${capacityUtilization.toFixed(1)}%`,
+      detail: `${currentOccupancy.toLocaleString()} / ${totalCapacity.toLocaleString()} beds occupied`,
+      tile: 'tile-blue',
+      icon: <path d="M3 11.5 12 4l9 7.5M5 10v10h14V10M9 20v-6h6v6" />,
+    },
+    {
+      label: 'Volunteer Availability',
+      value: availableVolunteers.toLocaleString(),
+      detail: `of ${data.volunteers.length.toLocaleString()} volunteers available`,
+      tile: 'tile-green',
+      icon: <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6-7.5a4 4 0 0 1 0 7.75M20 21v-2a4 4 0 0 0-3-3.87" />,
+    },
+    {
+      label: 'Inventory Stock Status',
+      value: inStockItems.toLocaleString(),
+      detail: `${lowStockItems} low stock · ${depletedItems} depleted`,
+      tile: lowStockItems + depletedItems > 0 ? 'tile-amber' : 'tile-violet',
+      icon: <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9" />,
+    },
+  ];
+
+  return (
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+      <Sidebar activeTab="analytics" />
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+          <div className="tx-muted text-[13px]">
+            Human Aid <span className="tx-faint mx-1.5">/</span>
+            <span className="tx-head font-medium">Analytics &amp; SitRep</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <span className="ha-avatar flex h-9 w-9 items-center justify-center rounded-full text-xs font-medium">
+              {userEmail?.slice(0, 2).toUpperCase() || 'U'}
+            </span>
+          </div>
+        </header>
+
+        <div className="ops-scroll flex-1 overflow-auto p-8">
+          <div className="mx-auto max-w-[1400px] space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Analytics &amp; Situation Reports</h1>
+                <p className="tx-muted mt-1 text-sm">Live operational indicators across requests, shelters, volunteers, and inventory.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="sitrep-print-button rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:ring-offset-2"
+              >
+                Print / Export SitRep
+              </button>
+            </div>
+
+            {isLoading && (
+              <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">
+                Loading analytics data...
+              </div>
+            )}
+            {errorMessage && (
+              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                {errorMessage}
+              </div>
+            )}
+
+            <section aria-label="Operational KPI summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {metrics.map((metric) => (
+                <div key={metric.label} className="ha-card flex min-w-0 items-center gap-4 rounded-2xl p-5">
+                  <span className={`${metric.tile} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}>
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      {metric.icon}
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="tx-muted truncate text-xs uppercase tracking-wide">{metric.label}</p>
+                    <p className="tx-head mt-0.5 text-[22px] font-semibold tracking-tight tabular-nums">{metric.value}</p>
+                    <p className="tx-muted mt-1 truncate text-xs">{metric.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </section>
+
+            <section aria-label="Assistance request breakdowns" className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <BreakdownPanel
+                title="Requests by Severity"
+                description="Distribution across reported urgency levels."
+                items={severityItems}
+                total={data.requests.length}
+              />
+              <BreakdownPanel
+                title="Requests by Status"
+                description="Current progress of reported requests."
+                items={statusItems}
+                total={data.requests.length}
+              />
+              <BreakdownPanel
+                title="Requests by Crisis Type"
+                description="Most frequently reported crisis categories."
+                items={crisisItems}
+                total={data.requests.length}
+              />
+            </section>
+
+            <section className="sitrep-panel ha-card rounded-2xl p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="tx-head text-[15px] font-semibold">Situation Report (SitRep)</h2>
+                  <p className="tx-muted mt-1 text-xs">Current operational snapshot based on live platform data.</p>
+                </div>
+                <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  Live summary
+                </span>
+              </div>
+              <p className="tx-body mt-5 max-w-5xl text-sm leading-6">{sitRepSummary}</p>
+              {!isLoading && !errorMessage && data.requests.length === 0 && (
+                <p className="tx-muted mt-3 text-xs">No assistance requests have been reported yet.</p>
+              )}
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
