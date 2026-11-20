@@ -4,12 +4,13 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "5000:8080"
       - "5129:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: "Server=db,1433;Database=HumanitarianPlatformDb;User Id=sa;Password=${SA_PASSWORD:-YourStrong@Passw0rd};TrustServerCertificate=True;Encrypt=False"
-      Jwt__Key: "DevelopmentOnlySigningKey-ReplaceBeforeProduction-1234567890"
+      Jwt__Key: "${JWT_KEY:-DevelopmentOnlySigningKey-ReplaceBeforeProduction-1234567890}"
+      Jwt__Issuer: "${JWT_ISSUER:-HumanitarianPlatform.API}"
+      Jwt__Audience: "${JWT_AUDIENCE:-HumanitarianPlatform.API}"
     depends_on:
       db:
         condition: service_healthy
