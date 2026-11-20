@@ -1,0 +1,25 @@
+@media print {
+  .ha-sb,
+  .ha-header,
+  .sitrep-print-button {
+    display: none !important;
+  }
+
+  .ha-page,
+  .ha-page main,
+  .ha-page .ops-scroll {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .ha-page .ops-scroll {
+    padding: 0 !important;
+  }
+
+  .ha-page .ha-card {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}
