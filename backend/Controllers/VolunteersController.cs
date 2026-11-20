@@ -111,7 +111,20 @@ public class VolunteersController : ControllerBase
             return NotFound();
         }
 
+        if (!volunteer.UserId.HasValue)
+        {
+            return BadRequest("Volunteer is not linked to a user account.");
+        }
+
+        var user = await _context.Users
+            .FirstOrDefaultAsync(candidate => candidate.Id == volunteer.UserId.Value);
+        if (user is null)
+        {
+            return BadRequest("Linked volunteer user was not found.");
+        }
+
         volunteer.IsAvailable = statusDto.IsAvailable;
+        user.IsAvailable = statusDto.IsAvailable;
         await _context.SaveChangesAsync();
 
         return NoContent();
@@ -121,13 +134,28 @@ public class VolunteersController : ControllerBase
     [Authorize(Roles = "FieldVolunteer")]
     public async Task<IActionResult> UpdateDutyStatus([FromBody] DutyStatusUpdateDto request)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier); 
-        
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user == null) return Unauthorized();
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
 
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(candidate => candidate.UserId == user.Id);
+        if (volunteer is null)
+        {
+            return BadRequest("Linked volunteer profile was not found.");
+        }
+
+        volunteer.IsAvailable = request.IsAvailable;
         user.IsAvailable = request.IsAvailable;
-        await _userManager.UpdateAsync(user);
+        await _context.SaveChangesAsync();
 
         return Ok(new { isAvailable = user.IsAvailable });
     }
