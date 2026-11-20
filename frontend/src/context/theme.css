@@ -45,6 +45,11 @@
   --pill-red-bg: #fef2f2;   --pill-red-fg: #dc2626;   --pill-red-ring: #fecaca;
   --pill-amber-bg: #fffbeb; --pill-amber-fg: #b45309; --pill-amber-ring: #fde68a;
   --pill-green-bg: #ecfdf5; --pill-green-fg: #047857; --pill-green-ring: #a7f3d0;
+  --pill-blue-bg: #eff6ff; --pill-blue-fg: #1d4ed8; --pill-blue-ring: #bfdbfe;
+  --pill-violet-bg: #f5f3ff; --pill-violet-fg: #6d28d9; --pill-violet-ring: #ddd6fe;
+  --pill-cyan-bg: #ecfeff; --pill-cyan-fg: #0e7490; --pill-cyan-ring: #a5f3fc;
+  --pill-orange-bg: #fff7ed; --pill-orange-fg: #c2410c; --pill-orange-ring: #fed7aa;
+  --pill-slate-bg: #f1f5f9; --pill-slate-fg: #475569; --pill-slate-ring: #cbd5e1;
 
   --fg-red: #dc2626; --fg-amber: #d97706; --fg-slate: #64748b;
   --fg-blue: #2563eb; --fg-orange: #ea580c; --fg-green: #059669;
@@ -107,6 +112,11 @@
   --pill-red-bg: rgba(248, 113, 113, 0.12);   --pill-red-fg: #fca5a5;   --pill-red-ring: rgba(248, 113, 113, 0.28);
   --pill-amber-bg: rgba(251, 191, 36, 0.12);  --pill-amber-fg: #fcd34d; --pill-amber-ring: rgba(251, 191, 36, 0.28);
   --pill-green-bg: rgba(52, 211, 153, 0.12);  --pill-green-fg: #6ee7b7; --pill-green-ring: rgba(52, 211, 153, 0.28);
+  --pill-blue-bg: rgba(96, 165, 250, 0.14); --pill-blue-fg: #93c5fd; --pill-blue-ring: rgba(96, 165, 250, 0.28);
+  --pill-violet-bg: rgba(167, 139, 250, 0.14); --pill-violet-fg: #c4b5fd; --pill-violet-ring: rgba(167, 139, 250, 0.28);
+  --pill-cyan-bg: rgba(34, 211, 238, 0.12); --pill-cyan-fg: #67e8f9; --pill-cyan-ring: rgba(34, 211, 238, 0.28);
+  --pill-orange-bg: rgba(251, 146, 60, 0.12); --pill-orange-fg: #fdba74; --pill-orange-ring: rgba(251, 146, 60, 0.28);
+  --pill-slate-bg: rgba(148, 163, 184, 0.12); --pill-slate-fg: #cbd5e1; --pill-slate-ring: rgba(148, 163, 184, 0.28);
 
   --fg-red: #fca5a5; --fg-amber: #fbbf24; --fg-slate: #8b97ab;
   --fg-blue: #8db4ff; --fg-orange: #fdba74; --fg-green: #6ee7b7;
@@ -162,6 +172,11 @@
 .pill-red   { background: var(--pill-red-bg);   color: var(--pill-red-fg);   --ring: var(--pill-red-ring); }
 .pill-amber { background: var(--pill-amber-bg); color: var(--pill-amber-fg); --ring: var(--pill-amber-ring); }
 .pill-green { background: var(--pill-green-bg); color: var(--pill-green-fg); --ring: var(--pill-green-ring); }
+.pill-blue { background: var(--pill-blue-bg); color: var(--pill-blue-fg); --ring: var(--pill-blue-ring); }
+.pill-violet { background: var(--pill-violet-bg); color: var(--pill-violet-fg); --ring: var(--pill-violet-ring); }
+.pill-cyan { background: var(--pill-cyan-bg); color: var(--pill-cyan-fg); --ring: var(--pill-cyan-ring); }
+.pill-orange { background: var(--pill-orange-bg); color: var(--pill-orange-fg); --ring: var(--pill-orange-ring); }
+.pill-slate { background: var(--pill-slate-bg); color: var(--pill-slate-fg); --ring: var(--pill-slate-ring); }
 .badge-orange { background: var(--badge-orange); color: #fff; }
 
 /* ---------- Buttons ---------- */
