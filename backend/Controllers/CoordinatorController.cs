@@ -27,14 +27,39 @@ public class CoordinatorController : ControllerBase
             return BadRequest("VolunteerId must be a valid GUID.");
         }
 
-        var request = await _context.AssistanceRequests.FirstOrDefaultAsync(assistanceRequest => assistanceRequest.Id == id);
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(assistanceRequest => assistanceRequest.Id == id);
         if (request == null)
         {
             return NotFound();
         }
 
+        var user = await _context.Users
+            .FirstOrDefaultAsync(candidate => candidate.Id == volunteerId);
+        if (user is null)
+        {
+            return BadRequest("Target volunteer user was not found.");
+        }
+
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(candidate => candidate.UserId == volunteerId);
+        var isAvailable = volunteer is not null
+            ? volunteer.IsAvailable
+            : user.IsAvailable;
+
+        if (!isAvailable)
+        {
+            return BadRequest("Target volunteer is unavailable.");
+        }
+
         request.VolunteerId = volunteerId;
         request.Status = RequestStatus.Assigned;
+        if (volunteer is not null)
+        {
+            volunteer.IsAvailable = false;
+        }
+        user.IsAvailable = false;
+
         await _context.SaveChangesAsync();
 
         return Ok();
