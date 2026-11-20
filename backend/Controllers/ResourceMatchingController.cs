@@ -1,11 +1,13 @@
 using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HumanitarianPlatform.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "Coordinator")]
 public class ResourceMatchingController : ControllerBase
 {
     private readonly IResourceMatchingService _resourceMatchingService;
