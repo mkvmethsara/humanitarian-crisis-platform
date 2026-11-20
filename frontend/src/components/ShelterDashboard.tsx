@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
-import { HubConnectionBuilder } from '@microsoft/signalr';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
@@ -55,7 +54,7 @@ const registrationMarkerIcon = L.divIcon({
 });
 
 export default function ShelterDashboard() {
-  const { token, userEmail, userRole } = useAuth();
+  const { userEmail, userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
   
   const [shelters, setShelters] = useState<Shelter[]>([]);
