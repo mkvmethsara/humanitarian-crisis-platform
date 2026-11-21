@@ -1,5 +1,8 @@
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import axiosClient from '../api/axiosClient';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 
 interface SidebarProps {
@@ -70,14 +73,55 @@ const NAVIGATION_MENU: Array<{
     iconPath:
       'M3 3v18h18M7 14l4-4 4 3 5-7',
   },
+  {
+    label: 'Administration',
+    path: '/admin',
+    activeTab: 'administration',
+    allowedRoles: ['Coordinator'],
+    iconPath:
+      'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 01-.1 1.2l2 1.5-2 3.4-2.4-1a7.8 7.8 0 01-2.1 1.2l-.4 2.7h-4l-.4-2.7a7.8 7.8 0 01-2.1-1.2l-2.4 1-2-3.4 2-1.5a7.4 7.4 0 010-2.4l-2-1.5 2-3.4 2.4 1a7.8 7.8 0 012.1-1.2l.4-2.7h4l.4 2.7a7.8 7.8 0 012.1 1.2l2.4-1 2 3.4-2 1.5c.1.4.1.8.1 1.2z',
+  },
 ];
 
 const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';
 const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-4 py-3 rounded-xl text-sm font-medium';
+const defaultWorkspaceName = 'Western Province Floods';
 
 export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: SidebarProps) {
   const { userRole } = useAuth();
+  const [workspaceName, setWorkspaceName] = useState(defaultWorkspaceName);
+  const [operationalArea, setOperationalArea] = useState('Coordination workspace');
   const getLinkClass = (tab: string) => (activeTab === tab ? activeLinkClass : baseLinkClass);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchActiveCrisisEvent = async () => {
+      try {
+        const response = await axiosClient.get<{ name: string; operationalArea: string }>(
+          '/admin/crisis-events/active',
+          { signal: controller.signal },
+        );
+        if (!controller.signal.aborted) {
+          setWorkspaceName(response.data.name || defaultWorkspaceName);
+          setOperationalArea(response.data.operationalArea || 'Coordination workspace');
+        }
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) {
+          return;
+        }
+
+        console.error('Unable to load the active crisis event:', error);
+        if (!controller.signal.aborted) {
+          setWorkspaceName(defaultWorkspaceName);
+          setOperationalArea('Coordination workspace');
+        }
+      }
+    };
+
+    void fetchActiveCrisisEvent();
+    return () => controller.abort();
+  }, []);
 
   return (
     <aside className="ha-sb w-64 flex flex-col justify-between flex-shrink-0 z-20">
@@ -122,10 +166,10 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
       <div className="p-4 space-y-4">
         <div className="ha-sb-card rounded-xl p-4">
           <p className="tx-muted text-xs font-medium mb-1">Active response</p>
-          <p className="tx-head text-sm font-semibold mb-2">Western Province Floods</p>
+          <p className="tx-head text-sm font-semibold mb-2">{workspaceName}</p>
           <div className="tx-body flex items-center text-xs">
             <div className="ha-sb-dot w-2 h-2 rounded-full mr-2"></div>
-            Coordination workspace
+            {operationalArea}
           </div>
         </div>
       </div>
