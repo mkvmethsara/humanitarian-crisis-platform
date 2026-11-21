@@ -79,3 +79,39 @@ Content-Type: application/json
 ### List system audit logs
 GET {{HumanitarianPlatform.API_HostAddress}}/api/admin/audit-logs
 Authorization: Bearer {{CoordinatorToken}}
+
+### Publicly record a monetary donation
+POST {{HumanitarianPlatform.API_HostAddress}}/api/donations
+Content-Type: application/json
+
+{
+  "donorName": "Community donor",
+  "donorEmail": "donor@example.com",
+  "donationType": "Monetary",
+  "amount": 125.50
+}
+
+### Publicly record a supply donation
+POST {{HumanitarianPlatform.API_HostAddress}}/api/donations
+Content-Type: application/json
+
+{
+  "donorName": "Local business",
+  "donationType": "Supply",
+  "itemDescription": "Emergency blankets",
+  "quantity": 25
+}
+
+### List donations and summary totals
+GET {{HumanitarianPlatform.API_HostAddress}}/api/donations
+Authorization: Bearer {{CoordinatorToken}}
+
+### Advance donation status (Pledged -> Received -> Allocated)
+@DonationId = 33333333-3333-3333-3333-333333333333
+PUT {{HumanitarianPlatform.API_HostAddress}}/api/donations/{{DonationId}}/status
+Authorization: Bearer {{CoordinatorToken}}
+Content-Type: application/json
+
+{
+  "status": "Received"
+}

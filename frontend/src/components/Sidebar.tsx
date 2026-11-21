@@ -81,6 +81,14 @@ const NAVIGATION_MENU: Array<{
     iconPath:
       'M12 15a3 3 0 100-6 3 3 0 000 6zm7.4-3a7.4 7.4 0 01-.1 1.2l2 1.5-2 3.4-2.4-1a7.8 7.8 0 01-2.1 1.2l-.4 2.7h-4l-.4-2.7a7.8 7.8 0 01-2.1-1.2l-2.4 1-2-3.4 2-1.5a7.4 7.4 0 010-2.4l-2-1.5 2-3.4 2.4 1a7.8 7.8 0 012.1-1.2l.4-2.7h4l.4 2.7a7.8 7.8 0 012.1 1.2l2.4-1 2 3.4-2 1.5c.1.4.1.8.1 1.2z',
   },
+  {
+    label: 'Donations',
+    path: '/donations',
+    activeTab: 'donations',
+    allowedRoles: ['Coordinator'],
+    iconPath:
+      'M12 8c-2.2 0-4 .9-4 2s1.8 2 4 2 4 .9 4 2-1.8 2-4 2m0-8c1.7 0 3.2.5 3.8 1.3M12 8V6m0 2v10m0 0v2m0-2c-1.7 0-3.2-.5-3.8-1.3M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  },
 ];
 
 const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';

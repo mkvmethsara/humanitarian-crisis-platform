@@ -1,0 +1,55 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace HumanitarianPlatform.API.DTOs;
+
+/// <summary>Details submitted by a donor to record a monetary or supply donation.</summary>
+public sealed record CreateDonationRequest
+{
+    [Required, MaxLength(200)]
+    public required string DonorName { get; init; }
+
+    [EmailAddress, MaxLength(320)]
+    public string? DonorEmail { get; init; }
+
+    [Required, MaxLength(50)]
+    public required string DonationType { get; init; }
+
+    [Range(typeof(decimal), "0.01", "999999999")]
+    public decimal? Amount { get; init; }
+
+    [MaxLength(500)]
+    public string? ItemDescription { get; init; }
+
+    [Range(1, int.MaxValue)]
+    public int? Quantity { get; init; }
+}
+
+/// <summary>Request to advance a donation to its next fulfillment status.</summary>
+public sealed record UpdateDonationStatusRequest
+{
+    [Required]
+    public required string Status { get; init; }
+}
+
+/// <summary>Represents a donation returned to API consumers.</summary>
+public sealed record DonationResponse(
+    Guid Id,
+    string DonorName,
+    string? DonorEmail,
+    string DonationType,
+    decimal? Amount,
+    string? ItemDescription,
+    int? Quantity,
+    string Status,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Summary amounts and status counts for recorded donations.</summary>
+public sealed record DonationSummaryResponse(
+    decimal TotalMonetaryAmount,
+    int TotalSupplyItems,
+    IReadOnlyDictionary<string, int> CountByStatus);
+
+/// <summary>Donations and their aggregate totals.</summary>
+public sealed record DonationListResponse(
+    IReadOnlyList<DonationResponse> Donations,
+    DonationSummaryResponse Summary);

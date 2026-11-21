@@ -7,6 +7,7 @@ import CrisisReportingDashboard from './components/CrisisReportingDashboard';
 import InventoryDashboard from './components/InventoryDashboard';
 import Login from './components/Login';
 import Register from './components/Register';
+import DonationsDashboard from './pages/DonationsDashboard';
 import RequestsDashboard from './components/RequestsDashboard';
 import ShelterDashboard from './components/ShelterDashboard';
 import VolunteerDashboard from './components/VolunteerDashboard';
@@ -93,6 +94,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Coordinator']}>
                 <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path='/donations'
+            element={
+              <ProtectedRoute allowedRoles={['Coordinator']}>
+                <DonationsDashboard />
               </ProtectedRoute>
             }
           />
