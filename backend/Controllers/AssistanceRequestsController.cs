@@ -17,13 +17,16 @@ public class AssistanceRequestsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
+    private readonly IEmailNotificationService _emailNotificationService;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
-        ICrisisClassificationService classificationService)
+        ICrisisClassificationService classificationService,
+        IEmailNotificationService emailNotificationService)
     {
         _context = context;
         _classificationService = classificationService;
+        _emailNotificationService = emailNotificationService;
     }
 
     [HttpPost]
@@ -116,9 +119,13 @@ public class AssistanceRequestsController : ControllerBase
 
     [HttpPut("{id:guid}/dispatch")]
     [Authorize(Roles = "Coordinator")]
-    public async Task<ActionResult> DispatchVolunteer(Guid id, [FromBody] DispatchVolunteerDto dto)
+    public async Task<ActionResult> DispatchVolunteer(
+        Guid id,
+        [FromBody] DispatchVolunteerDto dto,
+        CancellationToken cancellationToken)
     {
-        var request = await _context.AssistanceRequests.FindAsync(id);
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (request == null)
         {
             return NotFound("Assistance request not found.");
@@ -130,7 +137,7 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         var volunteerUser = await _context.Users
-            .FirstOrDefaultAsync(user => user.Id == volunteerUserId);
+            .FirstOrDefaultAsync(user => user.Id == volunteerUserId, cancellationToken);
 
         if (volunteerUser is null)
         {
@@ -138,7 +145,7 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         var volunteer = await _context.Volunteers
-            .FirstOrDefaultAsync(volunteer => volunteer.UserId == volunteerUserId);
+            .FirstOrDefaultAsync(volunteer => volunteer.UserId == volunteerUserId, cancellationToken);
 
         var isAvailable = volunteer is not null
             ? volunteer.IsAvailable
@@ -157,16 +164,31 @@ public class AssistanceRequestsController : ControllerBase
         }
         volunteerUser.IsAvailable = false;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(volunteerUser.Email))
+        {
+            await _emailNotificationService.SendAsync(
+                $"dispatch:{request.Id}:{volunteerUserId}",
+                volunteerUser.Email,
+                "You have been assigned to an assistance request",
+                "VolunteerDispatch",
+                $"You have been assigned to the request \"{request.Title}\" ({request.Id}).",
+                cancellationToken);
+        }
 
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
 
     [HttpPut("/api/Requests/{id:guid}/status")]
     [Authorize(Roles = "Coordinator,FieldVolunteer")]
-    public async Task<ActionResult<AssistanceRequest>> UpdateStatus(Guid id, [FromBody] string? status)
+    public async Task<ActionResult<AssistanceRequest>> UpdateStatus(
+        Guid id,
+        [FromBody] string? status,
+        CancellationToken cancellationToken)
     {
-        var request = await _context.AssistanceRequests.FindAsync(id);
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (request == null)
         {
             return NotFound();
@@ -193,6 +215,14 @@ public class AssistanceRequestsController : ControllerBase
             return Forbid();
         }
 
+        User? requester = null;
+        if (request.RequesterId is Guid requesterId)
+        {
+            requester = await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(user => user.Id == requesterId, cancellationToken);
+        }
+
         request.Status = parsedStatus;
 
         if (parsedStatus is RequestStatus.Resolved or RequestStatus.Closed &&
@@ -200,9 +230,9 @@ public class AssistanceRequestsController : ControllerBase
         {
             var assignedVolunteerUserId = request.VolunteerId.Value;
             var assignedVolunteer = await _context.Volunteers
-                .FirstOrDefaultAsync(volunteer => volunteer.UserId == assignedVolunteerUserId);
+                .FirstOrDefaultAsync(volunteer => volunteer.UserId == assignedVolunteerUserId, cancellationToken);
             var assignedVolunteerUser = await _context.Users
-                .FirstOrDefaultAsync(user => user.Id == assignedVolunteerUserId);
+                .FirstOrDefaultAsync(user => user.Id == assignedVolunteerUserId, cancellationToken);
 
             if (assignedVolunteer is not null)
             {
@@ -215,7 +245,19 @@ public class AssistanceRequestsController : ControllerBase
             }
         }
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(requester?.Email))
+        {
+            var newStatus = parsedStatus.ToString();
+            await _emailNotificationService.SendAsync(
+                $"status:{request.Id}:{newStatus}",
+                requester.Email,
+                $"Assistance request status updated: {newStatus}",
+                "RequestStatusChanged",
+                $"The status of your request \"{request.Title}\" ({request.Id}) is now {newStatus}.",
+                cancellationToken);
+        }
 
         return Ok(request);
     }
