@@ -101,4 +101,16 @@ For local backend runs, `ConnectionStrings__DefaultConnection`, `Jwt__Key`, `Jwt
 
 ## Database seed data
 
-EF Core migrations create and update the database schema. The only seeded records are the application roles (`Coordinator`, `ShelterManager`, and `FieldVolunteer`); no users, demo accounts, or operational data are seeded. Register an account through the application to get started.
+EF Core migrations create and update the database schema and seed the application roles (`Coordinator`, `ShelterManager`, and `FieldVolunteer`). Operational data and users are not seeded except for the development-only default Coordinator account documented below.
+
+## Development-Only Default Coordinator Account
+
+When the backend is running with `ASPNETCORE_ENVIRONMENT=Development`, it seeds this account automatically if it does not already exist:
+
+| Field | Value |
+| --- | --- |
+| Email | `coordinator@humanaid.local` |
+| Password | `Coord@1234!` |
+| Role | `Coordinator` |
+
+This account is development-only and is never seeded in Production.

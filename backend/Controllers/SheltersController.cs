@@ -57,6 +57,7 @@ public class SheltersController : ControllerBase
     }
 
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<IEnumerable<Shelter>>> GetShelters()
     {
         return await _context.Shelters

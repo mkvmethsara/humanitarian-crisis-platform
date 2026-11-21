@@ -121,8 +121,8 @@ const normalizePriority = (severity: number | string): Priority => {
     if (normalized === 'medium') return 'Medium';
     return 'Low';
   }
-  if (severity >= 3) return 'High';
-  if (severity === 2) return 'Medium';
+  if (severity >= 2) return 'High';
+  if (severity === 1) return 'Medium';
   return 'Low';
 };
 

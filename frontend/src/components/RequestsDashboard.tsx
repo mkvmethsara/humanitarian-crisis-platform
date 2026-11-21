@@ -145,7 +145,7 @@ const formatCoordinates = ([lat, lng]: [number, number]) =>
 const formatRequestId = (id: string) => `REQ-${id}`;
 
 export default function RequestsDashboard() {
-  const { userRole } = useAuth();
+  const { userRole, userId } = useAuth();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
@@ -430,8 +430,15 @@ export default function RequestsDashboard() {
     ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE', 'RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status)) ||
     Boolean(assignmentStatuses[request.id] && assignmentStatuses[request.id] !== 'Assigned');
 
+  const isOwnAssignment = (request: AssistanceRequest) =>
+    Boolean(userId) &&
+    Boolean(request.volunteerId) &&
+    request.volunteerId?.toLowerCase() === userId.toLowerCase();
+
   const displayedRequests = isFieldVolunteer
-    ? filteredRequests.filter((request) => taskTab === 'assignments' ? isAssignedTask(request) : !isAssignedTask(request))
+    ? filteredRequests.filter((request) => taskTab === 'assignments'
+        ? isOwnAssignment(request)
+        : !isAssignedTask(request))
     : filteredRequests;
 
   const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;

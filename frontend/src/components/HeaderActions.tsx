@@ -92,9 +92,12 @@ export default function HeaderActions() {
     let timeoutId: number | undefined;
 
     const refreshAlerts = async () => {
+      const inventoryRequest = userRole === 'Coordinator'
+        ? axiosClient.get<InventoryItem[]>('/inventory', { signal: controller.signal })
+        : Promise.resolve({ data: [] as InventoryItem[] });
       const [requestsResult, inventoryResult] = await Promise.allSettled([
         axiosClient.get<AssistanceRequest[]>('/assistancerequests', { signal: controller.signal }),
-        axiosClient.get<InventoryItem[]>('/inventory', { signal: controller.signal }),
+        inventoryRequest,
       ]);
 
       if (controller.signal.aborted) {
@@ -152,7 +155,7 @@ export default function HeaderActions() {
         window.clearTimeout(timeoutId);
       }
     };
-  }, [readStorageKey]);
+  }, [readStorageKey, userRole]);
 
   const handleSignOut = () => {
     logout();

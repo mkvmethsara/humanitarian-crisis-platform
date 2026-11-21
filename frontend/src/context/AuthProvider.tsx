@@ -5,6 +5,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [userRole, setUserRole] = useState('');
   const [userEmail, setUserEmail] = useState('');
+  const [userId, setUserId] = useState('');
   const [isHydrating, setIsHydrating] = useState(true);
 
   useEffect(() => {
@@ -16,18 +17,15 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       setToken(null);
       setUserRole('');
       setUserEmail('');
+      setUserId('');
       setIsHydrating(false);
-
-      if (window.location.pathname !== '/login') {
-        window.location.replace('/login');
-      }
-
       return;
     }
 
     setToken(storedToken);
     setUserRole(authState.role);
     setUserEmail(authState.email);
+    setUserId(authState.userId);
     setIsHydrating(false);
   }, []);
 
@@ -38,6 +36,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       setToken(null);
       setUserRole('');
       setUserEmail('');
+      setUserId('');
       window.location.replace('/login');
       return;
     }
@@ -46,6 +45,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     setToken(newToken);
     setUserRole(authState.role);
     setUserEmail(authState.email);
+    setUserId(authState.userId);
   };
 
   const logout = () => {
@@ -53,6 +53,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUserRole('');
     setUserEmail('');
+    setUserId('');
   };
 
   if (isHydrating) {
@@ -64,7 +65,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ token, userRole, userEmail, login, logout }}>
+    <AuthContext.Provider value={{ token, userRole, userEmail, userId, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
