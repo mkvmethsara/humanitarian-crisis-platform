@@ -114,3 +114,8 @@ When the backend is running with `ASPNETCORE_ENVIRONMENT=Development`, it seeds 
 | Role | `Coordinator` |
 
 This account is development-only and is never seeded in Production.
+
+## QA & Demo
+
+- [End-to-end QA verification](docs/QA_VERIFICATION.md)
+- [Live demo script](docs/DEMO_SCRIPT.md)
