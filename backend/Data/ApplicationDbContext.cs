@@ -17,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<AiDecisionAuditLog> AiDecisionAuditLogs { get; set; }
     public DbSet<CrisisEvent> CrisisEvents { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
+    public DbSet<NotificationLog> NotificationLogs { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
     public DbSet<Volunteer> Volunteers { get; set; }
 
@@ -75,5 +76,9 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             entity.Property(a => a.RowVersion)
                 .IsRowVersion();
         });
+
+        modelBuilder.Entity<NotificationLog>()
+            .HasIndex(notification => notification.IdempotencyKey)
+            .IsUnique();
     }
 }

@@ -1,0 +1,135 @@
+using System.Net;
+using System.Net.Mail;
+using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace HumanitarianPlatform.API.Services;
+
+public interface ISmtpMailSender
+{
+    Task SendAsync(
+        SmtpSettings settings,
+        string recipientEmail,
+        string subject,
+        string body,
+        CancellationToken cancellationToken);
+}
+
+public sealed class SmtpMailSender : ISmtpMailSender
+{
+    public async Task SendAsync(
+        SmtpSettings settings,
+        string recipientEmail,
+        string subject,
+        string body,
+        CancellationToken cancellationToken)
+    {
+        using var message = new MailMessage(settings.FromEmail, recipientEmail, subject, body);
+        using var client = new SmtpClient(settings.Host, settings.Port)
+        {
+            Credentials = new NetworkCredential(settings.Username, settings.Password),
+            EnableSsl = true
+        };
+
+        await client.SendMailAsync(message, cancellationToken);
+    }
+}
+
+public sealed class SmtpEmailNotificationService : IEmailNotificationService
+{
+    private readonly ApplicationDbContext _context;
+    private readonly SmtpSettings _settings;
+    private readonly ISmtpMailSender _mailSender;
+    private readonly ILogger<SmtpEmailNotificationService> _logger;
+
+    public SmtpEmailNotificationService(
+        ApplicationDbContext context,
+        IOptions<SmtpSettings> settings,
+        ISmtpMailSender mailSender,
+        ILogger<SmtpEmailNotificationService> logger)
+    {
+        _context = context;
+        _settings = settings.Value;
+        _mailSender = mailSender;
+        _logger = logger;
+    }
+
+    public async Task SendAsync(
+        string idempotencyKey,
+        string recipientEmail,
+        string subject,
+        string eventType,
+        string body,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(recipientEmail);
+
+        if (await _context.NotificationLogs
+                .AsNoTracking()
+                .AnyAsync(notification => notification.IdempotencyKey == idempotencyKey, cancellationToken))
+        {
+            return;
+        }
+
+        var log = new NotificationLog
+        {
+            IdempotencyKey = idempotencyKey,
+            RecipientEmail = recipientEmail,
+            Subject = subject,
+            EventType = eventType,
+            Status = "Pending",
+            CreatedAt = DateTime.UtcNow
+        };
+        _context.NotificationLogs.Add(log);
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            _context.Entry(log).State = EntityState.Detached;
+            if (await _context.NotificationLogs
+                    .AsNoTracking()
+                    .AnyAsync(notification => notification.IdempotencyKey == idempotencyKey, cancellationToken))
+            {
+                return;
+            }
+
+            throw;
+        }
+
+        if (!HasSmtpCredentials())
+        {
+            log.Status = "Simulated";
+            await _context.SaveChangesAsync(cancellationToken);
+            return;
+        }
+
+        try
+        {
+            await _mailSender.SendAsync(_settings, recipientEmail, subject, body, cancellationToken);
+            log.Status = "Sent";
+        }
+        catch (Exception exception) when (
+            exception is SmtpException or InvalidOperationException or ArgumentException)
+        {
+            log.Status = "Failed";
+            log.ErrorMessage = exception.Message;
+            _logger.LogError(exception, "Failed to send {EventType} notification to {RecipientEmail}.", eventType, recipientEmail);
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    private bool HasSmtpCredentials() =>
+        _settings.Enabled &&
+        !string.IsNullOrWhiteSpace(_settings.Host) &&
+        _settings.Port > 0 &&
+        !string.IsNullOrWhiteSpace(_settings.Username) &&
+        !string.IsNullOrWhiteSpace(_settings.Password) &&
+        !string.IsNullOrWhiteSpace(_settings.FromEmail);
+}
