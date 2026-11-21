@@ -180,3 +180,5 @@ app.MapControllers();
 app.MapHub<CrisisHub>("/crisishub");
 
 app.Run();
+
+public partial class Program { }
