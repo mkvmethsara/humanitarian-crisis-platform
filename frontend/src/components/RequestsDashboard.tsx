@@ -397,20 +397,29 @@ export default function RequestsDashboard() {
     }
   };
 
-  const criticalRequestsCount = requests.filter((request) => getNumericSeverity(request.severity) === 3).length;
+  const activeRequests = useMemo(
+    () =>
+      requests.filter((request) => {
+        const status = normalizeRequestStatus(request.status);
+        return status !== 'RESOLVED' && status !== 'CLOSED';
+      }),
+    [requests],
+  );
+
+  const criticalRequestsCount = activeRequests.filter((request) => getNumericSeverity(request.severity) === 3).length;
 
   const severityCounts = useMemo(
     () =>
       [3, 2, 1, 0].map((severity) => ({
         severity,
-        count: requests.filter((request) => getNumericSeverity(request.severity) === severity).length,
+        count: activeRequests.filter((request) => getNumericSeverity(request.severity) === severity).length,
       })),
-    [requests],
+    [activeRequests],
   );
 
   const priorityQueue = useMemo(
-    () => [...requests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
-    [requests],
+    () => [...activeRequests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
+    [activeRequests],
   );
 
   const filteredRequests =
@@ -425,7 +434,7 @@ export default function RequestsDashboard() {
     ? filteredRequests.filter((request) => taskTab === 'assignments' ? isAssignedTask(request) : !isAssignedTask(request))
     : filteredRequests;
 
-  const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
+  const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
   const latestAiDecisionByRequest = useMemo(() => {
     const logsByRequest = new Map<string, AiDecisionAuditLog>();
     for (const log of aiDecisionAuditLogs) {
@@ -590,15 +599,15 @@ export default function RequestsDashboard() {
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className={`${panelClass} p-5`}>
                   <div className="flex items-start justify-between">
-                    <p className="text-xs font-medium uppercase tracking-wide tx-muted">Total requests</p>
+                    <p className="text-xs font-medium uppercase tracking-wide tx-muted">Active requests</p>
                   </div>
-                  <p className={metricValueClass}>{String(requests.length).padStart(2, '0')}</p>
+                  <p className={metricValueClass}>{String(activeRequests.length).padStart(2, '0')}</p>
                   <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-[var(--line-btn)]" aria-hidden="true">
                     {severityCounts.map(({ severity, count }) =>
                       count > 0 ? (
                         <span
                           key={severity}
-                          style={{ width: `${(count / requests.length) * 100}%`, backgroundColor: severityColors[severity] }}
+                          style={{ width: `${(count / activeRequests.length) * 100}%`, backgroundColor: severityColors[severity] }}
                         ></span>
                       ) : null,
                     )}
@@ -629,7 +638,7 @@ export default function RequestsDashboard() {
                   <div className="flex items-start justify-between">
                     <p className="text-xs font-medium uppercase tracking-wide tx-muted">Requests on map</p>
                   </div>
-                  <p className={metricValueClass}>{String(requests.length).padStart(2, '0')}</p>
+                  <p className={metricValueClass}>{String(activeRequests.length).padStart(2, '0')}</p>
                   <p className="mt-4 text-xs font-medium tx-muted">
                     <span className="font-semibold text-amber-500">{severityCounts[1].count}</span> high
                     <span className="mx-2 text-[var(--line-btn)]">|</span>
@@ -664,7 +673,7 @@ export default function RequestsDashboard() {
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         maxZoom={19}
                       />
-                      {requests.map((request) => (
+                      {activeRequests.map((request) => (
                         <Marker
                           icon={getMarkerIcon(request.severity)}
                           key={request.id}
@@ -859,7 +868,9 @@ export default function RequestsDashboard() {
                       {displayedRequests.map((request) => {
                         const isSelected = request.id === selectedRequestId;
                         const aiDecision = latestAiDecisionByRequest.get(request.id);
-                        const isClosed = normalizeRequestStatus(request.status) === 'CLOSED';
+                        const requestStatus = normalizeRequestStatus(request.status);
+                        const isResolved = requestStatus === 'RESOLVED';
+                        const isClosed = requestStatus === 'CLOSED';
                         const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
                         return (
                           <tr
@@ -958,6 +969,7 @@ export default function RequestsDashboard() {
                                     <select
                                       id={`severity-${request.id}`}
                                       value={severityLabels[getNumericSeverity(request.severity)] ?? ''}
+                                      disabled={isClosed}
                                       onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
                                       className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
                                     >
@@ -1002,14 +1014,16 @@ export default function RequestsDashboard() {
                               <td className="px-6 py-4" aria-busy={isUpdatingStatus}>
                                 {!isClosed && (
                                   <div className="flex flex-wrap gap-2">
-                                    <button
-                                      type="button"
-                                      disabled={isUpdatingStatus}
-                                      onClick={() => void handleStatusChange(request.id, 'Resolved')}
-                                      className="rounded-lg bg-[var(--tile-green-fg)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                                    >
-                                      {isUpdatingStatus ? 'Updating...' : 'Resolve'}
-                                    </button>
+                                    {!isResolved && (
+                                      <button
+                                        type="button"
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => void handleStatusChange(request.id, 'Resolved')}
+                                        className="rounded-lg bg-[var(--tile-green-fg)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                                      >
+                                        {isUpdatingStatus ? 'Updating...' : 'Resolve'}
+                                      </button>
+                                    )}
                                     <button
                                       type="button"
                                       disabled={isUpdatingStatus}
