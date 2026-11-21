@@ -5,6 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'rea
 import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
+import { normalizeRequestStatus } from '../utils/requestStatus';
 import axiosClient from '../api/axiosClient';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 import 'leaflet/dist/leaflet.css';
@@ -126,14 +127,9 @@ const normalizePriority = (severity: number | string): Priority => {
 };
 
 const normalizeStatus = (status: number | string): Status => {
-  if (typeof status === 'string') {
-    const normalized = status.toLowerCase().replace(/[\s_-]/g, '');
-    if (normalized === 'resolved' || normalized === 'closed') return 'RESOLVED';
-    if (normalized === 'pending' || normalized === 'verified') return 'OPEN';
-    return 'IN PROGRESS';
-  }
-  if (status === 3 || status === 4) return 'RESOLVED';
-  if (status === 0 || status === 1) return 'OPEN';
+  const normalized = normalizeRequestStatus(status);
+  if (normalized === 'PENDING' || normalized === 'VERIFIED') return 'OPEN';
+  if (normalized === 'RESOLVED' || normalized === 'CLOSED') return 'RESOLVED';
   return 'IN PROGRESS';
 };
 

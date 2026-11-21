@@ -5,6 +5,8 @@ import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import { Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
+import { RequestStatusBadge } from './RequestStatus';
+import { normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
@@ -74,6 +76,8 @@ interface ResourceMatchResult {
 
 type SeverityFilter = 'all' | number;
 type AssignmentStatus = 'Assigned' | 'Acknowledged' | 'En Route' | 'Resolved';
+type RequestActionStatus = AssignmentStatus | 'Closed';
+type StatusNotification = { type: 'success' | 'error'; message: string };
 type TaskTab = 'assignments' | 'available';
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
@@ -165,7 +169,8 @@ export default function RequestsDashboard() {
   const [resourceMatchError, setResourceMatchError] = useState<string | null>(null);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [selectedVolunteerIds, setSelectedVolunteerIds] = useState<Record<string, string>>({});
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<StatusNotification | null>(null);
+  const [updatingStatusByRequest, setUpdatingStatusByRequest] = useState<Record<string, boolean>>({});
   const [map, setMap] = useState<L.Map | null>(null);
 
   const fetchRequests = useCallback(async (signal?: AbortSignal) => {
@@ -236,6 +241,15 @@ export default function RequestsDashboard() {
     void fetchAiDecisionAuditLogs(controller.signal);
     return () => controller.abort();
   }, [fetchAiDecisionAuditLogs]);
+
+  useEffect(() => {
+    if (!notification) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setNotification(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notification]);
 
   useEffect(() => {
     if (!resourceMatchRequestId) {
@@ -312,8 +326,12 @@ export default function RequestsDashboard() {
   }, [isCoordinator, token]);
 
   const handleDispatch = async (requestId: string, volunteerId: string) => {
+    if (normalizeRequestStatus(requests.find((request) => request.id === requestId)?.status) === 'CLOSED') {
+      return;
+    }
+
     if (!volunteerId) {
-      setNotification('Select a volunteer before dispatching.');
+      setNotification({ type: 'error', message: 'Select a volunteer before dispatching.' });
       return;
     }
 
@@ -332,7 +350,7 @@ export default function RequestsDashboard() {
             : request,
         ),
       );
-      setNotification('Volunteer dispatched successfully. Request marked as Assigned.');
+      setNotification({ type: 'success', message: 'Volunteer dispatched successfully. Request marked as Assigned.' });
       setSelectedVolunteerIds((currentSelections) => {
         const nextSelections = { ...currentSelections };
         delete nextSelections[requestId];
@@ -340,7 +358,7 @@ export default function RequestsDashboard() {
       });
     } catch (error: unknown) {
       console.error('Unable to dispatch volunteer:', error);
-      setNotification('Unable to dispatch volunteer. Please try again.');
+      setNotification({ type: 'error', message: 'Unable to dispatch volunteer. Please try again.' });
     }
   };
 
@@ -379,20 +397,29 @@ export default function RequestsDashboard() {
     }
   };
 
-  const criticalRequestsCount = requests.filter((request) => getNumericSeverity(request.severity) === 3).length;
+  const activeRequests = useMemo(
+    () =>
+      requests.filter((request) => {
+        const status = normalizeRequestStatus(request.status);
+        return status !== 'RESOLVED' && status !== 'CLOSED';
+      }),
+    [requests],
+  );
+
+  const criticalRequestsCount = activeRequests.filter((request) => getNumericSeverity(request.severity) === 3).length;
 
   const severityCounts = useMemo(
     () =>
       [3, 2, 1, 0].map((severity) => ({
         severity,
-        count: requests.filter((request) => getNumericSeverity(request.severity) === severity).length,
+        count: activeRequests.filter((request) => getNumericSeverity(request.severity) === severity).length,
       })),
-    [requests],
+    [activeRequests],
   );
 
   const priorityQueue = useMemo(
-    () => [...requests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
-    [requests],
+    () => [...activeRequests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
+    [activeRequests],
   );
 
   const filteredRequests =
@@ -400,17 +427,14 @@ export default function RequestsDashboard() {
 
   const isAssignedTask = (request: AssistanceRequest) =>
     Boolean(request.volunteerId) ||
-    request.status === 'Assigned' ||
-    request.status === 'Resolved' ||
-    request.status === 2 ||
-    request.status === 3 ||
+    ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE', 'RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status)) ||
     Boolean(assignmentStatuses[request.id] && assignmentStatuses[request.id] !== 'Assigned');
 
   const displayedRequests = isFieldVolunteer
     ? filteredRequests.filter((request) => taskTab === 'assignments' ? isAssignedTask(request) : !isAssignedTask(request))
     : filteredRequests;
 
-  const selectedRequest = requests.find((request) => request.id === selectedRequestId) ?? null;
+  const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
   const latestAiDecisionByRequest = useMemo(() => {
     const logsByRequest = new Map<string, AiDecisionAuditLog>();
     for (const log of aiDecisionAuditLogs) {
@@ -431,22 +455,44 @@ export default function RequestsDashboard() {
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
   };
 
-  const handleStatusChange = async (requestId: string, status: AssignmentStatus) => {
+  const handleStatusChange = async (requestId: string, status: RequestActionStatus) => {
+    if (
+      updatingStatusByRequest[requestId] ||
+      normalizeRequestStatus(requests.find((request) => request.id === requestId)?.status) === 'CLOSED'
+    ) {
+      return;
+    }
+
+    setUpdatingStatusByRequest((current) => ({ ...current, [requestId]: true }));
     try {
-      const response = await axiosClient.put(`/Requests/${requestId}/status`, status);
+      const response = await axiosClient.put(`/Requests/${requestId}/status`, status, {
+        headers: { 'Content-Type': 'application/json' },
+      });
       if (response.status !== 200) {
         throw new Error(`Status update returned HTTP ${response.status}.`);
       }
 
-      setAssignmentStatuses((currentStatuses) => ({
-        ...currentStatuses,
-        [requestId]: status,
-      }));
+      setRequests((currentRequests) =>
+        currentRequests.map((request) => request.id === requestId ? { ...request, status } : request),
+      );
+      if (status !== 'Closed') {
+        setAssignmentStatuses((currentStatuses) => ({
+          ...currentStatuses,
+          [requestId]: status,
+        }));
+      }
 
       await fetchRequests();
+      setNotification({ type: 'success', message: `Request status updated to ${status}.` });
     } catch (error: unknown) {
       console.error(`Unable to update request ${requestId} status to ${status}:`, error);
-      setErrorMessage('Unable to update the mission status. Please try again.');
+      setNotification({ type: 'error', message: 'Unable to update the request status. Please try again.' });
+    } finally {
+      setUpdatingStatusByRequest((current) => {
+        const next = { ...current };
+        delete next[requestId];
+        return next;
+      });
     }
   };
 
@@ -548,25 +594,20 @@ export default function RequestsDashboard() {
                 {aiDecisionAuditError}
               </div>
             )}
-            {isCoordinator && notification && (
-              <div role="status" className="ha-card rounded-xl border-l-4 border-l-emerald-500 bg-[var(--tile-green-bg)] p-4 text-sm tx-head">
-                {notification}
-              </div>
-            )}
 
             {!isFieldVolunteer && !isLoading && !errorMessage && (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className={`${panelClass} p-5`}>
                   <div className="flex items-start justify-between">
-                    <p className="text-xs font-medium uppercase tracking-wide tx-muted">Total requests</p>
+                    <p className="text-xs font-medium uppercase tracking-wide tx-muted">Active requests</p>
                   </div>
-                  <p className={metricValueClass}>{String(requests.length).padStart(2, '0')}</p>
+                  <p className={metricValueClass}>{String(activeRequests.length).padStart(2, '0')}</p>
                   <div className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-[var(--line-btn)]" aria-hidden="true">
                     {severityCounts.map(({ severity, count }) =>
                       count > 0 ? (
                         <span
                           key={severity}
-                          style={{ width: `${(count / requests.length) * 100}%`, backgroundColor: severityColors[severity] }}
+                          style={{ width: `${(count / activeRequests.length) * 100}%`, backgroundColor: severityColors[severity] }}
                         ></span>
                       ) : null,
                     )}
@@ -597,7 +638,7 @@ export default function RequestsDashboard() {
                   <div className="flex items-start justify-between">
                     <p className="text-xs font-medium uppercase tracking-wide tx-muted">Requests on map</p>
                   </div>
-                  <p className={metricValueClass}>{String(requests.length).padStart(2, '0')}</p>
+                  <p className={metricValueClass}>{String(activeRequests.length).padStart(2, '0')}</p>
                   <p className="mt-4 text-xs font-medium tx-muted">
                     <span className="font-semibold text-amber-500">{severityCounts[1].count}</span> high
                     <span className="mx-2 text-[var(--line-btn)]">|</span>
@@ -632,7 +673,7 @@ export default function RequestsDashboard() {
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         maxZoom={19}
                       />
-                      {requests.map((request) => (
+                      {activeRequests.map((request) => (
                         <Marker
                           icon={getMarkerIcon(request.severity)}
                           key={request.id}
@@ -807,10 +848,13 @@ export default function RequestsDashboard() {
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Location</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Contact</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">
-                          {isFieldVolunteer ? 'Status' : 'Override'}
+                          {isFieldVolunteer ? 'Status' : 'Status / Override'}
                         </th>
                         {isFieldVolunteer && (
                           <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Actions</th>
+                        )}
+                        {isCoordinator && (
+                          <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Lifecycle actions</th>
                         )}
                         {isCoordinator && (
                           <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Dispatch</th>
@@ -824,6 +868,10 @@ export default function RequestsDashboard() {
                       {displayedRequests.map((request) => {
                         const isSelected = request.id === selectedRequestId;
                         const aiDecision = latestAiDecisionByRequest.get(request.id);
+                        const requestStatus = normalizeRequestStatus(request.status);
+                        const isResolved = requestStatus === 'RESOLVED';
+                        const isClosed = requestStatus === 'CLOSED';
+                        const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
                         return (
                           <tr
                             key={request.id}
@@ -882,10 +930,12 @@ export default function RequestsDashboard() {
                               {isFieldVolunteer ? (
                                 <>
                                   <label className="sr-only" htmlFor={`status-${request.id}`}>Status for {request.title}</label>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex flex-col items-start gap-2">
+                                    <RequestStatusBadge status={request.status} />
                                     <select
                                       id={`status-${request.id}`}
                                       value={assignmentStatuses[request.id] ?? 'Assigned'}
+                                      disabled={isClosed || isUpdatingStatus}
                                       onChange={(event) =>
                                         setAssignmentStatuses((currentStatuses) => ({
                                           ...currentStatuses,
@@ -914,14 +964,18 @@ export default function RequestsDashboard() {
                               ) : (
                                 <>
                                   <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
-                                  <select
-                                    id={`severity-${request.id}`}
-                                    value={severityLabels[getNumericSeverity(request.severity)] ?? ''}
-                                    onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
-                                    className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
-                                  >
-                                    {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
-                                  </select>
+                                  <div className="flex flex-col items-start gap-2">
+                                    <RequestStatusBadge status={request.status} />
+                                    <select
+                                      id={`severity-${request.id}`}
+                                      value={severityLabels[getNumericSeverity(request.severity)] ?? ''}
+                                      disabled={isClosed}
+                                      onChange={(event) => void handleOverrideSeverity(request.id, event.target.value)}
+                                      className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
+                                    >
+                                      {Object.keys(severityValues).map((severity) => <option key={severity} value={severity}>{severity}</option>)}
+                                    </select>
+                                  </div>
                                 </>
                               )}
                             </td>
@@ -938,9 +992,10 @@ export default function RequestsDashboard() {
                                       <button
                                         key={status}
                                         type="button"
+                                        disabled={isClosed || isUpdatingStatus}
                                         onClick={() => void handleStatusChange(request.id, status)}
                                         aria-pressed={isActive}
-                                        className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                                        className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                                           isActive
                                             ? status === 'Resolved'
                                               ? 'btn-green shadow-sm'
@@ -956,8 +1011,34 @@ export default function RequestsDashboard() {
                               </td>
                             )}
                             {isCoordinator && (
+                              <td className="px-6 py-4" aria-busy={isUpdatingStatus}>
+                                {!isClosed && (
+                                  <div className="flex flex-wrap gap-2">
+                                    {!isResolved && (
+                                      <button
+                                        type="button"
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => void handleStatusChange(request.id, 'Resolved')}
+                                        className="rounded-lg bg-[var(--tile-green-fg)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                                      >
+                                        {isUpdatingStatus ? 'Updating...' : 'Resolve'}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={isUpdatingStatus}
+                                      onClick={() => void handleStatusChange(request.id, 'Closed')}
+                                      className="btn-red rounded-lg px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                      {isUpdatingStatus ? 'Updating...' : 'Close'}
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            )}
+                            {isCoordinator && (
                               <td className="px-6 py-4">
-                                {request.volunteerId || request.status === 'Assigned' || request.status === 2 ? (
+                                {request.volunteerId || normalizeRequestStatus(request.status) === 'ASSIGNED' ? (
                                   <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
                                     <span className="h-1.5 w-1.5 rounded-full bg-current" />
                                     Assigned
@@ -970,6 +1051,7 @@ export default function RequestsDashboard() {
                                     <select
                                       id={`volunteer-${request.id}`}
                                       value={selectedVolunteerIds[request.id] ?? ''}
+                                      disabled={isClosed || isUpdatingStatus}
                                       onChange={(event) =>
                                         setSelectedVolunteerIds((currentSelections) => ({
                                           ...currentSelections,
@@ -987,7 +1069,7 @@ export default function RequestsDashboard() {
                                     </select>
                                     <button
                                       type="button"
-                                      disabled={!selectedVolunteerIds[request.id]}
+                                      disabled={isClosed || isUpdatingStatus || !selectedVolunteerIds[request.id]}
                                       onClick={() => void handleDispatch(request.id, selectedVolunteerIds[request.id] ?? '')}
                                       className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                                     >
@@ -1204,6 +1286,29 @@ export default function RequestsDashboard() {
           </div>
         </div>
       </main>
+      {notification && (
+        <div
+          role={notification.type === 'error' ? 'alert' : 'status'}
+          aria-live={notification.type === 'error' ? 'assertive' : 'polite'}
+          className={`ha-card fixed bottom-6 right-6 z-[1100] flex items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-xl ${
+            notification.type === 'success'
+              ? 'border-emerald-500/40 bg-[var(--tile-green-bg)] tx-head'
+              : 'border-red-500/40 bg-[var(--tile-red-bg)] tx-head'
+          }`}
+        >
+          <span>{notification.message}</span>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="rounded p-1 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
+            aria-label="Dismiss notification"
+          >
+            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
