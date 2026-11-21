@@ -59,6 +59,25 @@ public class SmtpEmailNotificationServiceTests
         Assert.Equal("SMTP unavailable", log.ErrorMessage);
     }
 
+    [Fact]
+    public async Task SendAsync_WhenSmtpTimesOut_RecordsFailureWithoutThrowing()
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender
+        {
+            ExceptionToThrow = new TimeoutException("SMTP timed out")
+        };
+        var service = CreateService(context, CreateEnabledSettings(), mailSender);
+
+        var exception = await Record.ExceptionAsync(() =>
+            service.SendAsync("dispatch:req-2:vol-2", "volunteer@example.com", "Dispatch", "Dispatch", "Assigned"));
+
+        Assert.Null(exception);
+        var log = await context.NotificationLogs.SingleAsync();
+        Assert.Equal("Failed", log.Status);
+        Assert.Equal("SMTP timed out", log.ErrorMessage);
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"Notifications-{Guid.NewGuid():N}")

@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Mail;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -115,7 +117,9 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService
             log.Status = "Sent";
         }
         catch (Exception exception) when (
-            exception is SmtpException or InvalidOperationException or ArgumentException)
+            exception is SmtpException or TimeoutException or InvalidOperationException or
+                ArgumentException or IOException or SocketException or AuthenticationException ||
+            (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             log.Status = "Failed";
             log.ErrorMessage = exception.Message;

@@ -31,7 +31,9 @@ public class AssistanceRequestsController : ControllerBase
 
     [HttpPost]
     [AllowAnonymous]
-    public async Task<ActionResult> CreateRequest([FromBody] CreateAssistanceRequestDto dto)
+    public async Task<ActionResult> CreateRequest(
+        [FromBody] CreateAssistanceRequestDto dto,
+        CancellationToken cancellationToken)
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
         Guid? requesterId = null;
@@ -44,6 +46,47 @@ public class AssistanceRequestsController : ControllerBase
             }
 
             requesterId = authenticatedRequesterId;
+        }
+
+        var cutoff = DateTime.UtcNow.AddMinutes(-30);
+        // AssistanceRequest has no creation timestamp; the initial classification log records its creation time.
+        var recentRequestIds = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .GroupBy(log => log.AssistanceRequestId)
+            .Where(logs => logs.Min(log => log.CreatedAt) >= cutoff)
+            .Select(logs => logs.Key)
+            .ToListAsync(cancellationToken);
+        var normalizedContactNumber = dto.ContactNumber?.Trim();
+        var normalizedTitle = dto.Title.Trim();
+        var recentRequests = await _context.AssistanceRequests
+            .AsNoTracking()
+            .Where(existingRequest =>
+                recentRequestIds.Contains(existingRequest.Id) &&
+                existingRequest.CrisisType == dto.CrisisType &&
+                existingRequest.Status != RequestStatus.Resolved &&
+                existingRequest.Status != RequestStatus.Closed)
+            .ToListAsync(cancellationToken);
+        var duplicate = recentRequests.FirstOrDefault(existingRequest =>
+            (!string.IsNullOrEmpty(normalizedContactNumber) &&
+             string.Equals(
+                 existingRequest.ContactNumber?.Trim(),
+                 normalizedContactNumber,
+                 StringComparison.OrdinalIgnoreCase)) ||
+            (Math.Abs(existingRequest.Latitude - dto.Latitude) <= 0.002 &&
+             Math.Abs(existingRequest.Longitude - dto.Longitude) <= 0.002 &&
+             string.Equals(
+                 existingRequest.Title.Trim(),
+                 normalizedTitle,
+                 StringComparison.OrdinalIgnoreCase)));
+
+        if (duplicate is not null)
+        {
+            return Conflict(new
+            {
+                message = "A similar active assistance request was already submitted recently.",
+                existingRequestId = duplicate.Id,
+                status = duplicate.Status.ToString()
+            });
         }
 
         var request = new AssistanceRequest
@@ -62,7 +105,7 @@ public class AssistanceRequestsController : ControllerBase
         request.Severity = await _classificationService.ClassifySeverityAsync(request);
 
         _context.AssistanceRequests.Add(request);
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
