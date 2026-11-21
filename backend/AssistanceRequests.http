@@ -1,0 +1,26 @@
+@baseUrl = http://localhost:5129
+@requestId = 00000000-0000-0000-0000-000000000001
+
+### Publicly track a request (replace requestId with the ID returned by SOS submission)
+GET {{baseUrl}}/api/assistancerequests/{{requestId}}/track
+
+### Submit feedback for a resolved or closed request
+POST {{baseUrl}}/api/assistancerequests/{{requestId}}/feedback
+Content-Type: application/json
+
+{
+  "rating": 5,
+  "comment": "The response team was helpful."
+}
+
+### Invalid rating returns 400 Bad Request
+POST {{baseUrl}}/api/assistancerequests/{{requestId}}/feedback
+Content-Type: application/json
+
+{
+  "rating": 6,
+  "comment": "Rating must be between one and five."
+}
+
+### Unknown request returns 404 Not Found
+GET {{baseUrl}}/api/assistancerequests/00000000-0000-0000-0000-000000000002/track

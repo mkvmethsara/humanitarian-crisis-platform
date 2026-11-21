@@ -92,6 +92,84 @@ public class AdminAndRequestApiTests
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task PublicTracking_ExposesSafeFieldsAndFeedbackIsAvailableOnlyOnceAfterResolution()
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory.CreateClient();
+
+        var createResponse = await SubmitRequest(client, "Flood rescue", "Flood", 6.9, 79.8, "555-0100");
+        var requestId = await ReadRequestId(createResponse);
+
+        var trackingResponse = await client.GetAsync($"/api/AssistanceRequests/{requestId}/track");
+        Assert.Equal(HttpStatusCode.OK, trackingResponse.StatusCode);
+        using (var trackingJson = JsonDocument.Parse(await trackingResponse.Content.ReadAsStringAsync()))
+        {
+            var tracking = trackingJson.RootElement;
+            Assert.Equal(requestId, tracking.GetProperty("id").GetGuid());
+            Assert.Equal("Flood rescue", tracking.GetProperty("title").GetString());
+            Assert.Equal("Flood", tracking.GetProperty("crisisType").GetString());
+            Assert.Equal("Pending", tracking.GetProperty("status").GetString());
+            Assert.Equal("Medium", tracking.GetProperty("severity").GetString());
+            Assert.True(tracking.TryGetProperty("createdAt", out var createdAt));
+            Assert.NotEqual(JsonValueKind.Null, createdAt.ValueKind);
+            Assert.False(tracking.GetProperty("hasFeedback").GetBoolean());
+            Assert.False(tracking.TryGetProperty("description", out _));
+            Assert.False(tracking.TryGetProperty("contactNumber", out _));
+            Assert.False(tracking.TryGetProperty("volunteerId", out _));
+        }
+
+        var earlyFeedbackResponse = await client.PostAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/feedback",
+            new { rating = 5, comment = "Thank you" });
+        Assert.Equal(HttpStatusCode.BadRequest, earlyFeedbackResponse.StatusCode);
+
+        using var coordinatorClient = CreateAuthenticatedClient(factory, "Coordinator");
+        var resolvedResponse = await coordinatorClient.PutAsJsonAsync(
+            $"/api/Requests/{requestId}/status",
+            "Resolved");
+        Assert.Equal(HttpStatusCode.OK, resolvedResponse.StatusCode);
+
+        var invalidRatingResponse = await client.PostAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/feedback",
+            new { rating = 6, comment = "Thank you" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRatingResponse.StatusCode);
+
+        var feedbackResponse = await client.PostAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/feedback",
+            new { rating = 5, comment = "  Thank you  " });
+        Assert.Equal(HttpStatusCode.OK, feedbackResponse.StatusCode);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var savedRequest = await context.AssistanceRequests.SingleAsync(request => request.Id == requestId);
+            Assert.Equal(5, savedRequest.FeedbackRating);
+            Assert.Equal("Thank you", savedRequest.FeedbackComment);
+            Assert.NotNull(savedRequest.FeedbackSubmittedAt);
+        }
+
+        var duplicateFeedbackResponse = await client.PostAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/feedback",
+            new { rating = 4, comment = (string?)null });
+        Assert.Equal(HttpStatusCode.BadRequest, duplicateFeedbackResponse.StatusCode);
+
+        var updatedTrackingResponse = await client.GetAsync($"/api/AssistanceRequests/{requestId}/track");
+        using var updatedTrackingJson = JsonDocument.Parse(await updatedTrackingResponse.Content.ReadAsStringAsync());
+        Assert.True(updatedTrackingJson.RootElement.GetProperty("hasFeedback").GetBoolean());
+
+        var missingRequestId = Guid.NewGuid();
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.GetAsync($"/api/AssistanceRequests/{missingRequestId}/track")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync(
+                $"/api/AssistanceRequests/{missingRequestId}/feedback",
+                new { rating = 5, comment = (string?)null })).StatusCode);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task CreateRequest_WhenRecentActiveRequestHasSameContact_ReturnsConflictWithoutDuplicate()
     {
         using var factory = new TestApiFactory();

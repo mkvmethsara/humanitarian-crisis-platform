@@ -29,8 +29,27 @@ interface Shelter {
   currentOccupancy: number;
 }
 
+interface PublicAssistanceRequestTracking {
+  id: string;
+  title: string;
+  crisisType: string;
+  status: string;
+  severity: string;
+  createdAt: string | null;
+  hasFeedback: boolean;
+}
+
 const defaultCenter: [number, number] = [6.9271, 79.8612];
 const triageTags = ['Medical Emergency', 'Trapped', 'Need Evacuation', 'No Food/Water', 'Need Shelter'];
+const requestStatusSteps = [
+  { value: 'Pending', label: 'Pending' },
+  { value: 'Verified', label: 'Verified' },
+  { value: 'Assigned', label: 'Assigned' },
+  { value: 'Acknowledged', label: 'Acknowledged' },
+  { value: 'EnRoute', label: 'En route' },
+  { value: 'Resolved', label: 'Resolved' },
+  { value: 'Closed', label: 'Closed' },
+];
 const forgivingMarkerIcon = L.divIcon({
   className: 'bg-transparent border-0',
   html: '<div class="p-4"><div class="h-7 w-7 rounded-full border-2 border-white bg-[#0f4a66] shadow-lg"></div></div>',
@@ -135,6 +154,16 @@ export default function CrisisReportingDashboard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmMissingContact, setConfirmMissingContact] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [trackingId, setTrackingId] = useState('');
+  const [trackedRequest, setTrackedRequest] = useState<PublicAssistanceRequestTracking | null>(null);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [isTracking, setIsTracking] = useState(false);
+  const [feedbackRating, setFeedbackRating] = useState(0);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const locationFallbackInputRef = useRef<HTMLInputElement>(null);
 
   const [formData, setFormData] = useState<AssistanceRequestForm>({
@@ -250,8 +279,10 @@ export default function CrisisReportingDashboard() {
 
     try {
       // CRITICAL PIVOT: Unauthenticated request, NO JWT Bearer token included
-      await axios.post('http://localhost:5129/api/assistancerequests', payload);
+      const response = await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
 
+      setSubmittedRequestId(response.data.id);
+      setCopyMessage(null);
       setFeedback({
         message: 'Assistance request submitted successfully. Help is on the way.',
         type: 'success',
@@ -269,6 +300,75 @@ export default function CrisisReportingDashboard() {
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCopyRequestId = async () => {
+    if (!submittedRequestId) return;
+
+    try {
+      await navigator.clipboard.writeText(submittedRequestId);
+      setCopyMessage('Request ID copied.');
+    } catch {
+      setCopyMessage('Unable to copy automatically. Please select and copy the ID.');
+    }
+  };
+
+  const handleTrackRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTrackingError(null);
+    setTrackedRequest(null);
+    setFeedbackRating(0);
+    setFeedbackComment('');
+    setFeedbackError(null);
+
+    const requestId = trackingId.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+      setTrackingError('Enter a valid request ID in GUID format.');
+      return;
+    }
+
+    setIsTracking(true);
+    try {
+      const response = await axiosClient.get<PublicAssistanceRequestTracking>(
+        `/assistancerequests/${requestId}/track`,
+      );
+      setTrackedRequest(response.data);
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        setTrackingError('No request was found with that ID. Check the ID and try again.');
+      } else {
+        setTrackingError('Unable to look up this request. Please check your connection and try again.');
+      }
+    } finally {
+      setIsTracking(false);
+    }
+  };
+
+  const handleSubmitRequestFeedback = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!trackedRequest || feedbackRating < 1 || feedbackRating > 5) return;
+
+    setFeedbackError(null);
+    setIsSubmittingFeedback(true);
+    try {
+      await axiosClient.post(`/assistancerequests/${trackedRequest.id}/feedback`, {
+        rating: feedbackRating,
+        comment: feedbackComment.trim() || null,
+      });
+      setTrackedRequest((request) => (request ? { ...request, hasFeedback: true } : request));
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error) && error.response?.status === 400) {
+        setFeedbackError(
+          typeof error.response.data === 'string'
+            ? error.response.data
+            : 'Feedback could not be submitted. Please refresh the request status and try again.',
+        );
+      } else {
+        setFeedbackError('Unable to submit feedback. Please check your connection and try again.');
+      }
+    } finally {
+      setIsSubmittingFeedback(false);
     }
   };
 
@@ -379,6 +479,140 @@ export default function CrisisReportingDashboard() {
                 <p className="text-sm text-slate-500">Use your reference and verification details</p>
               </div>
             </a>
+          </div>
+        </section>
+
+        <section id="track-request" aria-labelledby="track-request-heading" className="mx-auto max-w-6xl rounded-2xl border border-slate-300 bg-white p-5 shadow-sm sm:p-6">
+          <div className="max-w-3xl">
+            <h2 id="track-request-heading" className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+              Track Your Request
+            </h2>
+            <p className="mt-1 text-lg text-slate-800">
+              Enter the request ID shown after you submit your SOS request.
+            </p>
+            <form onSubmit={handleTrackRequest} className="mt-5 flex flex-col gap-3 sm:flex-row">
+              <label className="sr-only" htmlFor="trackingId">Request ID</label>
+              <input
+                id="trackingId"
+                type="text"
+                autoComplete="off"
+                value={trackingId}
+                onChange={(event) => setTrackingId(event.target.value)}
+                placeholder="Request ID (GUID)"
+                className={`${fieldClasses} min-h-14 font-mono`}
+              />
+              <button
+                type="submit"
+                disabled={isTracking}
+                className="min-h-14 flex-shrink-0 rounded-xl bg-[#0f4a66] px-6 text-lg font-extrabold text-white hover:bg-[#0c3d55] disabled:cursor-wait disabled:bg-slate-600"
+              >
+                {isTracking ? 'Looking up...' : 'Track request'}
+              </button>
+            </form>
+
+            {isTracking && (
+              <p role="status" className="mt-4 flex items-center gap-3 text-base font-semibold text-slate-800">
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#0f4a66]" aria-hidden="true" />
+                Looking up your request...
+              </p>
+            )}
+            {trackingError && (
+              <p role="alert" className="mt-4 rounded-lg border border-red-800 bg-red-50 px-4 py-3 font-semibold text-red-950">
+                {trackingError}
+              </p>
+            )}
+
+            {trackedRequest && (
+              <div className="mt-6 border-t border-slate-300 pt-5">
+                <h3 className="text-xl font-extrabold text-slate-900">{trackedRequest.title}</h3>
+                <p className="mt-1 text-base text-slate-800">
+                  {trackedRequest.crisisType} · {trackedRequest.severity} severity
+                  {trackedRequest.createdAt && ` · Submitted ${new Date(trackedRequest.createdAt).toLocaleString()}`}
+                </p>
+                <ol aria-label="Request progress" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                  {requestStatusSteps.map((step, index) => {
+                    const activeIndex = requestStatusSteps.findIndex(
+                      (item) => item.value.toLowerCase() === trackedRequest.status.toLowerCase(),
+                    );
+                    const isComplete = index < activeIndex;
+                    const isCurrent = index === activeIndex;
+                    return (
+                      <li
+                        key={step.value}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        className={`rounded-lg border-2 px-2 py-3 text-center text-sm font-bold ${
+                          isCurrent
+                            ? 'border-[#0f4a66] bg-[#0f4a66] text-white'
+                            : isComplete
+                              ? 'border-green-800 bg-green-50 text-green-950'
+                              : 'border-slate-300 bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <span className="block text-xs">{isComplete ? 'Complete' : isCurrent ? 'Current' : `Step ${index + 1}`}</span>
+                        {step.label}
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {trackedRequest.hasFeedback ? (
+                  <p role="status" className="mt-6 rounded-lg border border-green-800 bg-green-50 px-4 py-3 font-bold text-green-950">
+                    Thank you for your feedback.
+                  </p>
+                ) : trackedRequest.status === 'Resolved' || trackedRequest.status === 'Closed' ? (
+                  <form onSubmit={handleSubmitRequestFeedback} className="mt-6 space-y-4 rounded-xl bg-slate-50 p-4">
+                    <h4 className="text-lg font-extrabold text-slate-900">How was the assistance you received?</h4>
+                    <fieldset>
+                      <legend className="mb-2 font-semibold text-slate-800">Rate your experience (1 to 5 stars)</legend>
+                      <div className="flex gap-2">
+                        {[1, 2, 3, 4, 5].map((rating) => (
+                          <button
+                            key={rating}
+                            type="button"
+                            aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`}
+                            aria-pressed={feedbackRating === rating}
+                            onClick={() => setFeedbackRating(rating)}
+                            className={`min-h-12 min-w-12 rounded-lg border-2 text-3xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/30 ${
+                              feedbackRating >= rating
+                                ? 'border-amber-700 bg-amber-50 text-amber-700'
+                                : 'border-slate-400 bg-white text-slate-500'
+                            }`}
+                          >
+                            ★
+                          </button>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <div>
+                      <label htmlFor="feedbackComment" className="mb-1 block font-semibold text-slate-800">
+                        Comment <span className="font-normal">(optional)</span>
+                      </label>
+                      <textarea
+                        id="feedbackComment"
+                        rows={3}
+                        maxLength={1000}
+                        value={feedbackComment}
+                        onChange={(event) => setFeedbackComment(event.target.value)}
+                        className={`${fieldClasses} py-3`}
+                        placeholder="Share anything that could help us improve."
+                      />
+                    </div>
+                    {feedbackError && (
+                      <p role="alert" className="rounded-lg border border-red-800 bg-red-50 px-4 py-3 font-semibold text-red-950">
+                        {feedbackError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={feedbackRating < 1 || isSubmittingFeedback}
+                      className="min-h-12 rounded-xl bg-green-800 px-5 py-3 font-extrabold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:bg-slate-500"
+                    >
+                      {isSubmittingFeedback ? 'Submitting feedback...' : 'Submit feedback'}
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            )}
           </div>
         </section>
 
@@ -611,6 +845,19 @@ export default function CrisisReportingDashboard() {
                     }`}
                   >
                     {feedback.message}
+                    {feedback.type === 'success' && submittedRequestId && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm">Request ID: {submittedRequestId}</span>
+                        <button
+                          type="button"
+                          onClick={handleCopyRequestId}
+                          className="rounded-md border border-green-900 px-3 py-1 text-sm font-extrabold underline hover:bg-green-100"
+                        >
+                          Copy ID
+                        </button>
+                        {copyMessage && <span className="text-sm font-semibold">{copyMessage}</span>}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -668,7 +915,7 @@ export default function CrisisReportingDashboard() {
             {[
               { n: 1, t: 'Tell us what happened', d: 'Share the help needed and select your location on the map.' },
               { n: 2, t: 'A coordinator reviews it', d: 'A person checks urgency and available options.' },
-              { n: 3, t: 'Track any updates', d: 'Use your private reference to see the demo status.' },
+              { n: 3, t: 'Track any updates', d: 'Use your request ID to see the latest status.' },
             ].map((s) => (
               <div className="flex" key={s.n}>
                 <div className="w-11 h-11 bg-[#0f4a66] text-white font-extrabold rounded-full flex items-center justify-center flex-shrink-0 mt-1">{s.n}</div>
@@ -733,7 +980,7 @@ export default function CrisisReportingDashboard() {
         <div className="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-8 gap-y-2 text-base font-bold text-slate-900">
           <a href="#shelters" className="py-2 underline hover:text-[#0f4a66]">Find a Shelter</a>
           <a href="#" className="py-2 underline hover:text-[#0f4a66]">View Safety Alerts</a>
-          <a href="#" className="py-2 underline hover:text-[#0f4a66]">Track My Request</a>
+          <a href="#track-request" className="py-2 underline hover:text-[#0f4a66]">Track My Request</a>
         </div>
       </nav>
 

@@ -42,6 +42,10 @@ public class AssistanceRequest
 
     public RequestStatus Status { get; set; } = RequestStatus.Pending;
 
+    public int? FeedbackRating { get; set; }
+    public string? FeedbackComment { get; set; }
+    public DateTime? FeedbackSubmittedAt { get; set; }
+
 
 
     public Guid? RequesterId { get; set; }
