@@ -163,7 +163,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpPut("/api/Requests/{id:guid}/status")]
-    [Authorize(Roles = "Coordinator,Volunteer")]
+    [Authorize(Roles = "Coordinator,FieldVolunteer")]
     public async Task<ActionResult<AssistanceRequest>> UpdateStatus(Guid id, [FromBody] string? status)
     {
         var request = await _context.AssistanceRequests.FindAsync(id);

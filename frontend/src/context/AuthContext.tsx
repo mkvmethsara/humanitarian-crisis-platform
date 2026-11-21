@@ -4,6 +4,7 @@ export interface AuthContextType {
   token: string | null;
   userRole: string;
   userEmail: string;
+  userId: string;
   login: (token: string) => void;
   logout: () => void;
 }
@@ -11,6 +12,7 @@ export interface AuthContextType {
 export interface AuthTokenState {
   role: string;
   email: string;
+  userId: string;
 }
 
 export const AuthContext = createContext<AuthContextType | null>(null);
@@ -52,8 +54,12 @@ export function getAuthStateFromToken(token: string | null): AuthTokenState | nu
       decodedToken.name ??
       decodedToken['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'];
     const email = typeof extractedEmail === 'string' ? extractedEmail : '';
+    const extractedUserId =
+      decodedToken.sub ??
+      decodedToken['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
+    const userId = typeof extractedUserId === 'string' ? extractedUserId : '';
 
-    return role && email ? { role, email } : null;
+    return role && email ? { role, email, userId } : null;
   } catch {
     return null;
   }

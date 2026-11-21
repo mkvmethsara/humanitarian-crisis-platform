@@ -18,8 +18,12 @@ axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('jwt');
-      window.location.assign('/login');
+      const publicRoutes = ['/', '/login', '/register'];
+      const hasActiveToken = Boolean(localStorage.getItem('jwt'));
+      if (hasActiveToken && !publicRoutes.includes(window.location.pathname)) {
+        localStorage.removeItem('jwt');
+        window.location.assign('/login');
+      }
     }
 
     return Promise.reject(error);

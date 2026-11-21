@@ -4,6 +4,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
 using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
@@ -115,6 +116,48 @@ var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
 {
+    using var scope = app.Services.CreateScope();
+    var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+
+    const string coordinatorEmail = "coordinator@humanaid.local";
+    const string coordinatorPassword = "Coord@1234!";
+
+    var coordinator = await context.Users.SingleOrDefaultAsync(user => user.Email == coordinatorEmail);
+    if (coordinator is null)
+    {
+        coordinator = new User
+        {
+            Email = coordinatorEmail,
+            UserName = coordinatorEmail,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(coordinatorPassword),
+            SecurityStamp = Guid.NewGuid().ToString(),
+            Role = UserRole.Coordinator,
+            IsActive = true
+        };
+
+        context.Users.Add(coordinator);
+        await context.SaveChangesAsync();
+    }
+    else
+    {
+        if (coordinator.Role != UserRole.Coordinator)
+        {
+            coordinator.Role = UserRole.Coordinator;
+            await context.SaveChangesAsync();
+        }
+    }
+
+    if (!await userManager.IsInRoleAsync(coordinator, nameof(UserRole.Coordinator)))
+    {
+        var roleResult = await userManager.AddToRoleAsync(coordinator, nameof(UserRole.Coordinator));
+        if (!roleResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Unable to assign the development Coordinator role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+        }
+    }
+
     app.UseSwagger();
     app.UseSwaggerUI();
 }
