@@ -8,7 +8,7 @@ namespace HumanitarianPlatform.API.Services;
 public class CrisisClassificationService : ICrisisClassificationService
 {
     private const double ConfidenceScore = 0.85;
-    private const int GeminiTimeoutSeconds = 10;
+    private const int GeminiTimeoutSeconds = 5;
 
     private static readonly string[] CriticalKeywords =
     [

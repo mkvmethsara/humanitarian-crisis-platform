@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HumanitarianPlatform.API.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace HumanitarianPlatform.Tests;
@@ -87,11 +90,110 @@ public class AdminAndRequestApiTests
         Assert.Equal("Resolved", requestJson.RootElement.GetProperty("status").GetString());
     }
 
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CreateRequest_WhenRecentActiveRequestHasSameContact_ReturnsConflictWithoutDuplicate()
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory.CreateClient();
+
+        var firstResponse = await SubmitRequest(
+            client,
+            "Flood at bridge",
+            "Flood",
+            6.9,
+            79.8,
+            " 555-0100 ");
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        var existingId = await ReadRequestId(firstResponse);
+
+        var duplicateResponse = await SubmitRequest(
+            client,
+            "Another report title",
+            "Flood",
+            7.2,
+            80.1,
+            "555-0100");
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+        using var conflictJson = JsonDocument.Parse(await duplicateResponse.Content.ReadAsStringAsync());
+        Assert.Equal(
+            existingId,
+            conflictJson.RootElement.GetProperty("existingRequestId").GetGuid());
+        Assert.Equal("Pending", conflictJson.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            "A similar active assistance request was already submitted recently.",
+            conflictJson.RootElement.GetProperty("message").GetString());
+        Assert.Equal(1, await GetAssistanceRequestCount(factory));
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CreateRequest_WhenRecentRequestMatchesNearbyTitle_ReturnsConflict()
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory.CreateClient();
+
+        var firstResponse = await SubmitRequest(client, "River rescue", "Flood", 6.9, 79.8, "111");
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+
+        var duplicateResponse = await SubmitRequest(client, "rIvEr ReScUe", "Flood", 6.9015, 79.8015, "222");
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+        Assert.Equal(1, await GetAssistanceRequestCount(factory));
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CreateRequest_WhenNotDuplicate_ReturnsCreatedAndPersistsBothRequests()
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory.CreateClient();
+
+        var firstResponse = await SubmitRequest(client, "Flood rescue", "Flood", 6.9, 79.8, "111");
+        var distinctResponse = await SubmitRequest(client, "Road injury", "Medical", 6.9, 79.8, "111");
+
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, distinctResponse.StatusCode);
+        Assert.Equal(2, await GetAssistanceRequestCount(factory));
+    }
+
     private static HttpClient CreateAuthenticatedClient(TestApiFactory factory, string role)
     {
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", TestApiFactory.CreateToken(role));
         return client;
+    }
+
+    private static Task<HttpResponseMessage> SubmitRequest(
+        HttpClient client,
+        string title,
+        string crisisType,
+        double latitude,
+        double longitude,
+        string? contactNumber) =>
+        client.PostAsJsonAsync("/api/AssistanceRequests", new
+        {
+            title,
+            description = "People need emergency assistance",
+            severity = "Low",
+            crisisType,
+            latitude,
+            longitude,
+            contactNumber
+        });
+
+    private static async Task<Guid> ReadRequestId(HttpResponseMessage response)
+    {
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("id").GetGuid();
+    }
+
+    private static async Task<int> GetAssistanceRequestCount(TestApiFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await context.AssistanceRequests.CountAsync();
     }
 }

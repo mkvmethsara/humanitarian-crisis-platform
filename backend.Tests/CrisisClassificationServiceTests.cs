@@ -60,6 +60,33 @@ public class CrisisClassificationServiceTests
         Assert.Equal("High", (await context.AiDecisionAuditLogs.SingleAsync()).AiRecommendation);
     }
 
+    [Fact]
+    public async Task ClassifySeverityAsync_FallsBackWhenGeminiRequestTimesOut()
+    {
+        await using var context = CreateContext();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Gemini:ApiKey"] = "test-key" })
+            .Build();
+        var handler = new SlowHttpMessageHandler();
+        using var httpClient = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+        var service = CreateService(context, configuration, httpClient);
+        var request = new AssistanceRequest
+        {
+            Title = "Flood report",
+            Description = "Flooding affected the eastern road",
+            CrisisType = "Flood"
+        };
+
+        var severity = await service.ClassifySeverityAsync(request).WaitAsync(TimeSpan.FromSeconds(7));
+
+        Assert.Equal(CrisisSeverity.High, severity);
+        Assert.True(handler.CancellationObserved);
+        Assert.Equal("High", (await context.AiDecisionAuditLogs.SingleAsync()).AiRecommendation);
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"CrisisClassification-{Guid.NewGuid():N}")
@@ -77,5 +104,27 @@ public class CrisisClassificationServiceTests
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+    }
+
+    private sealed class SlowHttpMessageHandler : HttpMessageHandler
+    {
+        public bool CancellationObserved { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                CancellationObserved = true;
+                throw;
+            }
+
+            throw new InvalidOperationException("The delay should only complete through cancellation.");
+        }
     }
 }
