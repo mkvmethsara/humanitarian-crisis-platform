@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
@@ -108,6 +109,72 @@ public class AssistanceRequestsController : ControllerBase
         await _context.SaveChangesAsync(cancellationToken);
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
+    }
+
+    [HttpGet("{id:guid}/track")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PublicAssistanceRequestTrackingDto>> TrackRequest(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var request = await _context.AssistanceRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (request is null)
+        {
+            return NotFound();
+        }
+
+        var createdAt = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .Where(log => log.AssistanceRequestId == id)
+            .OrderBy(log => log.CreatedAt)
+            .Select(log => (DateTime?)log.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Ok(new PublicAssistanceRequestTrackingDto(
+            request.Id,
+            request.Title,
+            request.CrisisType,
+            request.Status,
+            request.Severity,
+            createdAt,
+            request.FeedbackSubmittedAt.HasValue));
+    }
+
+    [HttpPost("{id:guid}/feedback")]
+    [AllowAnonymous]
+    public async Task<ActionResult> SubmitFeedback(
+        Guid id,
+        [FromBody] SubmitAssistanceRequestFeedbackDto dto,
+        CancellationToken cancellationToken)
+    {
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+
+        if (request is null)
+        {
+            return NotFound();
+        }
+
+        if (request.Status is not (RequestStatus.Resolved or RequestStatus.Closed))
+        {
+            return BadRequest("Feedback can only be submitted for resolved or closed requests.");
+        }
+
+        if (request.FeedbackSubmittedAt.HasValue)
+        {
+            return BadRequest("Feedback has already been submitted for this request.");
+        }
+
+        request.FeedbackRating = dto.Rating;
+        request.FeedbackComment = string.IsNullOrWhiteSpace(dto.Comment) ? null : dto.Comment.Trim();
+        request.FeedbackSubmittedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { message = "Thank you for your feedback.", feedbackSubmitted = true });
     }
 
     [HttpPut("{id:guid}/override-severity")]
@@ -338,3 +405,23 @@ public record CreateAssistanceRequestDto(
     double Longitude,
     string? ContactNumber = null
 );
+
+/// <summary>Public-safe status information for an assistance request.</summary>
+public sealed record PublicAssistanceRequestTrackingDto(
+    Guid Id,
+    string Title,
+    string CrisisType,
+    RequestStatus Status,
+    CrisisSeverity Severity,
+    DateTime? CreatedAt,
+    bool HasFeedback);
+
+/// <summary>Feedback submitted for a resolved or closed assistance request.</summary>
+public sealed record SubmitAssistanceRequestFeedbackDto
+{
+    [Range(1, 5)]
+    public int Rating { get; init; }
+
+    [StringLength(1000)]
+    public string? Comment { get; init; }
+}
