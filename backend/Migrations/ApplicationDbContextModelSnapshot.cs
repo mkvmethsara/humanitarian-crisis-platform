@@ -137,6 +137,31 @@ namespace HumanitarianPlatform.API.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.CrisisEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OperationalArea")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CrisisEvents");
+                });
+
             modelBuilder.Entity("HumanitarianPlatform.API.Models.InventoryItem", b =>
                 {
                     b.Property<string>("Id")
