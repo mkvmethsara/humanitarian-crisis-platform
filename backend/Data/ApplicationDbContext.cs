@@ -19,6 +19,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<Donation> Donations { get; set; }
     public DbSet<HouseholdProfile> HouseholdProfiles { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
+    public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
     public DbSet<PublicAlert> PublicAlerts { get; set; }
     public DbSet<ServiceCentre> ServiceCentres { get; set; }
@@ -182,5 +183,16 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
                 ContactNumber = "091-2234567",
                 IsOpen = false
             });
+
+        modelBuilder.Entity<ResourceTransaction>(entity =>
+        {
+            entity.HasKey(transaction => transaction.Id);
+            entity.Property(transaction => transaction.TransactionType)
+                .HasConversion<string>();
+            entity.HasOne(transaction => transaction.InventoryItem)
+                .WithMany()
+                .HasForeignKey(transaction => transaction.InventoryItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
