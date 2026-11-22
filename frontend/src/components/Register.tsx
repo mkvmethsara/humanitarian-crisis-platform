@@ -9,7 +9,7 @@ export default function Register() {
   const [contactNumber, setContactNumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'FieldVolunteer' | 'ShelterManager'>('FieldVolunteer');
+  const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager'>('Citizen');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -17,8 +17,13 @@ export default function Register() {
     event.preventDefault();
     setErrorMessage(null);
 
-    if (!fullName.trim() || !contactNumber.trim() || !email.trim() || !password) {
-      setErrorMessage('Please enter your full name, contact number, email, and password.');
+    if (!email.trim() || !password) {
+      setErrorMessage('Please enter your email and password.');
+      return;
+    }
+
+    if (role === 'FieldVolunteer' && (!fullName.trim() || !contactNumber.trim())) {
+      setErrorMessage('Please enter your full name and contact number.');
       return;
     }
 
@@ -70,7 +75,7 @@ export default function Register() {
         <h1 id='register-title' className='mb-3 text-3xl font-semibold text-slate-200'>
           Register
         </h1>
-        <p className='mb-6 text-slate-400'>Create a volunteer account to help coordinate crisis response.</p>
+        <p className='mb-6 text-slate-400'>Create an account to report crises or manage household information.</p>
 
         <form onSubmit={handleSubmit} className='grid gap-4 text-left'>
           <div>
@@ -85,7 +90,6 @@ export default function Register() {
               autoComplete='name'
               placeholder='Your full name'
               className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-              required
             />
           </div>
 
@@ -101,7 +105,6 @@ export default function Register() {
               autoComplete='tel'
               placeholder='Your contact number'
               className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-              required
             />
           </div>
 
@@ -146,12 +149,13 @@ export default function Register() {
               value={role}
               onChange={(event) => {
                 const selectedRole = event.target.value;
-                if (selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager') {
+                if (selectedRole === 'Citizen' || selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager') {
                   setRole(selectedRole);
                 }
               }}
               className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
             >
+              <option value='Citizen'>Citizen</option>
               <option value='FieldVolunteer'>FieldVolunteer</option>
               <option value='ShelterManager'>ShelterManager</option>
             </select>

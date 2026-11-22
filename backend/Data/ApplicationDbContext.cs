@@ -17,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<AiDecisionAuditLog> AiDecisionAuditLogs { get; set; }
     public DbSet<CrisisEvent> CrisisEvents { get; set; }
     public DbSet<Donation> Donations { get; set; }
+    public DbSet<HouseholdProfile> HouseholdProfiles { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
@@ -52,6 +53,13 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
                 Name = "FieldVolunteer",
                 NormalizedName = "FIELDVOLUNTEER",
                 ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10003"
+            },
+            new IdentityRole<Guid>
+            {
+                Id = Guid.Parse("d6fbbd28-cd40-4f4e-9af0-2a7af6a00004"),
+                Name = "Citizen",
+                NormalizedName = "CITIZEN",
+                ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10004"
             }
         };
 
@@ -62,6 +70,15 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             entity.HasOne(volunteer => volunteer.User)
                 .WithOne()
                 .HasForeignKey<Volunteer>(volunteer => volunteer.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<HouseholdProfile>(entity =>
+        {
+            entity.HasIndex(profile => profile.UserId).IsUnique();
+            entity.HasOne(profile => profile.User)
+                .WithOne()
+                .HasForeignKey<HouseholdProfile>(profile => profile.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
