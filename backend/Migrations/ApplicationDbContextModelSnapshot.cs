@@ -66,6 +66,15 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("EvidenceContentType")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EvidenceFileName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EvidenceFileUrl")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("FeedbackComment")
                         .HasColumnType("nvarchar(max)");
 
@@ -269,6 +278,9 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<int>("AllocatedQuantity")
+                        .HasColumnType("int");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -288,6 +300,10 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
@@ -334,6 +350,205 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsUnique();
 
                     b.ToTable("NotificationLogs");
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.PublicAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Region")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SafetyGuidance")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PublicAlerts");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("f6e3a900-1020-4b7d-9cb2-31e102000001"),
+                            CreatedAt = new DateTime(2026, 11, 20, 6, 30, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "National coordination seed",
+                            ExpiresAt = new DateTime(2099, 12, 31, 23, 59, 59, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Message = "Heavy rainfall may cause river overflow around Kelaniya and Colombo suburbs. Avoid flooded roads and remain alert to local warnings.",
+                            Region = "Kelani River basin, Colombo District",
+                            SafetyGuidance = "Move to higher ground if water approaches.\nDo not walk or drive through moving flood water.\nKeep medicines, identity documents, chargers and water in a ready bag.\nListen to Disaster Management Centre instructions.\nIf trapped, call 119 or 911 and share your exact location.",
+                            Severity = 1,
+                            Title = "Flood warning for low-lying areas near Kelani River"
+                        },
+                        new
+                        {
+                            Id = new Guid("f6e3a900-1020-4b7d-9cb2-31e102000002"),
+                            CreatedAt = new DateTime(2026, 11, 21, 5, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "National coordination seed",
+                            ExpiresAt = new DateTime(2099, 12, 31, 23, 59, 59, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Message = "Saturated slopes may be unstable in Badulla and Nuwara Eliya districts. Avoid roads below steep embankments.",
+                            Region = "Badulla and Nuwara Eliya Districts",
+                            SafetyGuidance = "Leave the area immediately if you hear cracking earth or see moving debris.\nMove to designated shelters on stable ground.\nDo not return until local authorities declare it safe.\nKeep children and older people away from unstable slopes.",
+                            Severity = 2,
+                            Title = "Landslide advisory for central hill areas"
+                        });
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.ResourceTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid?>("AssistanceRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InventoryItemId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("QuantityChanged")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.ToTable("ResourceTransactions");
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.ServiceCentre", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CentreType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContactNumber")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("bit");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OperatingHours")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ServiceCentres");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("5c3b5102-1020-4b7d-9cb2-31e102000001"),
+                            Address = "Colombo 10",
+                            CentreType = 0,
+                            ContactNumber = "011-2691111",
+                            IsOpen = true,
+                            Latitude = 6.9184999999999999,
+                            Longitude = 79.865099999999998,
+                            Name = "National Hospital of Sri Lanka Medical Desk",
+                            OperatingHours = "24 hours"
+                        },
+                        new
+                        {
+                            Id = new Guid("5c3b5102-1020-4b7d-9cb2-31e102000002"),
+                            Address = "Pettah Relief Centre, Colombo 11",
+                            CentreType = 1,
+                            ContactNumber = "011-2432000",
+                            IsOpen = true,
+                            Latitude = 6.9344000000000001,
+                            Longitude = 79.849999999999994,
+                            Name = "Colombo District Food Distribution Hub",
+                            OperatingHours = "08:00 - 18:00"
+                        },
+                        new
+                        {
+                            Id = new Guid("5c3b5102-1020-4b7d-9cb2-31e102000003"),
+                            Address = "Asgiriya Community Ground, Kandy",
+                            CentreType = 2,
+                            ContactNumber = "081-2221234",
+                            IsOpen = true,
+                            Latitude = 7.2935999999999996,
+                            Longitude = 80.641000000000005,
+                            Name = "Kandy Safe Water Point",
+                            OperatingHours = "07:00 - 20:00"
+                        },
+                        new
+                        {
+                            Id = new Guid("5c3b5102-1020-4b7d-9cb2-31e102000004"),
+                            Address = "Galle Municipal Grounds",
+                            CentreType = 3,
+                            ContactNumber = "091-2234567",
+                            IsOpen = false,
+                            Latitude = 6.0328999999999997,
+                            Longitude = 80.216800000000006,
+                            Name = "Galle Accessibility and Transport Hub",
+                            OperatingHours = "08:30 - 17:30"
+                        });
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.Shelter", b =>
@@ -781,6 +996,17 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.ResourceTransaction", b =>
+                {
+                    b.HasOne("HumanitarianPlatform.API.Models.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("InventoryItem");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.ShelterAllocation", b =>

@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -16,18 +17,73 @@ namespace HumanitarianPlatform.API.Controllers;
 [Authorize]
 public class AssistanceRequestsController : ControllerBase
 {
+    private const long MaxEvidenceFileSize = 5 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedEvidenceExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".pdf" };
+
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
     private readonly IEmailNotificationService _emailNotificationService;
+    private readonly IWebHostEnvironment _environment;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
         ICrisisClassificationService classificationService,
-        IEmailNotificationService emailNotificationService)
+        IEmailNotificationService emailNotificationService,
+        IWebHostEnvironment environment)
     {
         _context = context;
         _classificationService = classificationService;
         _emailNotificationService = emailNotificationService;
+        _environment = environment;
+    }
+
+    [HttpPost("evidence")]
+    [AllowAnonymous]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult> UploadEvidence(
+        [FromForm] IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest("A non-empty evidence file is required.");
+        }
+
+        if (file.Length > MaxEvidenceFileSize)
+        {
+            return BadRequest("Evidence files must be 5 MB or smaller.");
+        }
+
+        var clientFileName = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        var extension = Path.GetExtension(clientFileName);
+        if (!AllowedEvidenceExtensions.Contains(extension))
+        {
+            return BadRequest("Evidence files must be JPG, JPEG, PNG, WEBP, or PDF.");
+        }
+
+        var storedFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var uploadDirectory = Path.Combine(_environment.WebRootPath, "uploads", "evidence");
+        Directory.CreateDirectory(uploadDirectory);
+        var filePath = Path.Combine(uploadDirectory, storedFileName);
+
+        await using (var stream = new FileStream(
+            filePath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 81920,
+            useAsync: true))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        return Ok(new
+        {
+            fileUrl = $"/uploads/evidence/{storedFileName}",
+            fileName = clientFileName,
+            contentType = file.ContentType
+        });
     }
 
     [HttpPost]
@@ -100,6 +156,9 @@ public class AssistanceRequestsController : ControllerBase
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
             ContactNumber = dto.ContactNumber,
+            EvidenceFileUrl = dto.EvidenceFileUrl,
+            EvidenceFileName = dto.EvidenceFileName,
+            EvidenceContentType = dto.EvidenceContentType,
             Status = RequestStatus.Pending
         };
 
@@ -403,7 +462,10 @@ public record CreateAssistanceRequestDto(
     string CrisisType,
     double Latitude,
     double Longitude,
-    string? ContactNumber = null
+    string? ContactNumber = null,
+    string? EvidenceFileUrl = null,
+    string? EvidenceFileName = null,
+    string? EvidenceContentType = null
 );
 
 /// <summary>Public-safe status information for an assistance request.</summary>

@@ -19,7 +19,10 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<Donation> Donations { get; set; }
     public DbSet<HouseholdProfile> HouseholdProfiles { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
+    public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
+    public DbSet<PublicAlert> PublicAlerts { get; set; }
+    public DbSet<ServiceCentre> ServiceCentres { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
     public DbSet<ShelterAllocation> ShelterAllocations { get; set; }
     public DbSet<ShelterSupplyRequest> ShelterSupplyRequests { get; set; }
@@ -124,5 +127,94 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         modelBuilder.Entity<Donation>()
             .Property(donation => donation.Amount)
             .HasPrecision(18, 2);
+
+        modelBuilder.Entity<PublicAlert>().HasData(
+            new PublicAlert
+            {
+                Id = Guid.Parse("f6e3a900-1020-4b7d-9cb2-31e102000001"),
+                Title = "Flood warning for low-lying areas near Kelani River",
+                Message = "Heavy rainfall may cause river overflow around Kelaniya and Colombo suburbs. Avoid flooded roads and remain alert to local warnings.",
+                Severity = PublicAlertSeverity.Warning,
+                Region = "Kelani River basin, Colombo District",
+                SafetyGuidance = "Move to higher ground if water approaches.\nDo not walk or drive through moving flood water.\nKeep medicines, identity documents, chargers and water in a ready bag.\nListen to Disaster Management Centre instructions.\nIf trapped, call 119 or 911 and share your exact location.",
+                IsActive = true,
+                CreatedBy = "National coordination seed",
+                CreatedAt = new DateTime(2026, 11, 20, 6, 30, 0, DateTimeKind.Utc),
+                ExpiresAt = new DateTime(2099, 12, 31, 23, 59, 59, DateTimeKind.Utc)
+            },
+            new PublicAlert
+            {
+                Id = Guid.Parse("f6e3a900-1020-4b7d-9cb2-31e102000002"),
+                Title = "Landslide advisory for central hill areas",
+                Message = "Saturated slopes may be unstable in Badulla and Nuwara Eliya districts. Avoid roads below steep embankments.",
+                Severity = PublicAlertSeverity.Critical,
+                Region = "Badulla and Nuwara Eliya Districts",
+                SafetyGuidance = "Leave the area immediately if you hear cracking earth or see moving debris.\nMove to designated shelters on stable ground.\nDo not return until local authorities declare it safe.\nKeep children and older people away from unstable slopes.",
+                IsActive = true,
+                CreatedBy = "National coordination seed",
+                CreatedAt = new DateTime(2026, 11, 21, 5, 0, 0, DateTimeKind.Utc),
+                ExpiresAt = new DateTime(2099, 12, 31, 23, 59, 59, DateTimeKind.Utc)
+            });
+
+        modelBuilder.Entity<ServiceCentre>().HasData(
+            new ServiceCentre
+            {
+                Id = Guid.Parse("5c3b5102-1020-4b7d-9cb2-31e102000001"),
+                Name = "National Hospital of Sri Lanka Medical Desk",
+                CentreType = ServiceCentreType.MedicalClinic,
+                Address = "Colombo 10",
+                Latitude = 6.9185,
+                Longitude = 79.8651,
+                OperatingHours = "24 hours",
+                ContactNumber = "011-2691111",
+                IsOpen = true
+            },
+            new ServiceCentre
+            {
+                Id = Guid.Parse("5c3b5102-1020-4b7d-9cb2-31e102000002"),
+                Name = "Colombo District Food Distribution Hub",
+                CentreType = ServiceCentreType.FoodDistribution,
+                Address = "Pettah Relief Centre, Colombo 11",
+                Latitude = 6.9344,
+                Longitude = 79.8500,
+                OperatingHours = "08:00 - 18:00",
+                ContactNumber = "011-2432000",
+                IsOpen = true
+            },
+            new ServiceCentre
+            {
+                Id = Guid.Parse("5c3b5102-1020-4b7d-9cb2-31e102000003"),
+                Name = "Kandy Safe Water Point",
+                CentreType = ServiceCentreType.WaterPoint,
+                Address = "Asgiriya Community Ground, Kandy",
+                Latitude = 7.2936,
+                Longitude = 80.6410,
+                OperatingHours = "07:00 - 20:00",
+                ContactNumber = "081-2221234",
+                IsOpen = true
+            },
+            new ServiceCentre
+            {
+                Id = Guid.Parse("5c3b5102-1020-4b7d-9cb2-31e102000004"),
+                Name = "Galle Accessibility and Transport Hub",
+                CentreType = ServiceCentreType.AccessibilityHub,
+                Address = "Galle Municipal Grounds",
+                Latitude = 6.0329,
+                Longitude = 80.2168,
+                OperatingHours = "08:30 - 17:30",
+                ContactNumber = "091-2234567",
+                IsOpen = false
+            });
+
+        modelBuilder.Entity<ResourceTransaction>(entity =>
+        {
+            entity.HasKey(transaction => transaction.Id);
+            entity.Property(transaction => transaction.TransactionType)
+                .HasConversion<string>();
+            entity.HasOne(transaction => transaction.InventoryItem)
+                .WithMany()
+                .HasForeignKey(transaction => transaction.InventoryItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

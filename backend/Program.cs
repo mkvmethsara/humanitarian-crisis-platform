@@ -117,6 +117,11 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+var webRoot = app.Environment.WebRootPath
+    ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "evidence"));
+app.Environment.WebRootPath = webRoot;
+
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
@@ -169,6 +174,7 @@ if (Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
 {
     app.UseHttpsRedirection();
 }
+app.UseStaticFiles();
 app.UseCors(policy =>
 {
     policy.WithOrigins("http://localhost:5173")
