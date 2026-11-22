@@ -73,6 +73,23 @@ public class DonationsController : ControllerBase
             donorUserId = parsedDonorId;
         }
 
+        var isAuthenticated = donorUserId.HasValue;
+        var cleanEmail = IsValidContactEmail(request.DonorEmail);
+        var missingContact = !isAuthenticated && (string.IsNullOrWhiteSpace(request.DonorEmail) || !cleanEmail);
+        var duplicate = await _context.Donations.AnyAsync(donation =>
+            donation.CreatedAt >= DateTime.UtcNow.AddMinutes(-5) &&
+            (!string.IsNullOrWhiteSpace(request.DonorEmail)
+                ? donation.DonorEmail != null && donation.DonorEmail.ToLower() == request.DonorEmail!.Trim().ToLower()
+                : donation.DonorName.ToLower() == request.DonorName.Trim().ToLower()),
+            cancellationToken);
+        var reasons = new List<string>();
+        if (isMonetary && request.Amount > 500000m)
+            reasons.Add("Single monetary pledge exceeds LKR 500,000");
+        if (duplicate)
+            reasons.Add("Rapid duplicate pledge from the same donor within 5 minutes");
+        if (missingContact)
+            reasons.Add("Unauthenticated pledge has missing or invalid contact email");
+
         var donation = new Donation
         {
             DonorName = request.DonorName.Trim(),
@@ -85,7 +102,10 @@ public class DonationsController : ControllerBase
             CampaignId = request.CampaignId,
             Category = category,
             Status = "Pledged",
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            IsFlagged = reasons.Count > 0,
+            ReviewStatus = reasons.Count > 0 ? "PendingReview" : "None",
+            FlagReason = reasons.Count > 0 ? string.Join("; ", reasons) : null
         };
 
         _context.Donations.Add(donation);
@@ -231,6 +251,211 @@ public class DonationsController : ControllerBase
         return Ok(ToResponse(donation));
     }
 
+    [HttpPost("{id:guid}/flag")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<ActionResult<DonationResponse>> FlagDonation(
+        Guid id,
+        [FromBody] DonationFlagRequest request,
+        CancellationToken cancellationToken)
+    {
+        var donation = await _context.Donations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (donation is null) return NotFound();
+
+        donation.IsFlagged = true;
+        donation.FlagReason = string.IsNullOrWhiteSpace(request.Reason)
+            ? "Manually flagged for coordinator review"
+            : request.Reason.Trim();
+        donation.ReviewStatus = "PendingReview";
+
+        _context.AuditLogs.Add(CreateReviewAuditLog(
+            $"Donation manually flagged: {donation.DonorName}",
+            donation.ReviewStatus,
+            donation.FlagReason));
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(ToResponse(donation));
+    }
+
+    [HttpPost("{id:guid}/review")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<ActionResult<DonationResponse>> ReviewDonation(
+        Guid id,
+        [FromBody] DonationReviewRequest request,
+        CancellationToken cancellationToken)
+    {
+        var donation = await _context.Donations.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (donation is null) return NotFound();
+        if (!donation.IsFlagged)
+            return BadRequest("Only flagged donations or allocations can be reviewed.");
+
+        var status = request.ReviewStatus.Trim();
+        if (!status.Equals("Cleared", StringComparison.OrdinalIgnoreCase) &&
+            !status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest("Review status must be Cleared or Rejected.");
+        }
+
+        donation.ReviewStatus = status.Equals("Cleared", StringComparison.OrdinalIgnoreCase)
+            ? "Cleared"
+            : "Rejected";
+        donation.ReviewNotes = string.IsNullOrWhiteSpace(request.ReviewNotes)
+            ? null
+            : request.ReviewNotes.Trim();
+        donation.ReviewedBy = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? User.Identity?.Name
+            ?? string.Empty;
+        donation.ReviewedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(CreateReviewAuditLog(
+            $"Donation review completed: {donation.DonorName}",
+            "PendingReview",
+            $"{donation.ReviewStatus}; {donation.ReviewNotes ?? "No notes"}"));
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(ToResponse(donation));
+    }
+
+    [HttpGet("transparency-report")]
+    [AllowAnonymous]
+    public async Task<ActionResult<TransparencyReportResponse>> GetTransparencyReport(
+        [FromQuery] int? campaignId,
+        CancellationToken cancellationToken)
+    {
+        var allCampaigns = await _context.Campaigns
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        var allDonations = await _context.Donations
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        var allExpenditures = await _context.Expenditures
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var campaigns = campaignId.HasValue
+            ? allCampaigns.Where(campaign => campaign.Id == campaignId.Value).ToList()
+            : allCampaigns;
+        var campaignIds = campaigns.Select(campaign => campaign.Id).ToHashSet();
+
+        var validDonations = allDonations
+            .Where(donation => !string.Equals(donation.ReviewStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+            .Where(donation => !campaignId.HasValue ||
+                               donation.CampaignId == campaignId.Value)
+            .ToList();
+        var validExpenditures = allExpenditures
+            .Where(expenditure => !string.Equals(expenditure.ReviewStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+            .Where(expenditure => !campaignId.HasValue || campaignIds.Contains(expenditure.CampaignId))
+            .ToList();
+
+        static bool IsReceived(Donation donation) =>
+            donation.Status.Equals("Received", StringComparison.OrdinalIgnoreCase) ||
+            donation.Status.Equals("Allocated", StringComparison.OrdinalIgnoreCase);
+
+        var materialReceived = validDonations
+            .Where(donation => donation.DonationType.Equals("Supply", StringComparison.OrdinalIgnoreCase))
+            .Where(IsReceived)
+            .Sum(donation => donation.Quantity ?? 0);
+        var allocated = validDonations
+            .Where(donation => donation.Status.Equals("Allocated", StringComparison.OrdinalIgnoreCase))
+            .Sum(donation => donation.AllocatedAmount ?? 0m);
+
+        var campaignSummaries = campaigns.Select(campaign =>
+        {
+            var campaignDonations = allDonations
+                .Where(donation => donation.CampaignId == campaign.Id)
+                .ToList();
+            var rejectedRaised = campaignDonations
+                .Where(donation => string.Equals(donation.ReviewStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                .Where(donation => donation.DonationType.Equals("Monetary", StringComparison.OrdinalIgnoreCase))
+                .Where(IsReceived)
+                .Sum(donation => donation.Amount ?? 0m);
+            var raised = campaign.RaisedAmount - rejectedRaised;
+            var campaignAllocated = campaignDonations
+                .Where(donation => !string.Equals(donation.ReviewStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                .Where(donation => donation.Status.Equals("Allocated", StringComparison.OrdinalIgnoreCase))
+                .Sum(donation => donation.AllocatedAmount ?? 0m);
+            var spent = validExpenditures
+                .Where(expenditure => expenditure.CampaignId == campaign.Id)
+                .Sum(expenditure => expenditure.Amount);
+            var available = raised - spent;
+            var utilization = raised > 0m
+                ? Math.Round(spent / raised * 100m, 2)
+                : 0m;
+
+            return new CampaignTransparencySummary(
+                campaign.Id,
+                campaign.Title,
+                campaign.TargetAmount,
+                raised,
+                campaignAllocated,
+                spent,
+                available,
+                utilization);
+        }).ToList();
+
+        var campaignRaised = campaigns.Sum(campaign =>
+        {
+            var rejectedRaised = allDonations
+                .Where(donation => donation.CampaignId == campaign.Id)
+                .Where(donation => string.Equals(donation.ReviewStatus, "Rejected", StringComparison.OrdinalIgnoreCase))
+                .Where(donation => donation.DonationType.Equals("Monetary", StringComparison.OrdinalIgnoreCase))
+                .Where(IsReceived)
+                .Sum(donation => donation.Amount ?? 0m);
+            return campaign.RaisedAmount - rejectedRaised;
+        });
+        var uncampaignedMonetary = validDonations
+            .Where(donation => !donation.CampaignId.HasValue)
+            .Where(donation => donation.DonationType.Equals("Monetary", StringComparison.OrdinalIgnoreCase))
+            .Where(IsReceived)
+            .Sum(donation => donation.Amount ?? 0m);
+        var totalMonetaryReceived = campaignRaised + uncampaignedMonetary;
+        var unallocated = totalMonetaryReceived - allocated;
+        if (unallocated < 0m)
+        {
+            unallocated = 0m;
+        }
+
+        var categoryBreakdown = validExpenditures
+            .GroupBy(expenditure =>
+                string.IsNullOrWhiteSpace(expenditure.Category)
+                    ? "Operations"
+                    : expenditure.Category)
+            .Select(group => new TransparencyCategorySummary(
+                group.Key,
+                group.Sum(expenditure => expenditure.Amount)))
+            .OrderByDescending(item => item.Amount)
+            .ToList();
+
+        return Ok(new TransparencyReportResponse(
+            totalMonetaryReceived,
+            materialReceived,
+            allocated,
+            unallocated,
+            categoryBreakdown,
+            campaignSummaries));
+    }
+
+    private async Task<decimal> RejectedCampaignTotalAsync(int campaignId, CancellationToken cancellationToken)
+    {
+        return await _context.Donations.AsNoTracking()
+            .Where(donation => donation.CampaignId == campaignId &&
+                               donation.ReviewStatus.Equals("Rejected") &&
+                               donation.DonationType.Equals("Monetary"))
+            .SumAsync(donation => (decimal?)donation.Amount, cancellationToken) ?? 0m;
+    }
+
+    private AuditLog CreateReviewAuditLog(string action, string oldValue, string newValue) =>
+        new()
+        {
+            AssistanceRequestId = Guid.Empty,
+            Action = action,
+            OldValue = oldValue,
+            NewValue = newValue,
+            UserEmail = User.FindFirstValue(ClaimTypes.Email)
+                ?? User.FindFirstValue("email")
+                ?? User.Identity?.Name
+                ?? string.Empty,
+            Timestamp = DateTime.UtcNow
+        };
+
     [HttpGet("my")]
     [Authorize(Roles = "Donor")]
     public async Task<ActionResult<IReadOnlyList<DonationResponse>>> GetMyDonations(
@@ -266,6 +491,32 @@ public class DonationsController : ControllerBase
             donation.AllocatedTargetType,
             donation.AllocatedTargetName,
             donation.AllocatedAmount,
+            donation.IsFlagged,
+            donation.FlagReason,
+            donation.ReviewStatus,
+            donation.ReviewedBy,
+            donation.ReviewedAt.HasValue
+                ? new DateTimeOffset(DateTime.SpecifyKind(donation.ReviewedAt.Value, DateTimeKind.Utc))
+                : null,
+            donation.ReviewNotes,
             donation.Status,
             new DateTimeOffset(DateTime.SpecifyKind(donation.CreatedAt, DateTimeKind.Utc)));
+
+    private static bool IsValidContactEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        var value = email.Trim();
+        if (value.Contains("example.invalid", StringComparison.OrdinalIgnoreCase) ||
+            value.Contains("placeholder", StringComparison.OrdinalIgnoreCase))
+            return false;
+        try
+        {
+            var address = new System.Net.Mail.MailAddress(value);
+            return string.Equals(address.Address, value, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

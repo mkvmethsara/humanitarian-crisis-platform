@@ -32,6 +32,18 @@ public class Donation
 
     public decimal? AllocatedAmount { get; set; }
 
+    public bool IsFlagged { get; set; }
+
+    public string? FlagReason { get; set; }
+
+    public string ReviewStatus { get; set; } = "None";
+
+    public string? ReviewedBy { get; set; }
+
+    public DateTime? ReviewedAt { get; set; }
+
+    public string? ReviewNotes { get; set; }
+
     public string Status { get; set; } = "Pledged";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

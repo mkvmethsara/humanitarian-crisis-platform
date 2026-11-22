@@ -212,6 +212,18 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         modelBuilder.Entity<Expenditure>()
             .Property(expenditure => expenditure.Amount)
             .HasPrecision(18, 2);
+        modelBuilder.Entity<Donation>()
+            .Property(donation => donation.ReviewStatus)
+            .HasDefaultValue("None");
+        modelBuilder.Entity<Donation>()
+            .Property(donation => donation.IsFlagged)
+            .HasDefaultValue(false);
+        modelBuilder.Entity<Expenditure>()
+            .Property(expenditure => expenditure.ReviewStatus)
+            .HasDefaultValue("None");
+        modelBuilder.Entity<Expenditure>()
+            .Property(expenditure => expenditure.IsFlagged)
+            .HasDefaultValue(false);
 
         modelBuilder.Entity<Donation>(entity =>
         {
