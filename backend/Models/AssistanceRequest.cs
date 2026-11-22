@@ -42,6 +42,16 @@ public class AssistanceRequest
 
     public RequestStatus Status { get; set; } = RequestStatus.Pending;
 
+    public string? AssignmentStatus { get; set; }
+
+    public DateTime? AcceptedAt { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    public string? CompletionNotes { get; set; }
+
+    public decimal? HoursLogged { get; set; }
+
     public int? FeedbackRating { get; set; }
     public string? FeedbackComment { get; set; }
     public DateTime? FeedbackSubmittedAt { get; set; }

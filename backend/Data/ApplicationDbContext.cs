@@ -127,6 +127,9 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
 
             entity.Property(a => a.RowVersion)
                 .IsRowVersion();
+
+            entity.Property(a => a.HoursLogged)
+                .HasPrecision(18, 2);
         });
 
         modelBuilder.Entity<NotificationLog>()

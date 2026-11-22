@@ -33,6 +33,20 @@ interface CriticalRequest {
   severity: number;
 }
 
+interface VolunteerActivity {
+  volunteerId: number;
+  volunteerName: string;
+  totalMissionsCompleted: number;
+  totalHoursLogged: number;
+  completedMissions: {
+    id: string;
+    title: string;
+    completionNotes: string | null;
+    completedAt: string;
+    hoursLogged: number | null;
+  }[];
+}
+
 const initialFormData: VolunteerFormData = {
   FullName: '',
   ContactNumber: '',
@@ -54,6 +68,10 @@ export default function VolunteerDashboard() {
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
   const [isVerifyingId, setIsVerifyingId] = useState<number | null>(null);
+  const [activityVolunteer, setActivityVolunteer] = useState<Volunteer | null>(null);
+  const [volunteerActivity, setVolunteerActivity] = useState<VolunteerActivity | null>(null);
+  const [isLoadingActivity, setIsLoadingActivity] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
 
   const fetchVolunteers = useCallback(async () => {
     try {
@@ -99,6 +117,24 @@ export default function VolunteerDashboard() {
 
   const handleViewDetails = (volunteer: Volunteer) => {
     setSelectedVolunteer(volunteer);
+  };
+
+  const handleViewActivityHistory = async (volunteer: Volunteer) => {
+    setActivityVolunteer(volunteer);
+    setVolunteerActivity(null);
+    setActivityError(null);
+    setIsLoadingActivity(true);
+    try {
+      const response = await axiosClient.get<VolunteerActivity>(
+        `${volunteersEndpoint}/${volunteer.id}/activity`,
+      );
+      setVolunteerActivity(response.data);
+    } catch (error: unknown) {
+      console.error('Unable to load volunteer activity history:', error);
+      setActivityError('Unable to load activity history. Please try again.');
+    } finally {
+      setIsLoadingActivity(false);
+    }
   };
 
   const handleToggleVerification = async (volunteer: Volunteer) => {
@@ -556,7 +592,7 @@ export default function VolunteerDashboard() {
                             </td>
 
                             <td className="px-6 py-4 text-right">
-                              <div className="inline-flex items-center gap-3">
+                              <div className="inline-flex flex-col items-end gap-2">
                                 <button
                                   type="button"
                                   disabled={isVerifyingId === volunteer.id}
@@ -574,6 +610,13 @@ export default function VolunteerDashboard() {
                                 >
                                   <span>Details</span>
                                   <span aria-hidden="true">&rarr;</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleViewActivityHistory(volunteer)}
+                                  className="text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
+                                >
+                                  View Activity History
                                 </button>
                               </div>
                             </td>
@@ -800,6 +843,78 @@ export default function VolunteerDashboard() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+        {activityVolunteer && (
+          <div className="fixed inset-0 z-[1050] flex justify-end bg-black/60 backdrop-blur-sm">
+            <aside
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="volunteer-activity-heading"
+              className="ha-card flex h-full w-full max-w-xl flex-col shadow-2xl"
+            >
+              <header className="flex items-start justify-between gap-4 border-b border-[var(--line)] p-6">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wider tx-muted">Volunteer activity</p>
+                  <h2 id="volunteer-activity-heading" className="mt-1 text-lg font-semibold tx-head">
+                    {activityVolunteer.fullName}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivityVolunteer(null)}
+                  className="btn-ghost rounded-lg px-3 py-2 text-xs font-medium"
+                >
+                  Close
+                </button>
+              </header>
+              <div className="ops-scroll flex-1 space-y-5 overflow-y-auto p-6">
+                {isLoadingActivity && <p role="status" className="text-sm tx-muted">Loading activity history...</p>}
+                {activityError && <p role="alert" className="text-sm text-red-500">{activityError}</p>}
+                {volunteerActivity && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide tx-muted">Missions completed</p>
+                        <p className="mt-2 text-2xl font-semibold tx-head">{volunteerActivity.totalMissionsCompleted}</p>
+                      </article>
+                      <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                        <p className="text-xs font-medium uppercase tracking-wide tx-muted">Hours logged</p>
+                        <p className="mt-2 text-2xl font-semibold tx-head">
+                          {Number(volunteerActivity.totalHoursLogged).toFixed(1)}
+                        </p>
+                      </article>
+                    </div>
+                    {volunteerActivity.completedMissions.length === 0 ? (
+                      <p className="rounded-xl border border-[var(--line)] p-5 text-sm tx-muted">
+                        No completed missions recorded.
+                      </p>
+                    ) : (
+                      <ol className="space-y-3">
+                        {volunteerActivity.completedMissions.map((mission) => (
+                          <li key={mission.id} className="ha-card rounded-xl border border-[var(--line)] p-4">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <h3 className="text-sm font-semibold tx-head">{mission.title}</h3>
+                                <p className="mt-1 text-xs tx-muted">
+                                  {new Date(mission.completedAt).toLocaleString()}
+                                </p>
+                              </div>
+                              <span className="ha-pill pill-green shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
+                                {(mission.hoursLogged ?? 0).toFixed(1)} hours
+                              </span>
+                            </div>
+                            <p className="mt-3 whitespace-pre-wrap text-sm tx-body">
+                              {mission.completionNotes || 'No completion notes provided.'}
+                            </p>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </>
+                )}
+              </div>
+            </aside>
           </div>
         )}
       </main>

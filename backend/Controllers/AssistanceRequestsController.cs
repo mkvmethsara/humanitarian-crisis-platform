@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Models;
@@ -349,10 +350,12 @@ public class AssistanceRequestsController : ControllerBase
 
         request.VolunteerId = volunteerUserId;
         request.Status = RequestStatus.Assigned;
-        if (volunteer is not null)
-        {
-            volunteer.IsAvailable = false;
-        }
+        request.AssignmentStatus = "PendingAcceptance";
+        request.AcceptedAt = null;
+        request.CompletedAt = null;
+        request.CompletionNotes = null;
+        request.HoursLogged = null;
+        volunteer.IsAvailable = false;
         volunteerUser.IsAvailable = false;
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -371,11 +374,119 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
 
+    [HttpPost("{id:guid}/accept")]
+    [Authorize(Roles = "FieldVolunteer")]
+    public async Task<ActionResult<AssistanceRequest>> AcceptAssignment(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var volunteerUserId))
+        {
+            return Unauthorized();
+        }
+
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return NotFound();
+        }
+
+        if (request.VolunteerId != volunteerUserId)
+        {
+            return Forbid();
+        }
+
+        if (request.AssignmentStatus != "PendingAcceptance")
+        {
+            return Conflict("This task is no longer waiting for acceptance.");
+        }
+
+        var acceptedAt = DateTime.UtcNow;
+        request.AssignmentStatus = "Accepted";
+        request.AcceptedAt = acceptedAt;
+        request.Status = RequestStatus.Acknowledged;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "VolunteerTaskAccepted",
+            OldValue = "PendingAcceptance",
+            NewValue = "Accepted",
+            UserEmail = CurrentActorEmail(),
+            Timestamp = acceptedAt
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(request);
+    }
+
+    [HttpPost("{id:guid}/decline")]
+    [Authorize(Roles = "FieldVolunteer")]
+    public async Task<ActionResult<AssistanceRequest>> DeclineAssignment(
+        Guid id,
+        [FromBody] DeclineVolunteerTaskRequest declineRequest,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var volunteerUserId))
+        {
+            return Unauthorized();
+        }
+
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return NotFound();
+        }
+
+        if (request.VolunteerId != volunteerUserId)
+        {
+            return Forbid();
+        }
+
+        if (request.AssignmentStatus != "PendingAcceptance")
+        {
+            return Conflict("Only tasks waiting for acceptance can be declined.");
+        }
+
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(item => item.UserId == volunteerUserId, cancellationToken);
+        var volunteerUser = await _context.Users
+            .FirstOrDefaultAsync(item => item.Id == volunteerUserId, cancellationToken);
+        if (volunteer is null || volunteerUser is null)
+        {
+            return BadRequest("The assigned volunteer profile could not be found.");
+        }
+
+        var reason = declineRequest.Reason.Trim();
+        var declinedAt = DateTime.UtcNow;
+        request.VolunteerId = null;
+        request.AssignmentStatus = "Declined";
+        request.AcceptedAt = null;
+        request.Status = RequestStatus.Pending;
+        volunteer.IsAvailable = true;
+        volunteerUser.IsAvailable = true;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "VolunteerTaskDeclined",
+            OldValue = "PendingAcceptance",
+            NewValue = $"Declined: {reason}",
+            UserEmail = CurrentActorEmail(),
+            Timestamp = declinedAt
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(request);
+    }
+
     [HttpPut("/api/Requests/{id:guid}/status")]
     [Authorize(Roles = "Coordinator,FieldVolunteer")]
     public async Task<ActionResult<AssistanceRequest>> UpdateStatus(
         Guid id,
-        [FromBody] string? status,
+        [FromBody] JsonElement statusUpdate,
         CancellationToken cancellationToken)
     {
         var request = await _context.AssistanceRequests
@@ -383,6 +494,16 @@ public class AssistanceRequestsController : ControllerBase
         if (request == null)
         {
             return NotFound();
+        }
+
+        if (!TryReadStatusUpdate(
+                statusUpdate,
+                out var status,
+                out var completionNotes,
+                out var hoursLogged,
+                out var validationError))
+        {
+            return BadRequest(validationError);
         }
 
         if (string.IsNullOrWhiteSpace(status))
@@ -401,9 +522,40 @@ public class AssistanceRequestsController : ControllerBase
             return BadRequest("Status must be Acknowledged, EnRoute, Resolved, or Closed.");
         }
 
+        var isFieldVolunteer = User.IsInRole("FieldVolunteer");
+        if (isFieldVolunteer)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(userId, out var volunteerUserId))
+            {
+                return Unauthorized();
+            }
+
+            if (request.VolunteerId != volunteerUserId)
+            {
+                return Forbid();
+            }
+
+            if (parsedStatus is RequestStatus.Acknowledged)
+            {
+                return BadRequest("Use the task acceptance action to acknowledge an assignment.");
+            }
+
+            if ((parsedStatus is RequestStatus.EnRoute or RequestStatus.Resolved) &&
+                request.AssignmentStatus != "Accepted")
+            {
+                return Conflict("Accept the task before updating its progress.");
+            }
+        }
+
         if (parsedStatus is RequestStatus.Closed && !User.IsInRole("Coordinator"))
         {
             return Forbid();
+        }
+
+        if (hoursLogged is < 0)
+        {
+            return BadRequest("Hours logged cannot be negative.");
         }
 
         User? requester = null;
@@ -415,6 +567,16 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         request.Status = parsedStatus;
+
+        if (parsedStatus is RequestStatus.Resolved)
+        {
+            request.AssignmentStatus = "Completed";
+            request.CompletedAt = DateTime.UtcNow;
+            request.CompletionNotes = string.IsNullOrWhiteSpace(completionNotes)
+                ? null
+                : completionNotes.Trim();
+            request.HoursLogged = hoursLogged;
+        }
 
         if (parsedStatus is RequestStatus.Resolved or RequestStatus.Closed &&
             request.VolunteerId.HasValue)
@@ -453,6 +615,78 @@ public class AssistanceRequestsController : ControllerBase
 
         return Ok(request);
     }
+
+    private bool TryReadStatusUpdate(
+        JsonElement statusUpdate,
+        out string? status,
+        out string? completionNotes,
+        out decimal? hoursLogged,
+        out string? validationError)
+    {
+        status = null;
+        completionNotes = null;
+        hoursLogged = null;
+        validationError = null;
+
+        if (statusUpdate.ValueKind == JsonValueKind.String)
+        {
+            status = statusUpdate.GetString();
+            return true;
+        }
+
+        if (statusUpdate.ValueKind != JsonValueKind.Object)
+        {
+            validationError = "Status must be a string or an object containing a status property.";
+            return false;
+        }
+
+        foreach (var property in statusUpdate.EnumerateObject())
+        {
+            if (property.Name.Equals("status", StringComparison.OrdinalIgnoreCase))
+            {
+                if (property.Value.ValueKind != JsonValueKind.String)
+                {
+                    validationError = "Status must be a string.";
+                    return false;
+                }
+
+                status = property.Value.GetString();
+            }
+            else if (property.Name.Equals("completionNotes", StringComparison.OrdinalIgnoreCase))
+            {
+                if (property.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                {
+                    validationError = "Completion notes must be a string or null.";
+                    return false;
+                }
+
+                completionNotes = property.Value.ValueKind == JsonValueKind.String
+                    ? property.Value.GetString()
+                    : null;
+            }
+            else if (property.Name.Equals("hoursLogged", StringComparison.OrdinalIgnoreCase))
+            {
+                if (property.Value.ValueKind == JsonValueKind.Number &&
+                    property.Value.TryGetDecimal(out var parsedHours))
+                {
+                    hoursLogged = parsedHours;
+                }
+                else if (property.Value.ValueKind != JsonValueKind.Null)
+                {
+                    validationError = "Hours logged must be a number or null.";
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private string CurrentActorEmail() =>
+        User.FindFirstValue(ClaimTypes.Email)
+        ?? User.FindFirstValue(JwtRegisteredClaimNames.Email)
+        ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? string.Empty;
 
     [HttpGet]
     public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests()

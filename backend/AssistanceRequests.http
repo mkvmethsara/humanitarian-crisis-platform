@@ -1,5 +1,6 @@
 @baseUrl = http://localhost:5129
 @requestId = 00000000-0000-0000-0000-000000000001
+@fieldVolunteerToken = replace-with-field-volunteer-jwt
 
 ### Publicly track a request (replace requestId with the ID returned by SOS submission)
 GET {{baseUrl}}/api/assistancerequests/{{requestId}}/track
@@ -24,3 +25,27 @@ Content-Type: application/json
 
 ### Unknown request returns 404 Not Found
 GET {{baseUrl}}/api/assistancerequests/00000000-0000-0000-0000-000000000002/track
+
+### Accept a task assigned to the signed-in volunteer
+POST {{baseUrl}}/api/assistancerequests/{{requestId}}/accept
+Authorization: Bearer {{fieldVolunteerToken}}
+
+### Decline a task and return it to the coordinator queue
+POST {{baseUrl}}/api/assistancerequests/{{requestId}}/decline
+Authorization: Bearer {{fieldVolunteerToken}}
+Content-Type: application/json
+
+{
+  "reason": "Unavailable during this shift."
+}
+
+### Complete an accepted task with completion details
+PUT {{baseUrl}}/api/Requests/{{requestId}}/status
+Authorization: Bearer {{fieldVolunteerToken}}
+Content-Type: application/json
+
+{
+  "status": "Resolved",
+  "completionNotes": "Delivered supplies and checked the household.",
+  "hoursLogged": 2.5
+}

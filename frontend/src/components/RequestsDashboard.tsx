@@ -28,6 +28,11 @@ interface AssistanceRequest {
   evidenceContentType?: string | null;
   volunteerId?: string | null;
   status?: number | string;
+  assignmentStatus?: string | null;
+  acceptedAt?: string | null;
+  completedAt?: string | null;
+  completionNotes?: string | null;
+  hoursLogged?: number | null;
 }
 
 const resolveEvidenceUrl = (fileUrl: string) =>
@@ -52,6 +57,20 @@ interface VolunteerProfile {
   availableShift: string | null;
   latitude: number;
   longitude: number;
+}
+
+interface VolunteerActivity {
+  volunteerId: number;
+  volunteerName: string;
+  totalMissionsCompleted: number;
+  totalHoursLogged: number;
+  completedMissions: {
+    id: string;
+    title: string;
+    completionNotes: string | null;
+    completedAt: string;
+    hoursLogged: number | null;
+  }[];
 }
 
 const availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -143,7 +162,7 @@ type SeverityFilter = 'all' | number;
 type AssignmentStatus = 'Assigned' | 'Acknowledged' | 'En Route' | 'Resolved';
 type RequestActionStatus = AssignmentStatus | 'Closed';
 type StatusNotification = { type: 'success' | 'error'; message: string };
-type TaskTab = 'assignments' | 'available';
+type TaskTab = 'assignments' | 'available' | 'completed';
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
@@ -226,6 +245,9 @@ export default function RequestsDashboard() {
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
   const [taskTab, setTaskTab] = useState<TaskTab>('assignments');
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile | null>(null);
+  const [volunteerActivity, setVolunteerActivity] = useState<VolunteerActivity | null>(null);
+  const [isLoadingVolunteerActivity, setIsLoadingVolunteerActivity] = useState(false);
+  const [volunteerActivityError, setVolunteerActivityError] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -239,6 +261,12 @@ export default function RequestsDashboard() {
   const [selectedVolunteerIds, setSelectedVolunteerIds] = useState<Record<string, string>>({});
   const [notification, setNotification] = useState<StatusNotification | null>(null);
   const [updatingStatusByRequest, setUpdatingStatusByRequest] = useState<Record<string, boolean>>({});
+  const [declineRequestId, setDeclineRequestId] = useState<string | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
+  const [completionRequestId, setCompletionRequestId] = useState<string | null>(null);
+  const [completionNotesDraft, setCompletionNotesDraft] = useState('');
+  const [hoursLoggedDraft, setHoursLoggedDraft] = useState('');
+  const [completionFormError, setCompletionFormError] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
 
   const fetchRequests = useCallback(async (signal?: AbortSignal) => {
@@ -334,6 +362,39 @@ export default function RequestsDashboard() {
     void fetchVolunteerProfile();
     return () => controller.abort();
   }, [isFieldVolunteer, token]);
+
+  useEffect(() => {
+    const volunteerId = volunteerProfile?.id;
+    if (!isFieldVolunteer || taskTab !== 'completed' || !volunteerId) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const fetchVolunteerActivity = async () => {
+      setIsLoadingVolunteerActivity(true);
+      setVolunteerActivityError(null);
+      try {
+        const response = await axiosClient.get<VolunteerActivity>(
+          `/volunteers/${volunteerId}/activity`,
+          { signal: controller.signal },
+        );
+        setVolunteerActivity(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) {
+          return;
+        }
+        console.error('Unable to load volunteer activity history:', error);
+        setVolunteerActivityError('Unable to load completed task history. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingVolunteerActivity(false);
+        }
+      }
+    };
+
+    void fetchVolunteerActivity();
+    return () => controller.abort();
+  }, [isFieldVolunteer, taskTab, volunteerProfile?.id]);
 
   useEffect(() => {
     if (!notification) {
@@ -439,7 +500,13 @@ export default function RequestsDashboard() {
       setRequests((currentRequests) =>
         currentRequests.map((request) =>
           request.id === requestId
-            ? { ...request, volunteerId, status: 'Assigned' }
+            ? {
+                ...request,
+                volunteerId,
+                status: 'Assigned',
+                assignmentStatus: 'PendingAcceptance',
+                acceptedAt: null,
+              }
             : request,
         ),
       );
@@ -452,6 +519,52 @@ export default function RequestsDashboard() {
     } catch (error: unknown) {
       console.error('Unable to dispatch volunteer:', error);
       setNotification({ type: 'error', message: 'Unable to dispatch volunteer. Please try again.' });
+    }
+  };
+
+  const handleAcceptTask = async (requestId: string) => {
+    if (updatingStatusByRequest[requestId]) {
+      return;
+    }
+
+    setUpdatingStatusByRequest((current) => ({ ...current, [requestId]: true }));
+    try {
+      await axiosClient.post(`/assistancerequests/${requestId}/accept`);
+      await fetchRequests();
+      setNotification({ type: 'success', message: 'Task accepted. You can now update its progress.' });
+    } catch (error: unknown) {
+      console.error(`Unable to accept task ${requestId}:`, error);
+      setNotification({ type: 'error', message: 'Unable to accept this task. Please try again.' });
+    } finally {
+      setUpdatingStatusByRequest((current) => {
+        const next = { ...current };
+        delete next[requestId];
+        return next;
+      });
+    }
+  };
+
+  const handleDeclineTask = async (requestId: string, reason: string) => {
+    if (updatingStatusByRequest[requestId]) {
+      return false;
+    }
+
+    setUpdatingStatusByRequest((current) => ({ ...current, [requestId]: true }));
+    try {
+      await axiosClient.post(`/assistancerequests/${requestId}/decline`, { reason });
+      await fetchRequests();
+      setNotification({ type: 'success', message: 'Task declined and returned to the coordinator queue.' });
+      return true;
+    } catch (error: unknown) {
+      console.error(`Unable to decline task ${requestId}:`, error);
+      setNotification({ type: 'error', message: 'Unable to decline this task. Please try again.' });
+      return false;
+    } finally {
+      setUpdatingStatusByRequest((current) => {
+        const next = { ...current };
+        delete next[requestId];
+        return next;
+      });
     }
   };
 
@@ -640,9 +753,12 @@ export default function RequestsDashboard() {
     request.volunteerId?.toLowerCase() === userId.toLowerCase();
 
   const displayedRequests = isFieldVolunteer
-    ? filteredRequests.filter((request) => taskTab === 'assignments'
-        ? isOwnAssignment(request)
-        : !isAssignedTask(request))
+    ? taskTab === 'completed'
+      ? []
+      : filteredRequests.filter((request) => taskTab === 'assignments'
+          ? isOwnAssignment(request) &&
+            !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status))
+          : !isAssignedTask(request))
     : filteredRequests;
 
   const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
@@ -666,17 +782,28 @@ export default function RequestsDashboard() {
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
   };
 
-  const handleStatusChange = async (requestId: string, status: RequestActionStatus) => {
+  const handleStatusChange = async (
+    requestId: string,
+    status: RequestActionStatus,
+    completion?: { completionNotes: string; hoursLogged: number | null },
+  ): Promise<boolean> => {
     if (
       updatingStatusByRequest[requestId] ||
       normalizeRequestStatus(requests.find((request) => request.id === requestId)?.status) === 'CLOSED'
     ) {
-      return;
+      return false;
     }
 
     setUpdatingStatusByRequest((current) => ({ ...current, [requestId]: true }));
     try {
-      const response = await axiosClient.put(`/Requests/${requestId}/status`, status, {
+      const requestStatus = status === 'Resolved'
+        ? {
+            status,
+            completionNotes: completion?.completionNotes ?? null,
+            hoursLogged: completion?.hoursLogged ?? null,
+          }
+        : status;
+      const response = await axiosClient.put(`/Requests/${requestId}/status`, requestStatus, {
         headers: { 'Content-Type': 'application/json' },
       });
       if (response.status !== 200) {
@@ -695,15 +822,60 @@ export default function RequestsDashboard() {
 
       await fetchRequests();
       setNotification({ type: 'success', message: `Request status updated to ${status}.` });
+      return true;
     } catch (error: unknown) {
       console.error(`Unable to update request ${requestId} status to ${status}:`, error);
       setNotification({ type: 'error', message: 'Unable to update the request status. Please try again.' });
+      return false;
     } finally {
       setUpdatingStatusByRequest((current) => {
         const next = { ...current };
         delete next[requestId];
         return next;
       });
+    }
+  };
+
+  const openCompletionForm = (requestId: string) => {
+    setCompletionRequestId(requestId);
+    setCompletionNotesDraft('');
+    setHoursLoggedDraft('');
+    setCompletionFormError(null);
+  };
+
+  const submitCompletion = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!completionRequestId) {
+      return;
+    }
+
+    const hoursLogged = hoursLoggedDraft.trim() ? Number(hoursLoggedDraft) : null;
+    if (hoursLogged !== null && (!Number.isFinite(hoursLogged) || hoursLogged < 0)) {
+      setCompletionFormError('Hours spent must be a non-negative number.');
+      return;
+    }
+
+    const updated = await handleStatusChange(completionRequestId, 'Resolved', {
+      completionNotes: completionNotesDraft.trim(),
+      hoursLogged,
+    });
+    if (updated) {
+      setCompletionRequestId(null);
+      setCompletionNotesDraft('');
+      setHoursLoggedDraft('');
+    }
+  };
+
+  const submitDecline = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!declineRequestId || !declineReason.trim()) {
+      return;
+    }
+
+    const declined = await handleDeclineTask(declineRequestId, declineReason.trim());
+    if (declined) {
+      setDeclineRequestId(null);
+      setDeclineReason('');
     }
   };
 
@@ -1112,7 +1284,11 @@ export default function RequestsDashboard() {
                 <div className="flex flex-wrap items-center justify-between gap-4 ha-bb px-6 py-4">
                   <div className="flex items-center gap-5">
                     <h2 id="table-heading" className="tx-head text-[15px] font-semibold">
-                      {isFieldVolunteer ? (taskTab === 'assignments' ? 'My Assignments' : 'Available Tasks') : 'Recent logs'}
+                      {isFieldVolunteer
+                        ? taskTab === 'assignments'
+                          ? 'My Assignments'
+                          : taskTab === 'available' ? 'Available Tasks' : 'Completed History'
+                        : 'Recent logs'}
                     </h2>
                     
                     {isFieldVolunteer ? (
@@ -1120,6 +1296,7 @@ export default function RequestsDashboard() {
                         {([
                           ['assignments', 'My Assignments'],
                           ['available', 'Available Tasks'],
+                          ['completed', 'Completed History'],
                         ] as const).map(([tab, label]) => {
                           const isActive = taskTab === tab;
                           return (
@@ -1161,6 +1338,64 @@ export default function RequestsDashboard() {
                   </div>
                 </div>
                 <div className="ops-scroll overflow-x-auto">
+                  {isFieldVolunteer && taskTab === 'completed' ? (
+                    <div className="space-y-5 p-6">
+                      {isLoadingVolunteerActivity && (
+                        <p role="status" className="text-sm tx-muted">Loading completed task history...</p>
+                      )}
+                      {volunteerActivityError && (
+                        <p role="alert" className="text-sm text-red-500">{volunteerActivityError}</p>
+                      )}
+                      {!volunteerProfile && !isLoadingVolunteerActivity && (
+                        <p className="text-sm tx-muted">Loading volunteer profile...</p>
+                      )}
+                      {volunteerActivity && (
+                        <>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                              <p className="text-xs font-medium uppercase tracking-wide tx-muted">Missions completed</p>
+                              <p className="mt-2 text-2xl font-semibold tx-head">
+                                {volunteerActivity.totalMissionsCompleted}
+                              </p>
+                            </article>
+                            <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                              <p className="text-xs font-medium uppercase tracking-wide tx-muted">Hours logged</p>
+                              <p className="mt-2 text-2xl font-semibold tx-head">
+                                {Number(volunteerActivity.totalHoursLogged).toFixed(1)}
+                              </p>
+                            </article>
+                          </div>
+                          {volunteerActivity.completedMissions.length === 0 ? (
+                            <p className="rounded-xl border border-[var(--line)] p-5 text-sm tx-muted">
+                              No completed missions yet.
+                            </p>
+                          ) : (
+                            <ol className="space-y-3">
+                              {volunteerActivity.completedMissions.map((mission) => (
+                                <li key={mission.id} className="ha-card rounded-xl border border-[var(--line)] p-4">
+                                  <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                      <h3 className="text-sm font-semibold tx-head">{mission.title}</h3>
+                                      <p className="mt-1 text-xs tx-muted">
+                                        Completed {new Date(mission.completedAt).toLocaleString()}
+                                      </p>
+                                    </div>
+                                    <span className="ha-pill pill-green inline-flex rounded-full px-2.5 py-1 text-xs font-medium">
+                                      {(mission.hoursLogged ?? 0).toFixed(1)} hours
+                                    </span>
+                                  </div>
+                                  <p className="mt-3 whitespace-pre-wrap text-sm tx-body">
+                                    {mission.completionNotes || 'No completion notes provided.'}
+                                  </p>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   <table className="w-full text-left text-sm">
                     <thead className="ha-bb ha-thead">
                       <tr>
@@ -1193,6 +1428,10 @@ export default function RequestsDashboard() {
                         const isResolved = requestStatus === 'RESOLVED';
                         const isClosed = requestStatus === 'CLOSED';
                         const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
+                        const isPendingAcceptance = request.assignmentStatus === 'PendingAcceptance';
+                        const isTaskAccepted = request.assignmentStatus === 'Accepted' ||
+                          requestStatus === 'ACKNOWLEDGED' ||
+                          requestStatus === 'EN ROUTE';
                         const evidenceUrl = request.evidenceFileUrl
                           ? resolveEvidenceUrl(request.evidenceFileUrl)
                           : null;
@@ -1269,39 +1508,24 @@ export default function RequestsDashboard() {
                             </td>
                             <td className="px-6 py-4">
                               {isFieldVolunteer ? (
-                                <>
-                                  <label className="sr-only" htmlFor={`status-${request.id}`}>Status for {request.title}</label>
-                                  <div className="flex flex-col items-start gap-2">
-                                    <RequestStatusBadge status={request.status} />
-                                    <select
-                                      id={`status-${request.id}`}
-                                      value={assignmentStatuses[request.id] ?? 'Assigned'}
-                                      disabled={isClosed || isUpdatingStatus}
-                                      onChange={(event) =>
-                                        setAssignmentStatuses((currentStatuses) => ({
-                                          ...currentStatuses,
-                                          [request.id]: event.target.value as AssignmentStatus,
-                                        }))
-                                      }
-                                      className="btn-ghost rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
-                                    >
-                                      <option value="Assigned">Assigned</option>
-                                      <option value="Acknowledged">Acknowledged</option>
-                                      <option value="En Route">En Route</option>
-                                      <option value="Resolved">Resolved</option>
-                                    </select>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedMission(request);
-                                        setIsOpen(true);
-                                      }}
-                                      className="ha-link rounded-lg px-2.5 py-1.5 text-xs font-medium"
-                                    >
-                                      Details
-                                    </button>
-                                  </div>
-                                </>
+                                <div className="flex flex-col items-start gap-2">
+                                  <RequestStatusBadge status={request.status} />
+                                  {isPendingAcceptance && (
+                                    <span className="ha-pill pill-amber rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                      Awaiting your response
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedMission(request);
+                                      setIsOpen(true);
+                                    }}
+                                    className="ha-link rounded-lg px-2.5 py-1.5 text-xs font-medium"
+                                  >
+                                    Details
+                                  </button>
+                                </div>
                               ) : (
                                 <>
                                   <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
@@ -1323,31 +1547,53 @@ export default function RequestsDashboard() {
                             {isFieldVolunteer && (
                               <td className="px-6 py-4">
                                 <div className="flex flex-wrap gap-2">
-                                  {([
-                                    ['Acknowledged', 'Acknowledge'],
-                                    ['En Route', 'En Route'],
-                                    ['Resolved', 'Resolved'],
-                                  ] as const).map(([status, label]) => {
-                                    const isActive = assignmentStatuses[request.id] === status;
-                                    return (
+                                  {isPendingAcceptance && (
+                                    <>
                                       <button
-                                        key={status}
                                         type="button"
-                                        disabled={isClosed || isUpdatingStatus}
-                                        onClick={() => void handleStatusChange(request.id, status)}
-                                        aria-pressed={isActive}
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => void handleAcceptTask(request.id)}
+                                        className="rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        {isUpdatingStatus ? 'Updating...' : 'Accept Task'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => {
+                                          setDeclineRequestId(request.id);
+                                          setDeclineReason('');
+                                        }}
+                                        className="btn-red rounded-lg px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        Decline Task
+                                      </button>
+                                    </>
+                                  )}
+                                  {isTaskAccepted && !isResolved && !isClosed && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => void handleStatusChange(request.id, 'En Route')}
                                         className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                                          isActive
-                                            ? status === 'Resolved'
-                                              ? 'btn-green shadow-sm'
-                                              : 'bg-[var(--primary)] text-white shadow-sm'
+                                          requestStatus === 'EN ROUTE'
+                                            ? 'bg-[var(--primary)] text-white shadow-sm'
                                             : 'btn-ghost'
                                         }`}
                                       >
-                                        {label}
+                                        En Route
                                       </button>
-                                    );
-                                  })}
+                                      <button
+                                        type="button"
+                                        disabled={isUpdatingStatus}
+                                        onClick={() => openCompletionForm(request.id)}
+                                        className="btn-green rounded-lg px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                                      >
+                                        Resolve
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               </td>
                             )}
@@ -1359,7 +1605,7 @@ export default function RequestsDashboard() {
                                       <button
                                         type="button"
                                         disabled={isUpdatingStatus}
-                                        onClick={() => void handleStatusChange(request.id, 'Resolved')}
+                                        onClick={() => openCompletionForm(request.id)}
                                         className="rounded-lg bg-[var(--tile-green-fg)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                                       >
                                         {isUpdatingStatus ? 'Updating...' : 'Resolve'}
@@ -1446,6 +1692,8 @@ export default function RequestsDashboard() {
                             ? 'No assignments match this severity.'
                             : 'No requests match this severity.'}
                     </p>
+                  )}
+                    </>
                   )}
                 </div>
               </section>
@@ -1702,6 +1950,104 @@ export default function RequestsDashboard() {
           </div>
         </div>
       </main>
+      {declineRequestId && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="decline-task-heading"
+            onSubmit={(event) => void submitDecline(event)}
+            className={`${panelClass} w-full max-w-lg p-6 shadow-2xl`}
+          >
+            <h2 id="decline-task-heading" className="text-lg font-semibold tx-head">Decline task</h2>
+            <p className="mt-1 text-sm tx-muted">Provide a reason so the coordinator can reassign this task.</p>
+            <label htmlFor="decline-reason" className="mt-5 block text-xs font-medium tx-muted">
+              Reason
+            </label>
+            <textarea
+              id="decline-reason"
+              value={declineReason}
+              onChange={(event) => setDeclineReason(event.target.value)}
+              required
+              maxLength={500}
+              rows={4}
+              className="ha-card mt-2 w-full resize-y rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm tx-head outline-none focus:border-[var(--primary)]"
+            />
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setDeclineRequestId(null)}
+                className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!declineReason.trim() || Boolean(updatingStatusByRequest[declineRequestId])}
+                className="btn-red rounded-lg px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {updatingStatusByRequest[declineRequestId] ? 'Declining...' : 'Confirm Decline'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {completionRequestId && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="completion-details-heading"
+            onSubmit={(event) => void submitCompletion(event)}
+            className={`${panelClass} w-full max-w-lg p-6 shadow-2xl`}
+          >
+            <h2 id="completion-details-heading" className="text-lg font-semibold tx-head">Complete task</h2>
+            <p className="mt-1 text-sm tx-muted">Record notes and the time spent on this mission.</p>
+            <label htmlFor="completion-notes" className="mt-5 block text-xs font-medium tx-muted">
+              Completion notes (optional)
+            </label>
+            <textarea
+              id="completion-notes"
+              value={completionNotesDraft}
+              onChange={(event) => setCompletionNotesDraft(event.target.value)}
+              maxLength={2000}
+              rows={4}
+              className="ha-card mt-2 w-full resize-y rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-3 text-sm tx-head outline-none focus:border-[var(--primary)]"
+            />
+            <label htmlFor="hours-logged" className="mt-4 block text-xs font-medium tx-muted">
+              Hours spent (optional)
+            </label>
+            <input
+              id="hours-logged"
+              type="number"
+              min="0"
+              step="0.25"
+              value={hoursLoggedDraft}
+              onChange={(event) => setHoursLoggedDraft(event.target.value)}
+              className="ha-card mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head outline-none focus:border-[var(--primary)]"
+            />
+            {completionFormError && (
+              <p role="alert" className="mt-3 text-sm text-red-500">{completionFormError}</p>
+            )}
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setCompletionRequestId(null)}
+                className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(updatingStatusByRequest[completionRequestId])}
+                className="btn-green rounded-lg px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {updatingStatusByRequest[completionRequestId] ? 'Saving...' : 'Mark Resolved'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {notification && (
         <div
           role={notification.type === 'error' ? 'alert' : 'status'}

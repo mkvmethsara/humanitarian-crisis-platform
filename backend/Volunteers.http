@@ -39,3 +39,7 @@ Content-Type: application/json
 {
   "isVerified": false
 }
+
+### View a volunteer's completed mission history
+GET {{baseUrl}}/api/volunteers/{{volunteerId}}/activity
+Authorization: Bearer {{coordinatorToken}}
