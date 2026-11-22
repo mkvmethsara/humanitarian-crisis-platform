@@ -57,10 +57,12 @@ public class CoordinatorController : ControllerBase
 
         request.VolunteerId = volunteerId;
         request.Status = RequestStatus.Assigned;
-        if (volunteer is not null)
-        {
-            volunteer.IsAvailable = false;
-        }
+        request.AssignmentStatus = "PendingAcceptance";
+        request.AcceptedAt = null;
+        request.CompletedAt = null;
+        request.CompletionNotes = null;
+        request.HoursLogged = null;
+        volunteer.IsAvailable = false;
         user.IsAvailable = false;
 
         await _context.SaveChangesAsync();

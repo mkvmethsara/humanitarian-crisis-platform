@@ -48,6 +48,52 @@ public class VolunteersController : ControllerBase
         return volunteer;
     }
 
+    [HttpGet("{id:int}/activity")]
+    [Authorize(Roles = "Coordinator,FieldVolunteer")]
+    public async Task<ActionResult<VolunteerActivityResponse>> GetVolunteerActivity(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var volunteer = await _context.Volunteers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (volunteer is null)
+        {
+            return NotFound();
+        }
+
+        if (User.IsInRole("FieldVolunteer"))
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(userId, out var currentUserId) || volunteer.UserId != currentUserId)
+            {
+                return Forbid();
+            }
+        }
+
+        var completedMissions = await _context.AssistanceRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.VolunteerId == volunteer.UserId &&
+                request.AssignmentStatus == "Completed" &&
+                request.CompletedAt.HasValue)
+            .OrderByDescending(request => request.CompletedAt)
+            .Select(request => new CompletedMissionResponse(
+                request.Id,
+                request.Title,
+                request.CompletionNotes,
+                request.CompletedAt!.Value,
+                request.HoursLogged))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new VolunteerActivityResponse(
+            volunteer.Id,
+            volunteer.FullName,
+            completedMissions.Count,
+            completedMissions.Sum(mission => mission.HoursLogged ?? 0m),
+            completedMissions));
+    }
+
     [HttpGet("me")]
     [Authorize(Roles = "FieldVolunteer")]
     public async Task<ActionResult<VolunteerProfileResponse>> GetMyProfile(CancellationToken cancellationToken)

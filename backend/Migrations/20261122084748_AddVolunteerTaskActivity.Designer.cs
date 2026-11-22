@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HumanitarianPlatform.API.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261122092631_AddPartnerOrganizationCoordination")]
-    partial class AddPartnerOrganizationCoordination
+    [Migration("20261122084748_AddVolunteerTaskActivity")]
+    partial class AddVolunteerTaskActivity
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -58,8 +58,17 @@ namespace HumanitarianPlatform.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid?>("AssignedPartnerId")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("AcceptedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("AssignmentStatus")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CompletionNotes")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ContactNumber")
                         .HasColumnType("nvarchar(max)");
@@ -90,15 +99,15 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<DateTime?>("FeedbackSubmittedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<decimal?>("HoursLogged")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<double>("Latitude")
                         .HasColumnType("float");
 
                     b.Property<double>("Longitude")
                         .HasColumnType("float");
-
-                    b.Property<string>("PreferredLanguage")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid?>("RequesterId")
                         .HasColumnType("uniqueidentifier");
@@ -122,8 +131,6 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("AssignedPartnerId");
 
                     b.HasIndex("RequesterId");
 
@@ -167,98 +174,6 @@ namespace HumanitarianPlatform.API.Migrations
                     b.ToTable("AuditLogs");
                 });
 
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.Campaign", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<Guid?>("CrisisEventId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("EndDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<decimal>("RaisedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<DateTime>("StartDate")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<decimal>("TargetAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CrisisEventId");
-
-                    b.ToTable("Campaigns");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            CreatedAt = new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            CreatedBy = "National coordination seed",
-                            Description = "Emergency food, clean water, medical supplies and temporary shelter for flood-affected families.",
-                            EndDate = new DateTime(2026, 12, 31, 23, 59, 59, 0, DateTimeKind.Utc),
-                            RaisedAmount = 750000m,
-                            StartDate = new DateTime(2026, 11, 1, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Status = "Active",
-                            TargetAmount = 2500000m,
-                            Title = "Sri Lanka Flood Relief 2026"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            CreatedAt = new DateTime(2026, 11, 10, 0, 0, 0, 0, DateTimeKind.Utc),
-                            CreatedBy = "National coordination seed",
-                            Description = "Shelter materials, logistics support and medical care for communities impacted by landslides.",
-                            EndDate = new DateTime(2027, 1, 31, 23, 59, 59, 0, DateTimeKind.Utc),
-                            RaisedAmount = 420000m,
-                            StartDate = new DateTime(2026, 11, 10, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Status = "Active",
-                            TargetAmount = 1800000m,
-                            Title = "Hill Country Landslide Recovery"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            CreatedAt = new DateTime(2026, 11, 15, 0, 0, 0, 0, DateTimeKind.Utc),
-                            CreatedBy = "National coordination seed",
-                            Description = "Mobile medical outreach and clean water distribution for vulnerable communities.",
-                            EndDate = new DateTime(2026, 12, 15, 23, 59, 59, 0, DateTimeKind.Utc),
-                            RaisedAmount = 300000m,
-                            StartDate = new DateTime(2026, 11, 15, 0, 0, 0, 0, DateTimeKind.Utc),
-                            Status = "Active",
-                            TargetAmount = 1200000m,
-                            Title = "Clean Water and Medical Access"
-                        });
-                });
-
             modelBuilder.Entity("HumanitarianPlatform.API.Models.CrisisEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -290,26 +205,9 @@ namespace HumanitarianPlatform.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal?>("AllocatedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<string>("AllocatedTargetName")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("AllocatedTargetType")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<decimal?>("Amount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
-
-                    b.Property<int?>("CampaignId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -325,9 +223,6 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<Guid?>("DonorUserId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("ItemDescription")
                         .HasColumnType("nvarchar(max)");
 
@@ -340,52 +235,7 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CampaignId");
-
-                    b.HasIndex("DonorUserId");
-
                     b.ToTable("Donations");
-                });
-
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.Expenditure", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("CampaignId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("RecipientOrVendor")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("RecordedBy")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("SpentAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CampaignId");
-
-                    b.ToTable("Expenditures");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.HouseholdProfile", b =>
@@ -519,104 +369,6 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsUnique();
 
                     b.ToTable("NotificationLogs");
-                });
-
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.PartnerOrganization", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("Capabilities")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("ContactEmail")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("ContactPerson")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("ContactPhone")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("OperationalArea")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("OrganizationType")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PartnerOrganizations");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000001"),
-                            Capabilities = "Emergency response, first aid, relief distribution, shelter support",
-                            ContactEmail = "info@redcross.lk",
-                            ContactPerson = "National Disaster Response Desk",
-                            ContactPhone = "+94 11 269 1095",
-                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Name = "Sri Lanka Red Cross Society",
-                            OperationalArea = "Island-wide",
-                            OrganizationType = 0
-                        },
-                        new
-                        {
-                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000002"),
-                            Capabilities = "Disaster coordination, early warning, emergency operations, evacuation support",
-                            ContactEmail = "eoc@dmc.gov.lk",
-                            ContactPerson = "Emergency Operations Centre",
-                            ContactPhone = "+94 11 213 6136",
-                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Name = "Disaster Management Centre",
-                            OperationalArea = "Island-wide",
-                            OrganizationType = 1
-                        },
-                        new
-                        {
-                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000003"),
-                            Capabilities = "Community mobilisation, food and non-food relief, local recovery support",
-                            ContactEmail = "relief@sarvodaya.org",
-                            ContactPerson = "Relief Coordination Desk",
-                            ContactPhone = "+94 11 265 5255",
-                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Name = "Sarvodaya Shramadana Movement",
-                            OperationalArea = "Island-wide, with district community networks",
-                            OrganizationType = 0
-                        },
-                        new
-                        {
-                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000004"),
-                            Capabilities = "Medical volunteer coordination, clinical advice, emergency health referrals",
-                            ContactEmail = "slma@slma.lk",
-                            ContactPerson = "Medical Relief Coordination Desk",
-                            ContactPhone = "+94 11 269 3324",
-                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
-                            IsActive = true,
-                            Name = "Sri Lanka Medical Association Relief Coordination",
-                            OperationalArea = "Island-wide",
-                            OrganizationType = 2
-                        });
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.PublicAlert", b =>
@@ -1150,13 +902,6 @@ namespace HumanitarianPlatform.API.Migrations
                             ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10004",
                             Name = "Citizen",
                             NormalizedName = "CITIZEN"
-                        },
-                        new
-                        {
-                            Id = new Guid("d6fbbd28-cd40-4f4e-9af0-2a7af6a00005"),
-                            ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10005",
-                            Name = "Donor",
-                            NormalizedName = "DONOR"
                         });
                 });
 
@@ -1265,11 +1010,6 @@ namespace HumanitarianPlatform.API.Migrations
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.AssistanceRequest", b =>
                 {
-                    b.HasOne("HumanitarianPlatform.API.Models.PartnerOrganization", null)
-                        .WithMany()
-                        .HasForeignKey("AssignedPartnerId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("HumanitarianPlatform.API.Models.User", "Requester")
                         .WithMany()
                         .HasForeignKey("RequesterId")
@@ -1282,44 +1022,6 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Navigation("Requester");
 
                     b.Navigation("Volunteer");
-                });
-
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.Campaign", b =>
-                {
-                    b.HasOne("HumanitarianPlatform.API.Models.CrisisEvent", "CrisisEvent")
-                        .WithMany()
-                        .HasForeignKey("CrisisEventId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("CrisisEvent");
-                });
-
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.Donation", b =>
-                {
-                    b.HasOne("HumanitarianPlatform.API.Models.Campaign", "Campaign")
-                        .WithMany()
-                        .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("HumanitarianPlatform.API.Models.User", "DonorUser")
-                        .WithMany()
-                        .HasForeignKey("DonorUserId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Campaign");
-
-                    b.Navigation("DonorUser");
-                });
-
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.Expenditure", b =>
-                {
-                    b.HasOne("HumanitarianPlatform.API.Models.Campaign", "Campaign")
-                        .WithMany()
-                        .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Campaign");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.HouseholdProfile", b =>
