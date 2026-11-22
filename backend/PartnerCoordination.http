@@ -1,0 +1,57 @@
+@baseUrl = http://localhost:5129
+@token = replace-with-coordinator-jwt
+@partnerId = 940b0eb9-2dc3-4ba7-83e4-d70d81000001
+@requestId = replace-with-active-assistance-request-guid
+
+### List partner organizations
+GET {{baseUrl}}/api/partners
+Authorization: Bearer {{token}}
+
+### Get a partner organization
+GET {{baseUrl}}/api/partners/{{partnerId}}
+Authorization: Bearer {{token}}
+
+### Register a partner organization
+POST {{baseUrl}}/api/partners
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Community Relief Network",
+  "organizationType": "NGO",
+  "contactPerson": "Operations Desk",
+  "contactEmail": "relief@example.lk",
+  "contactPhone": "+94 11 222 3344",
+  "operationalArea": "Colombo District",
+  "capabilities": "Food distribution and temporary shelter",
+  "isActive": true
+}
+
+### Update a partner organization
+PUT {{baseUrl}}/api/partners/{{partnerId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Sri Lanka Red Cross Society",
+  "organizationType": "NGO",
+  "contactPerson": "National Disaster Response Desk",
+  "contactEmail": "info@redcross.lk",
+  "contactPhone": "+94 11 269 1095",
+  "operationalArea": "Island-wide",
+  "capabilities": "Emergency response, first aid, relief distribution, shelter support",
+  "isActive": true
+}
+
+### Assign a partner to an active assistance request
+PUT {{baseUrl}}/api/assistancerequests/{{requestId}}/assign-partner
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "partnerId": "{{partnerId}}"
+}
+
+### Get coordinator operational summary
+GET {{baseUrl}}/api/coordinator/operational-summary
+Authorization: Bearer {{token}}

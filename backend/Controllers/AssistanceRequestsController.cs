@@ -374,6 +374,43 @@ public class AssistanceRequestsController : ControllerBase
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
 
+    [HttpPut("{id:guid}/assign-partner")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<ActionResult<PartnerAssignmentResponse>> AssignPartner(
+            Guid id,
+            [FromBody] AssignPartnerOrganizationRequest assignment,
+            CancellationToken cancellationToken)
+    {
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null)
+        {
+            return NotFound("Assistance request not found.");
+        }
+
+        if (request.Status is RequestStatus.Resolved or RequestStatus.Closed)
+        {
+            return BadRequest("A partner can only be assigned to an active assistance request.");
+        }
+
+        var partner = await _context.PartnerOrganizations
+            .FirstOrDefaultAsync(item => item.Id == assignment.PartnerId, cancellationToken);
+        if (partner is null)
+        {
+            return NotFound("Partner organization not found.");
+        }
+
+        if (!partner.IsActive)
+        {
+            return BadRequest("The partner organization is inactive.");
+        }
+
+        request.AssignedPartnerId = partner.Id;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(new PartnerAssignmentResponse(request.Id, partner.Id, partner.Name));
+    }
+
     [HttpPost("{id:guid}/accept")]
     [Authorize(Roles = "FieldVolunteer")]
     public async Task<ActionResult<AssistanceRequest>> AcceptAssignment(
