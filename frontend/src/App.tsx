@@ -10,7 +10,7 @@ import Register from './components/Register';
 import DonationsDashboard from './pages/DonationsDashboard';
 import CitizenProfile from './pages/CitizenProfile';
 import RequestsDashboard from './components/RequestsDashboard';
-import ShelterDashboard from './components/ShelterDashboard';
+import ShelterDashboard from './pages/ShelterDashboard';
 import VolunteerDashboard from './components/VolunteerDashboard';
 import Overview from './components/Overview';
 import ProtectedRoute from './components/ProtectedRoute';

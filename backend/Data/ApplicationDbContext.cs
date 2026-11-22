@@ -21,6 +21,8 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
+    public DbSet<ShelterAllocation> ShelterAllocations { get; set; }
+    public DbSet<ShelterSupplyRequest> ShelterSupplyRequests { get; set; }
     public DbSet<Volunteer> Volunteers { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -78,6 +80,26 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             entity.HasOne(profile => profile.User)
                 .WithOne()
                 .HasForeignKey<HouseholdProfile>(profile => profile.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ShelterAllocation>(entity =>
+        {
+            entity.HasOne(allocation => allocation.Shelter)
+                .WithMany()
+                .HasForeignKey(allocation => allocation.ShelterId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(allocation => allocation.AssistanceRequest)
+                .WithMany()
+                .HasForeignKey(allocation => allocation.AssistanceRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ShelterSupplyRequest>(entity =>
+        {
+            entity.HasOne(request => request.Shelter)
+                .WithMany()
+                .HasForeignKey(request => request.ShelterId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
