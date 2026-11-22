@@ -56,6 +56,10 @@ public class AssistanceRequest
 
     public string? ContactNumber { get; set; }
 
+    public string? EvidenceFileUrl { get; set; }
+    public string? EvidenceFileName { get; set; }
+    public string? EvidenceContentType { get; set; }
+
     [Timestamp]
     public byte[]? RowVersion { get; set; }
 }
