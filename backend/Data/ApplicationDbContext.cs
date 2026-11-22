@@ -23,6 +23,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
+    public DbSet<PartnerOrganization> PartnerOrganizations { get; set; }
     public DbSet<PublicAlert> PublicAlerts { get; set; }
     public DbSet<ServiceCentre> ServiceCentres { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
@@ -119,15 +120,75 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         {
             entity.HasKey(a => a.Id);
             entity.HasIndex(a => a.RequesterId);
+            entity.HasIndex(a => a.AssignedPartnerId);
 
             entity.HasOne(a => a.Requester)
                 .WithMany()
                 .HasForeignKey(a => a.RequesterId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            entity.HasOne<PartnerOrganization>()
+                .WithMany()
+                .HasForeignKey(a => a.AssignedPartnerId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.Property(a => a.RowVersion)
                 .IsRowVersion();
         });
+
+        modelBuilder.Entity<PartnerOrganization>().HasData(
+            new PartnerOrganization
+            {
+                Id = Guid.Parse("940b0eb9-2dc3-4ba7-83e4-d70d81000001"),
+                Name = "Sri Lanka Red Cross Society",
+                OrganizationType = OrganizationType.NGO,
+                ContactPerson = "National Disaster Response Desk",
+                ContactEmail = "info@redcross.lk",
+                ContactPhone = "+94 11 269 1095",
+                OperationalArea = "Island-wide",
+                Capabilities = "Emergency response, first aid, relief distribution, shelter support",
+                IsActive = true,
+                CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new PartnerOrganization
+            {
+                Id = Guid.Parse("940b0eb9-2dc3-4ba7-83e4-d70d81000002"),
+                Name = "Disaster Management Centre",
+                OrganizationType = OrganizationType.Government,
+                ContactPerson = "Emergency Operations Centre",
+                ContactEmail = "eoc@dmc.gov.lk",
+                ContactPhone = "+94 11 213 6136",
+                OperationalArea = "Island-wide",
+                Capabilities = "Disaster coordination, early warning, emergency operations, evacuation support",
+                IsActive = true,
+                CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new PartnerOrganization
+            {
+                Id = Guid.Parse("940b0eb9-2dc3-4ba7-83e4-d70d81000003"),
+                Name = "Sarvodaya Shramadana Movement",
+                OrganizationType = OrganizationType.NGO,
+                ContactPerson = "Relief Coordination Desk",
+                ContactEmail = "relief@sarvodaya.org",
+                ContactPhone = "+94 11 265 5255",
+                OperationalArea = "Island-wide, with district community networks",
+                Capabilities = "Community mobilisation, food and non-food relief, local recovery support",
+                IsActive = true,
+                CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new PartnerOrganization
+            {
+                Id = Guid.Parse("940b0eb9-2dc3-4ba7-83e4-d70d81000004"),
+                Name = "Sri Lanka Medical Association Relief Coordination",
+                OrganizationType = OrganizationType.Medical,
+                ContactPerson = "Medical Relief Coordination Desk",
+                ContactEmail = "slma@slma.lk",
+                ContactPhone = "+94 11 269 3324",
+                OperationalArea = "Island-wide",
+                Capabilities = "Medical volunteer coordination, clinical advice, emergency health referrals",
+                IsActive = true,
+                CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, DateTimeKind.Utc)
+            });
 
         modelBuilder.Entity<NotificationLog>()
             .HasIndex(notification => notification.IdempotencyKey)

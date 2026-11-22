@@ -54,6 +54,8 @@ public class AssistanceRequest
     public Guid? VolunteerId { get; set; }
     public User? Volunteer { get; set; }
 
+    public Guid? AssignedPartnerId { get; set; }
+
     public string? ContactNumber { get; set; }
     public string PreferredLanguage { get; set; } = "en";
 

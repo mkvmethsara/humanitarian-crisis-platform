@@ -67,4 +67,79 @@ public class CoordinatorController : ControllerBase
 
         return Ok();
     }
+
+    [HttpGet("operational-summary")]
+    [ProducesResponseType(typeof(CoordinatorOperationalSummaryResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<CoordinatorOperationalSummaryResponse>> GetOperationalSummary(
+        CancellationToken cancellationToken)
+    {
+        var requests = await _context.AssistanceRequests
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        var activeRequests = requests
+            .Where(request => request.Status is not (RequestStatus.Resolved or RequestStatus.Closed))
+            .ToList();
+        var creationTimes = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .GroupBy(log => log.AssistanceRequestId)
+            .Select(logs => new
+            {
+                RequestId = logs.Key,
+                CreatedAt = logs.Min(log => log.CreatedAt)
+            })
+            .ToDictionaryAsync(log => log.RequestId, log => log.CreatedAt, cancellationToken);
+        var overdueCutoff = DateTime.UtcNow.AddHours(-24);
+        var totals = new OperationalTotalsResponse(
+            activeRequests.Count,
+            activeRequests.Count(request =>
+                creationTimes.TryGetValue(request.Id, out var createdAt) && createdAt <= overdueCutoff),
+            activeRequests.Count(request =>
+                request.Severity is CrisisSeverity.High or CrisisSeverity.Critical),
+            requests.Count(request => request.Status is RequestStatus.Resolved or RequestStatus.Closed));
+
+        var assignments = await _context.AssistanceRequests
+            .AsNoTracking()
+            .Where(request => request.VolunteerId.HasValue)
+            .Select(request => new { VolunteerId = request.VolunteerId!.Value, request.Status })
+            .ToListAsync(cancellationToken);
+        var assignmentsByVolunteer = assignments
+            .GroupBy(assignment => assignment.VolunteerId)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        var volunteers = await _context.Volunteers
+            .AsNoTracking()
+            .OrderBy(volunteer => volunteer.FullName)
+            .ToListAsync(cancellationToken);
+        var workloads = volunteers.Select(volunteer =>
+        {
+            var volunteerAssignments = volunteer.UserId is Guid userId &&
+                assignmentsByVolunteer.TryGetValue(userId, out var matchingAssignments)
+                    ? matchingAssignments
+                    : [];
+            return new VolunteerWorkloadResponse(
+                volunteer.Id,
+                volunteer.UserId,
+                volunteer.FullName,
+                volunteerAssignments.Count(assignment =>
+                    assignment.Status is not (RequestStatus.Resolved or RequestStatus.Closed)),
+                volunteerAssignments.Count(assignment =>
+                    assignment.Status is RequestStatus.Resolved or RequestStatus.Closed),
+                volunteer.IsAvailable);
+        }).ToList();
+
+        var shortages = await _context.InventoryItems
+            .AsNoTracking()
+            .Where(item => item.Quantity - item.AllocatedQuantity <= item.MinimumThreshold)
+            .OrderBy(item => item.Name)
+            .Select(item => new ResourceShortageResponse(
+                item.Id,
+                item.Name,
+                item.Category,
+                item.Quantity - item.AllocatedQuantity,
+                item.MinimumThreshold,
+                item.Unit,
+                item.Location))
+            .ToListAsync(cancellationToken);
+
+        return Ok(new CoordinatorOperationalSummaryResponse(totals, workloads, shortages));
+    }
 }

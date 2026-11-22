@@ -55,6 +55,9 @@ namespace HumanitarianPlatform.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("AssignedPartnerId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ContactNumber")
                         .HasColumnType("nvarchar(max)");
 
@@ -116,6 +119,8 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedPartnerId");
 
                     b.HasIndex("RequesterId");
 
@@ -511,6 +516,104 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsUnique();
 
                     b.ToTable("NotificationLogs");
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.PartnerOrganization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Capabilities")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContactPerson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ContactPhone")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OperationalArea")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("OrganizationType")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PartnerOrganizations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000001"),
+                            Capabilities = "Emergency response, first aid, relief distribution, shelter support",
+                            ContactEmail = "info@redcross.lk",
+                            ContactPerson = "National Disaster Response Desk",
+                            ContactPhone = "+94 11 269 1095",
+                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Sri Lanka Red Cross Society",
+                            OperationalArea = "Island-wide",
+                            OrganizationType = 0
+                        },
+                        new
+                        {
+                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000002"),
+                            Capabilities = "Disaster coordination, early warning, emergency operations, evacuation support",
+                            ContactEmail = "eoc@dmc.gov.lk",
+                            ContactPerson = "Emergency Operations Centre",
+                            ContactPhone = "+94 11 213 6136",
+                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Disaster Management Centre",
+                            OperationalArea = "Island-wide",
+                            OrganizationType = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000003"),
+                            Capabilities = "Community mobilisation, food and non-food relief, local recovery support",
+                            ContactEmail = "relief@sarvodaya.org",
+                            ContactPerson = "Relief Coordination Desk",
+                            ContactPhone = "+94 11 265 5255",
+                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Sarvodaya Shramadana Movement",
+                            OperationalArea = "Island-wide, with district community networks",
+                            OrganizationType = 0
+                        },
+                        new
+                        {
+                            Id = new Guid("940b0eb9-2dc3-4ba7-83e4-d70d81000004"),
+                            Capabilities = "Medical volunteer coordination, clinical advice, emergency health referrals",
+                            ContactEmail = "slma@slma.lk",
+                            ContactPerson = "Medical Relief Coordination Desk",
+                            ContactPhone = "+94 11 269 3324",
+                            CreatedAt = new DateTime(2026, 11, 22, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            Name = "Sri Lanka Medical Association Relief Coordination",
+                            OperationalArea = "Island-wide",
+                            OrganizationType = 2
+                        });
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.PublicAlert", b =>
@@ -1159,6 +1262,11 @@ namespace HumanitarianPlatform.API.Migrations
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.AssistanceRequest", b =>
                 {
+                    b.HasOne("HumanitarianPlatform.API.Models.PartnerOrganization", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedPartnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("HumanitarianPlatform.API.Models.User", "Requester")
                         .WithMany()
                         .HasForeignKey("RequesterId")

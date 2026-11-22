@@ -7,9 +7,11 @@ import { useSignalR } from '../hooks/useSignalR';
 import { useAuth } from '../context/AuthContext';
 import SeverityBar from './SeverityBar';
 import StatPanel from './StatPanel';
+import ThemeToggle from './ThemeToggle';
+import { Link } from 'react-router-dom';
 
 interface AssistanceRequest {
-  id: number;
+  id: string;
   title: string;
   description: string;
   severity: number;
@@ -39,12 +41,44 @@ interface CrisisBriefing {
   source: string;
 }
 
+interface CoordinatorOperationalSummary {
+  totals: {
+    openRequests: number;
+    overdueRequests: number;
+    escalatedRequests: number;
+    resolvedRequests: number;
+  };
+  volunteerWorkloads: Array<{
+    volunteerId: number;
+    fullName: string;
+    activeAssignmentCount: number;
+    completedAssignmentCount: number;
+    isAvailable: boolean;
+  }>;
+  resourceShortages: Array<{
+    id: string;
+    name: string;
+    category: string;
+    availableQuantity: number;
+    minimumThreshold: number;
+    unit: string;
+    location: string;
+  }>;
+}
+
+const normalizeSeverity = (severity: number | string): number => {
+  if (typeof severity === 'number') return severity;
+  const severityLevels: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
+  return severityLevels[severity.toLowerCase()] ?? 0;
+};
+
 export default function CoordinatorDashboard() {
   const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
   const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
+  const [operationalSummary, setOperationalSummary] = useState<CoordinatorOperationalSummary | null>(null);
   const [isLoading, setIsLoading] = useState(token !== null);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
@@ -68,23 +102,27 @@ export default function CoordinatorDashboard() {
 
     const fetchData = async () => {
       try {
-        const [requestsRes, volunteersRes] = await Promise.all([
+        const [requestsRes, volunteersRes, summaryRes] = await Promise.all([
           axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
             signal: controller.signal,
           }),
           axiosClient.get<Volunteer[]>('/volunteers', {
             signal: controller.signal,
           }).catch(() => ({ data: [] as Volunteer[] })),
+          axiosClient.get<CoordinatorOperationalSummary>('/coordinator/operational-summary', {
+            signal: controller.signal,
+          }),
         ]);
 
         setRequests(requestsRes.data);
         setVolunteers(volunteersRes.data);
+        setOperationalSummary(summaryRes.data);
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;
         }
 
-        setErrorMessage('Unable to load assistance requests. Please try again.');
+        setErrorMessage('Unable to load coordinator operations. Please try again.');
       } finally {
         setIsLoading(false);
       }
@@ -165,8 +203,8 @@ export default function CoordinatorDashboard() {
     }
   };
 
-  const criticalRequestsCount = requests.filter((request) => request.severity === 3).length;
-  const warningRequestsCount = requests.filter((request) => request.severity === 2).length;
+  const criticalRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 3).length;
+  const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
   const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
   const hasCritical = criticalRequestsCount > 0;
 
@@ -243,7 +281,7 @@ export default function CoordinatorDashboard() {
         className="pointer-events-none absolute -top-40 right-0 h-96 w-96 rounded-full bg-red-600/10 blur-3xl"
       />
 
-      <Sidebar activeTab="dashboard" criticalRequestsCount={criticalRequestsCount} />
+      <Sidebar activeTab="operations" criticalRequestsCount={criticalRequestsCount} />
 
       <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
@@ -265,6 +303,7 @@ export default function CoordinatorDashboard() {
               <div className="flex h-8 w-8 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10 font-mono text-xs font-bold text-cyan-300">
                 {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
+              <ThemeToggle />
               <div className="hidden md:block">
                 <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
                 <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{userRole || 'User'}</div>
@@ -401,6 +440,74 @@ export default function CoordinatorDashboard() {
                   </StatPanel>
                 </div>
 
+                {operationalSummary && (
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <section className="ha-card rounded-xl p-5" aria-labelledby="volunteer-workload-heading">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h2 id="volunteer-workload-heading" className="tx-head text-sm font-semibold">
+                            Volunteer Workload
+                          </h2>
+                          <p className="tx-muted mt-1 text-xs">Active and completed assignments by volunteer</p>
+                        </div>
+                        <Link to="/volunteers" className="text-xs font-semibold text-[var(--link)] hover:text-[var(--link-hover)]">
+                          View volunteers
+                        </Link>
+                      </div>
+                      <div className="mt-4 space-y-2">
+                        {operationalSummary.volunteerWorkloads.length === 0 ? (
+                          <p className="tx-muted rounded-lg bg-[var(--surface-2)] p-3 text-sm">No volunteer workload data available.</p>
+                        ) : (
+                          operationalSummary.volunteerWorkloads.slice(0, 5).map((volunteer) => (
+                            <div key={volunteer.volunteerId} className="ha-row flex items-center justify-between gap-3 rounded-lg p-2.5">
+                              <div className="min-w-0">
+                                <p className="tx-head truncate text-sm font-medium">{volunteer.fullName}</p>
+                                <p className="tx-muted mt-0.5 text-xs">
+                                  {volunteer.activeAssignmentCount} active · {volunteer.completedAssignmentCount} completed
+                                </p>
+                              </div>
+                              <span className={`ha-pill rounded-full px-2.5 py-1 text-[11px] font-medium ${volunteer.isAvailable ? 'pill-green' : 'pill-amber'}`}>
+                                {volunteer.isAvailable ? 'Available' : 'Unavailable'}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </section>
+
+                    <section className="ha-card rounded-xl p-5" aria-labelledby="resource-shortages-heading">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h2 id="resource-shortages-heading" className="tx-head text-sm font-semibold">
+                            Resource Shortages
+                          </h2>
+                          <p className="tx-muted mt-1 text-xs">Items at or below their available-stock threshold</p>
+                        </div>
+                        <Link to="/inventory" className="text-xs font-semibold text-[var(--link)] hover:text-[var(--link-hover)]">
+                          Open inventory
+                        </Link>
+                      </div>
+                      <div className="mt-4 space-y-2">
+                        {operationalSummary.resourceShortages.length === 0 ? (
+                          <p className="tx-muted rounded-lg bg-[var(--surface-2)] p-3 text-sm">No inventory shortages reported.</p>
+                        ) : (
+                          operationalSummary.resourceShortages.slice(0, 5).map((item) => (
+                            <div key={item.id} className="ha-row flex items-center justify-between gap-3 rounded-lg p-2.5">
+                              <div className="min-w-0">
+                                <p className="tx-head truncate text-sm font-medium">{item.name}</p>
+                                <p className="tx-muted mt-0.5 truncate text-xs">{item.category} · {item.location}</p>
+                              </div>
+                              <span className="ha-pill pill-red rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                {item.availableQuantity} / {item.minimumThreshold} {item.unit}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </section>
+                  </div>
+                )}
+
                 <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
                   <h3 className="font-bold text-slate-900 mb-4 text-lg">Active Emergency Requests</h3>
                   <div className="overflow-x-auto">
@@ -428,11 +535,11 @@ export default function CoordinatorDashboard() {
                               <td className="p-3">{req.crisisType}</td>
                               <td className="p-3">
                                 <span className={`px-2 py-1 text-xs font-bold rounded-full ${
-                                  req.severity === 3 ? 'bg-red-100 text-red-700' :
-                                  req.severity === 2 ? 'bg-orange-100 text-orange-700' :
+                                  normalizeSeverity(req.severity) === 3 ? 'bg-red-100 text-red-700' :
+                                  normalizeSeverity(req.severity) === 2 ? 'bg-orange-100 text-orange-700' :
                                   'bg-blue-100 text-blue-700'
                                 }`}>
-                                  {req.severity === 3 ? 'Critical' : req.severity === 2 ? 'High' : 'Normal'}
+                                  {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
                                 </span>
                               </td>
                               <td className="p-3">
