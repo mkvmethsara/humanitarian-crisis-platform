@@ -43,9 +43,12 @@ public class CoordinatorController : ControllerBase
 
         var volunteer = await _context.Volunteers
             .FirstOrDefaultAsync(candidate => candidate.UserId == volunteerId);
-        var isAvailable = volunteer is not null
-            ? volunteer.IsAvailable
-            : user.IsAvailable;
+        if (volunteer is null || !volunteer.IsVerified)
+        {
+            return BadRequest("Target volunteer is not verified.");
+        }
+
+        var isAvailable = volunteer.IsAvailable;
 
         if (!isAvailable)
         {

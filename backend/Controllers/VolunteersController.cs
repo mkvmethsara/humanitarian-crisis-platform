@@ -48,10 +48,109 @@ public class VolunteersController : ControllerBase
         return volunteer;
     }
 
+    [HttpGet("me")]
+    [Authorize(Roles = "FieldVolunteer")]
+    public async Task<ActionResult<VolunteerProfileResponse>> GetMyProfile(CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var parsedUserId))
+        {
+            return Unauthorized();
+        }
+
+        var volunteer = await _context.Volunteers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.UserId == parsedUserId, cancellationToken);
+        if (volunteer is null)
+        {
+            return NotFound("Linked volunteer profile was not found.");
+        }
+
+        return Ok(ToProfileResponse(volunteer));
+    }
+
+    [HttpPut("me")]
+    [Authorize(Roles = "FieldVolunteer")]
+    public async Task<ActionResult<VolunteerProfileResponse>> UpdateMyProfile(
+        [FromBody] UpdateVolunteerProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userId, out var parsedUserId))
+        {
+            return Unauthorized();
+        }
+
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(candidate => candidate.UserId == parsedUserId, cancellationToken);
+        if (volunteer is null)
+        {
+            return NotFound("Linked volunteer profile was not found.");
+        }
+
+        var user = await _context.Users.FirstOrDefaultAsync(candidate => candidate.Id == parsedUserId, cancellationToken);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        volunteer.Skills = request.Skills?.Trim() ?? string.Empty;
+        volunteer.Certifications = request.Certifications?.Trim();
+        volunteer.Latitude = request.Latitude;
+        volunteer.Longitude = request.Longitude;
+        volunteer.IsAvailable = request.IsAvailable;
+        volunteer.AvailableDays = request.AvailableDays?.Trim();
+        volunteer.AvailableShift = request.AvailableShift?.Trim();
+        user.IsAvailable = request.IsAvailable;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(ToProfileResponse(volunteer));
+    }
+
+    [HttpPut("{id:int}/verify")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<IActionResult> VerifyVolunteer(
+        int id,
+        [FromBody] VolunteerVerificationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var volunteer = await _context.Volunteers
+            .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (volunteer is null)
+        {
+            return NotFound();
+        }
+
+        var verifiedBy = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? string.Empty;
+        var oldValue = volunteer.IsVerified.ToString();
+        var verifiedAt = DateTime.UtcNow;
+        volunteer.IsVerified = request.IsVerified;
+        volunteer.VerifiedBy = verifiedBy;
+        volunteer.VerifiedAt = verifiedAt;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = Guid.Empty,
+            Action = $"Volunteer verification changed: {volunteer.FullName}",
+            OldValue = oldValue,
+            NewValue = request.IsVerified.ToString(),
+            UserEmail = verifiedBy,
+            Timestamp = verifiedAt
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(new { volunteer.Id, volunteer.IsVerified, volunteer.VerifiedBy, volunteer.VerifiedAt });
+    }
+
     [HttpPost]
     [Authorize(Roles = "Coordinator, VolunteerCoordinator")]
     public async Task<ActionResult<Volunteer>> CreateVolunteer(Volunteer volunteer)
     {
+        volunteer.IsVerified = false;
+        volunteer.VerifiedBy = null;
+        volunteer.VerifiedAt = null;
         _context.Volunteers.Add(volunteer);
         await _context.SaveChangesAsync();
 
@@ -159,4 +258,21 @@ public class VolunteersController : ControllerBase
 
         return Ok(new { isAvailable = user.IsAvailable });
     }
+
+    private static VolunteerProfileResponse ToProfileResponse(Volunteer volunteer) =>
+        new(
+            volunteer.Id,
+            volunteer.UserId,
+            volunteer.FullName,
+            volunteer.ContactNumber,
+            volunteer.Skills,
+            volunteer.Certifications,
+            volunteer.IsVerified,
+            volunteer.VerifiedBy,
+            volunteer.VerifiedAt,
+            volunteer.AvailableDays,
+            volunteer.AvailableShift,
+            volunteer.IsAvailable,
+            volunteer.Latitude,
+            volunteer.Longitude);
 }

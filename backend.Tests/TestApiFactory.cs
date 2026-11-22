@@ -59,12 +59,12 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    public static string CreateToken(string? role = null)
+    public static string CreateToken(string? role = null, Guid? userId = null, string? email = null)
     {
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, Guid.NewGuid().ToString()),
-            new(JwtRegisteredClaimNames.Email, "test@example.com"),
+            new(JwtRegisteredClaimNames.Sub, (userId ?? Guid.NewGuid()).ToString()),
+            new(JwtRegisteredClaimNames.Email, email ?? "test@example.com"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
         if (role is not null)

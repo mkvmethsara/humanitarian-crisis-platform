@@ -316,9 +316,12 @@ public class AssistanceRequestsController : ControllerBase
         var volunteer = await _context.Volunteers
             .FirstOrDefaultAsync(volunteer => volunteer.UserId == volunteerUserId, cancellationToken);
 
-        var isAvailable = volunteer is not null
-            ? volunteer.IsAvailable
-            : volunteerUser.IsAvailable;
+        if (volunteer is null || !volunteer.IsVerified)
+        {
+            return BadRequest("Target volunteer is not verified.");
+        }
+
+        var isAvailable = volunteer.IsAvailable;
 
         if (!isAvailable)
         {

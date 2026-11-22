@@ -13,6 +13,8 @@ interface Volunteer {
   fullName: string;
   contactNumber: string;
   skills: string;
+  certifications: string | null;
+  isVerified: boolean;
   isAvailable: boolean;
   latitude: number;
   longitude: number;
@@ -51,6 +53,7 @@ export default function VolunteerDashboard() {
   const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
+  const [isVerifyingId, setIsVerifyingId] = useState<number | null>(null);
 
   const fetchVolunteers = useCallback(async () => {
     try {
@@ -96,6 +99,35 @@ export default function VolunteerDashboard() {
 
   const handleViewDetails = (volunteer: Volunteer) => {
     setSelectedVolunteer(volunteer);
+  };
+
+  const handleToggleVerification = async (volunteer: Volunteer) => {
+    setIsVerifyingId(volunteer.id);
+    setErrorMessage(null);
+    try {
+      const isVerified = !volunteer.isVerified;
+      const response = await axiosClient.put<Pick<Volunteer, 'id' | 'isVerified' | 'certifications'>>(
+        `${volunteersEndpoint}/${volunteer.id}/verify`,
+        { isVerified },
+      );
+      setVolunteers((previous) =>
+        previous.map((entry) =>
+          entry.id === volunteer.id
+            ? { ...entry, isVerified: response.data.isVerified }
+            : entry,
+        ),
+      );
+      setSelectedVolunteer((previous) =>
+        previous?.id === volunteer.id
+          ? { ...previous, isVerified: response.data.isVerified }
+          : previous,
+      );
+    } catch (error: unknown) {
+      console.error('Unable to update volunteer verification:', error);
+      setErrorMessage('Unable to update volunteer verification. Please try again.');
+    } finally {
+      setIsVerifyingId(null);
+    }
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -458,6 +490,7 @@ export default function VolunteerDashboard() {
                       <tr>
                         <th className="px-6 py-4 text-xs font-medium tx-muted">Volunteer Name & Contact</th>
                         <th className="px-6 py-4 text-xs font-medium tx-muted">Specialized Skills</th>
+                        <th className="px-6 py-4 text-xs font-medium tx-muted">Verification</th>
                         <th className="px-6 py-4 text-xs font-medium tx-muted">Deployment Status</th>
                         <th className="px-6 py-4 text-xs font-medium tx-muted">Indicative Coordinates</th>
                         <th className="px-6 py-4 text-xs font-medium tx-muted text-right">Actions</th>
@@ -466,7 +499,7 @@ export default function VolunteerDashboard() {
                     <tbody className="ha-divide">
                       {volunteers.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-6 py-10 text-center text-sm tx-faint">
+                          <td colSpan={6} className="px-6 py-10 text-center text-sm tx-faint">
                             No volunteers currently registered.
                           </td>
                         </tr>
@@ -494,6 +527,12 @@ export default function VolunteerDashboard() {
                             </td>
 
                             <td className="px-6 py-4">
+                              <span className={`ha-pill inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${volunteer.isVerified ? 'pill-green' : 'pill-amber'}`}>
+                                {volunteer.isVerified ? 'Verified' : 'Pending Verification'}
+                              </span>
+                            </td>
+
+                            <td className="px-6 py-4">
                               {volunteer.isAvailable ? (
                                 <span className="ha-pill pill-green inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2" />
@@ -517,14 +556,26 @@ export default function VolunteerDashboard() {
                             </td>
 
                             <td className="px-6 py-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleViewDetails(volunteer)}
-                                className="text-[var(--primary)] hover:text-[var(--primary-hover)] font-medium text-xs transition-colors inline-flex items-center gap-1.5"
-                              >
-                                <span>Details</span>
-                                <span aria-hidden="true">&rarr;</span>
-                              </button>
+                              <div className="inline-flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  disabled={isVerifyingId === volunteer.id}
+                                  onClick={() => void handleToggleVerification(volunteer)}
+                                  className="text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {isVerifyingId === volunteer.id
+                                    ? 'Updating...'
+                                    : volunteer.isVerified ? 'Revoke Verification' : 'Verify Volunteer'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewDetails(volunteer)}
+                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
+                                >
+                                  <span>Details</span>
+                                  <span aria-hidden="true">&rarr;</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))

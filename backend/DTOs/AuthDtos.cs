@@ -9,6 +9,11 @@ public record RegisterRequestDto
     public string Email { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
+    public string? Skills { get; set; }
+    public string? Certifications { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? AvailableShift { get; set; }
 }
 
 public record LoginRequestDto

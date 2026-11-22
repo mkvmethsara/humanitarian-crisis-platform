@@ -1,0 +1,41 @@
+@baseUrl = http://localhost:5129
+@fieldVolunteerToken = replace-with-field-volunteer-jwt
+@coordinatorToken = replace-with-coordinator-jwt
+@volunteerId = 1
+
+### Get the signed-in volunteer profile
+GET {{baseUrl}}/api/volunteers/me
+Authorization: Bearer {{fieldVolunteerToken}}
+
+### Update volunteer skills, location, availability, and schedule
+PUT {{baseUrl}}/api/volunteers/me
+Authorization: Bearer {{fieldVolunteerToken}}
+Content-Type: application/json
+
+{
+  "skills": "First aid, logistics",
+  "certifications": "Wilderness First Aid",
+  "latitude": 6.9271,
+  "longitude": 79.8612,
+  "isAvailable": true,
+  "availableDays": "Mon, Wed, Fri, Sat",
+  "availableShift": "Morning (06:00-14:00)"
+}
+
+### Verify a volunteer
+PUT {{baseUrl}}/api/volunteers/{{volunteerId}}/verify
+Authorization: Bearer {{coordinatorToken}}
+Content-Type: application/json
+
+{
+  "isVerified": true
+}
+
+### Revoke volunteer verification
+PUT {{baseUrl}}/api/volunteers/{{volunteerId}}/verify
+Authorization: Bearer {{coordinatorToken}}
+Content-Type: application/json
+
+{
+  "isVerified": false
+}

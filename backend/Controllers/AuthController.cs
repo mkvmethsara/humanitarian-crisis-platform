@@ -115,10 +115,13 @@ public class AuthController : ControllerBase
                         UserId = user.Id,
                         FullName = request.FullName.Trim(),
                         ContactNumber = request.ContactNumber.Trim(),
-                        Skills = string.Empty,
+                        Skills = request.Skills?.Trim() ?? string.Empty,
+                        Certifications = request.Certifications?.Trim(),
+                        IsVerified = false,
                         IsAvailable = true,
-                        Latitude = 0,
-                        Longitude = 0
+                        Latitude = request.Latitude ?? 0,
+                        Longitude = request.Longitude ?? 0,
+                        AvailableShift = request.AvailableShift?.Trim()
                     });
                     await _context.SaveChangesAsync();
                 }
