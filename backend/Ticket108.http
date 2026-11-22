@@ -1,0 +1,16 @@
+@baseUrl = http://localhost:5129
+@token = replace-with-coordinator-jwt
+@requestId = 11111111-1111-1111-1111-111111111111
+@shelterId = 1
+
+### Forecast food demand and stock-out risk
+GET {{baseUrl}}/api/analytics/demand-forecast?category=Food&days=7
+Authorization: Bearer {{token}}
+
+### Get Smart Match recommendations for an assistance request
+GET {{baseUrl}}/api/ResourceMatching/{{requestId}}
+Authorization: Bearer {{token}}
+
+### Record a shelter recommendation for an assistance request
+POST {{baseUrl}}/api/ResourceMatching/{{requestId}}/shelters/{{shelterId}}/recommend
+Authorization: Bearer {{token}}

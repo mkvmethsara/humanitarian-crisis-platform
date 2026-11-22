@@ -81,6 +81,7 @@ builder.Services
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
 builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificationService>();
 builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
+builder.Services.AddScoped<IDemandForecastingService, DemandForecastingService>();
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddTransient<ISmtpMailSender, SmtpMailSender>();
 builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateService>();

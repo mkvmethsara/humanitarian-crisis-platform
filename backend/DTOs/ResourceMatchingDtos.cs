@@ -39,6 +39,18 @@ public class RecommendedInventoryItemDto
     public ResourceConstraintBreakdownDto ConstraintBreakdown { get; set; } = new();
 }
 
+public class RecommendedShelterDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public double DistanceKm { get; set; }
+    public int RemainingCapacity { get; set; }
+    public double SuitabilityMatchScore { get; set; }
+    public double MatchScore { get; set; }
+    public List<string> MatchingNeeds { get; set; } = [];
+    public string MatchReason { get; set; } = string.Empty;
+}
+
 public class ResourceConstraintBreakdownDto
 {
     public bool StockAvailable { get; set; }
@@ -87,6 +99,19 @@ public class ResourceMatchResultDto
     public RequestSummaryDto RequestSummary { get; set; } = new();
     public List<RecommendedVolunteerDto> RecommendedVolunteers { get; set; } = [];
     public List<RecommendedInventoryItemDto> RecommendedInventoryItems { get; set; } = [];
+    public List<RecommendedShelterDto> RecommendedShelters { get; set; } = [];
     public int RequestedQuantity { get; set; }
     public List<AlternativeAllocationDto> Alternatives { get; set; } = [];
 }
+
+public enum ShelterRecommendationStatus
+{
+    NotFound,
+    Unavailable,
+    Recommended
+}
+
+public sealed record ShelterRecommendationActionDto(
+    Guid AssistanceRequestId,
+    int ShelterId,
+    string Status);

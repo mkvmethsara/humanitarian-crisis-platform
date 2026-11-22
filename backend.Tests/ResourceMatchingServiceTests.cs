@@ -238,4 +238,94 @@ public class ResourceMatchingServiceTests
         Assert.NotNull(result);
         Assert.Empty(result.RecommendedVolunteers);
     }
+
+    [Fact]
+    public async Task GetRecommendedResourcesAsync_ExcludesFullSheltersAndRanksSuitabilityThenDistance()
+    {
+        await using var context = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase($"ResourceMatchingShelters-{Guid.NewGuid():N}")
+                .Options);
+        var request = new AssistanceRequest
+        {
+            Id = Guid.NewGuid(),
+            Title = "Family shelter support",
+            Description = "Families with children need wheelchair accessible medical shelter",
+            CrisisType = "Flood",
+            Latitude = 0,
+            Longitude = 0,
+            Severity = CrisisSeverity.High
+        };
+        var nearbyFamilyShelter = new Shelter
+        {
+            Name = "Nearby family shelter",
+            Latitude = 0.001,
+            Longitude = 0,
+            TotalCapacity = 50,
+            CurrentOccupancy = 5,
+            IsFamilyFriendly = true
+        };
+        var nearbySuitableShelter = new Shelter
+        {
+            Name = "Nearby suitable shelter",
+            Latitude = 0.02,
+            Longitude = 0,
+            TotalCapacity = 40,
+            CurrentOccupancy = 10,
+            IsWheelchairAccessible = true,
+            HasMedicalSupport = true,
+            IsFamilyFriendly = true
+        };
+        var distantSuitableShelter = new Shelter
+        {
+            Name = "Distant suitable shelter",
+            Latitude = 0.2,
+            Longitude = 0,
+            TotalCapacity = 80,
+            CurrentOccupancy = 20,
+            IsWheelchairAccessible = true,
+            HasMedicalSupport = true,
+            IsFamilyFriendly = true
+        };
+        context.AssistanceRequests.Add(request);
+        context.Shelters.AddRange(
+            nearbyFamilyShelter,
+            nearbySuitableShelter,
+            distantSuitableShelter,
+            new Shelter
+            {
+                Name = "Full shelter",
+                Latitude = 0,
+                Longitude = 0,
+                TotalCapacity = 10,
+                CurrentOccupancy = 10,
+                IsWheelchairAccessible = true,
+                HasMedicalSupport = true,
+                IsFamilyFriendly = true
+            },
+            new Shelter
+            {
+                Name = "Inactive shelter",
+                Latitude = 0,
+                Longitude = 0,
+                TotalCapacity = 10,
+                CurrentOccupancy = 0,
+                IsActive = false
+            });
+        await context.SaveChangesAsync();
+
+        var result = await new ResourceMatchingService(context)
+            .GetRecommendedResourcesAsync(request.Id);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            ["Nearby suitable shelter", "Distant suitable shelter", "Nearby family shelter"],
+            result.RecommendedShelters.Select(shelter => shelter.Name));
+        Assert.Equal(100, result.RecommendedShelters[0].SuitabilityMatchScore);
+        Assert.True(result.RecommendedShelters[0].DistanceKm < result.RecommendedShelters[1].DistanceKm);
+        Assert.True(result.RecommendedShelters[0].SuitabilityMatchScore >
+            result.RecommendedShelters[2].SuitabilityMatchScore);
+        Assert.DoesNotContain(result.RecommendedShelters, shelter =>
+            shelter.Name is "Full shelter" or "Inactive shelter");
+    }
 }

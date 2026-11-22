@@ -38,6 +38,24 @@ interface AnalyticsData {
   inventory: InventoryItem[];
 }
 
+type ForecastCategory = 'Food' | 'Water' | 'Medical' | 'Shelter';
+
+interface DemandForecast {
+  category: ForecastCategory;
+  daysAnalyzed: number;
+  recentRequestCount: number;
+  recentDemandUnits: number;
+  averageDailyDemand: number;
+  projectedDemand24Hours: number;
+  projectedDemand72Hours: number;
+  projectedDemand7Days: number;
+  currentStock: number;
+  inventoryItemCount: number;
+  estimatedDaysUntilStockOut: number | null;
+  stockOutRisk: 'Critical' | 'High' | 'Moderate' | 'Low' | 'Unknown';
+  recommendedRestockQuantity: number;
+}
+
 interface CrisisBriefing {
   executiveSummary: string;
   keyRisks: string[];
@@ -98,6 +116,21 @@ const normalizeInventoryStatus = (item: InventoryItem): 'In Stock' | 'Low Stock'
   if (status === 'depleted') return 'Depleted';
   if (item.quantity <= 0) return 'Depleted';
   return item.quantity < item.minimumThreshold ? 'Low Stock' : 'In Stock';
+};
+
+const riskBadgeClass = (risk: DemandForecast['stockOutRisk']) => {
+  switch (risk) {
+    case 'Critical':
+      return 'bg-[var(--tile-red-bg)] text-red-600';
+    case 'High':
+      return 'bg-[var(--tile-amber-bg)] text-amber-700 dark:text-amber-300';
+    case 'Moderate':
+      return 'bg-[var(--tile-amber-bg)] text-amber-700 dark:text-amber-300';
+    case 'Low':
+      return 'bg-[var(--tile-green-bg)] text-emerald-700 dark:text-emerald-300';
+    default:
+      return 'bg-[var(--surface-2)] tx-muted';
+  }
 };
 
 function BreakdownPanel({
@@ -161,6 +194,10 @@ export default function AnalyticsDashboard() {
   const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
   const [isBriefingLoading, setIsBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
+  const [forecastCategory, setForecastCategory] = useState<ForecastCategory>('Food');
+  const [demandForecast, setDemandForecast] = useState<DemandForecast | null>(null);
+  const [isForecastLoading, setIsForecastLoading] = useState(true);
+  const [forecastError, setForecastError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -195,6 +232,30 @@ export default function AnalyticsDashboard() {
     void fetchAnalytics();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchDemandForecast = async () => {
+      setIsForecastLoading(true);
+      setForecastError(null);
+      try {
+        const response = await axiosClient.get<DemandForecast>('/analytics/demand-forecast', {
+          params: { category: forecastCategory, days: 7 },
+          signal: controller.signal,
+        });
+        setDemandForecast(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load resource demand forecast:', error);
+        setForecastError('Unable to load the demand forecast. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setIsForecastLoading(false);
+      }
+    };
+
+    void fetchDemandForecast();
+    return () => controller.abort();
+  }, [forecastCategory]);
 
   const criticalRequests = data.requests.filter(
     (request) => normalizeSeverity(request.severity) === 'Critical',
@@ -364,6 +425,110 @@ export default function AnalyticsDashboard() {
                   </div>
                 </div>
               ))}
+            </section>
+
+            <section className="ha-card rounded-2xl p-6" aria-labelledby="demand-forecast-heading">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 id="demand-forecast-heading" className="tx-head text-[15px] font-semibold">
+                    Resource Demand Forecast
+                  </h2>
+                  <p className="tx-muted mt-1 text-xs">
+                    Recent {demandForecast?.daysAnalyzed ?? 7}-day request velocity compared with available inventory stock.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs tx-muted">
+                  Resource category
+                  <select
+                    value={forecastCategory}
+                    onChange={(event) => setForecastCategory(event.target.value as ForecastCategory)}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm tx-head"
+                  >
+                    {(['Food', 'Water', 'Medical', 'Shelter'] as ForecastCategory[]).map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {isForecastLoading ? (
+                <p role="status" className="tx-muted py-8 text-center text-sm">Loading demand forecast...</p>
+              ) : forecastError ? (
+                <p role="alert" className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                  {forecastError}
+                </p>
+              ) : demandForecast ? (
+                <>
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Current available stock</p>
+                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">
+                        {demandForecast.currentStock.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">{demandForecast.inventoryItemCount} inventory items</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Projected demand · 24 hours</p>
+                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand24Hours.toLocaleString()} units</p>
+                      <p className="tx-muted mt-1 text-[11px]">{demandForecast.recentRequestCount} matching requests</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Projected demand · 72 hours</p>
+                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand72Hours.toLocaleString()} units</p>
+                      <p className="tx-muted mt-1 text-[11px]">Recent average: {demandForecast.averageDailyDemand.toLocaleString()} units/day</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Projected demand · 7 days</p>
+                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand7Days.toLocaleString()} units</p>
+                      <p className="tx-muted mt-1 text-[11px]">From {demandForecast.recentDemandUnits.toLocaleString()} recent demand units</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Estimated stock-out risk</p>
+                      <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${riskBadgeClass(demandForecast.stockOutRisk)}`}>
+                        {demandForecast.stockOutRisk}
+                      </span>
+                      <p className="tx-muted mt-2 text-[11px]">
+                        {demandForecast.estimatedDaysUntilStockOut === null
+                          ? 'No recent demand rate to estimate'
+                          : `Stock coverage: ${demandForecast.estimatedDaysUntilStockOut.toFixed(1)} days`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                    <div aria-label={`${forecastCategory} projected demand and current stock`}>
+                      <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+                        <span className="tx-body">7-day demand vs. available stock</span>
+                        <span className="tx-muted">Inventory comparison</span>
+                      </div>
+                      {[
+                        { label: 'Projected demand', value: demandForecast.projectedDemand7Days, color: 'bg-amber-500' },
+                        { label: 'Available stock', value: demandForecast.currentStock, color: 'bg-emerald-500' },
+                      ].map((item) => {
+                        const scale = Math.max(demandForecast.projectedDemand7Days, demandForecast.currentStock, 1);
+                        const percentage = Math.min(100, Math.max(0, (item.value / scale) * 100));
+                        return (
+                          <div key={item.label} className="mb-3">
+                            <div className="mb-1 flex justify-between text-xs">
+                              <span className="tx-muted">{item.label}</span>
+                              <span className="tx-head tabular-nums">{item.value.toLocaleString()} units</span>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700/70" role="progressbar" aria-label={item.label} aria-valuemin={0} aria-valuenow={item.value} aria-valuemax={scale}>
+                              <div className={`${item.color} h-full rounded-full`} style={{ width: `${percentage}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm">
+                      <p className="tx-muted text-xs">Recommended restock</p>
+                      <p className="tx-head mt-1 font-semibold tabular-nums">
+                        {demandForecast.recommendedRestockQuantity.toLocaleString()} units
+                      </p>
+                    </div>
+                  </div>
+                </>
+              ) : null}
             </section>
 
             <section aria-label="Assistance request breakdowns" className="grid grid-cols-1 gap-4 xl:grid-cols-3">
