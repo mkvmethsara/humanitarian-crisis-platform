@@ -17,6 +17,8 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<AiDecisionAuditLog> AiDecisionAuditLogs { get; set; }
     public DbSet<CrisisEvent> CrisisEvents { get; set; }
     public DbSet<Donation> Donations { get; set; }
+    public DbSet<Campaign> Campaigns { get; set; }
+    public DbSet<Expenditure> Expenditures { get; set; }
     public DbSet<HouseholdProfile> HouseholdProfiles { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
@@ -64,6 +66,13 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
                 Name = "Citizen",
                 NormalizedName = "CITIZEN",
                 ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10004"
+            },
+            new IdentityRole<Guid>
+            {
+                Id = Guid.Parse("d6fbbd28-cd40-4f4e-9af0-2a7af6a00005"),
+                Name = "Donor",
+                NormalizedName = "DONOR",
+                ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10005"
             }
         };
 
@@ -127,6 +136,44 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         modelBuilder.Entity<Donation>()
             .Property(donation => donation.Amount)
             .HasPrecision(18, 2);
+        modelBuilder.Entity<Donation>()
+            .Property(donation => donation.AllocatedAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<Campaign>()
+            .Property(campaign => campaign.TargetAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<Campaign>()
+            .Property(campaign => campaign.RaisedAmount)
+            .HasPrecision(18, 2);
+        modelBuilder.Entity<Expenditure>()
+            .Property(expenditure => expenditure.Amount)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<Donation>(entity =>
+        {
+            entity.HasOne(donation => donation.DonorUser)
+                .WithMany()
+                .HasForeignKey(donation => donation.DonorUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasOne(donation => donation.Campaign)
+                .WithMany()
+                .HasForeignKey(donation => donation.CampaignId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<Campaign>(entity =>
+        {
+            entity.HasOne(campaign => campaign.CrisisEvent)
+                .WithMany()
+                .HasForeignKey(campaign => campaign.CrisisEventId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<Expenditure>(entity =>
+        {
+            entity.HasOne(expenditure => expenditure.Campaign)
+                .WithMany()
+                .HasForeignKey(expenditure => expenditure.CampaignId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<PublicAlert>().HasData(
             new PublicAlert
@@ -216,5 +263,46 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
                 .HasForeignKey(transaction => transaction.InventoryItemId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<Campaign>().HasData(
+            new Campaign
+            {
+                Id = 1,
+                Title = "Sri Lanka Flood Relief 2026",
+                Description = "Emergency food, clean water, medical supplies and temporary shelter for flood-affected families.",
+                TargetAmount = 2500000m,
+                RaisedAmount = 750000m,
+                StartDate = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc),
+                EndDate = new DateTime(2026, 12, 31, 23, 59, 59, DateTimeKind.Utc),
+                Status = "Active",
+                CreatedBy = "National coordination seed",
+                CreatedAt = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new Campaign
+            {
+                Id = 2,
+                Title = "Hill Country Landslide Recovery",
+                Description = "Shelter materials, logistics support and medical care for communities impacted by landslides.",
+                TargetAmount = 1800000m,
+                RaisedAmount = 420000m,
+                StartDate = new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc),
+                EndDate = new DateTime(2027, 1, 31, 23, 59, 59, DateTimeKind.Utc),
+                Status = "Active",
+                CreatedBy = "National coordination seed",
+                CreatedAt = new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Utc)
+            },
+            new Campaign
+            {
+                Id = 3,
+                Title = "Clean Water and Medical Access",
+                Description = "Mobile medical outreach and clean water distribution for vulnerable communities.",
+                TargetAmount = 1200000m,
+                RaisedAmount = 300000m,
+                StartDate = new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc),
+                EndDate = new DateTime(2026, 12, 15, 23, 59, 59, DateTimeKind.Utc),
+                Status = "Active",
+                CreatedBy = "National coordination seed",
+                CreatedAt = new DateTime(2026, 11, 15, 0, 0, 0, DateTimeKind.Utc)
+            });
     }
 }

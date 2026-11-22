@@ -5,6 +5,7 @@ namespace HumanitarianPlatform.API.Enums
         Coordinator,
         ShelterManager,
         FieldVolunteer,
-        Citizen
+        Citizen,
+        Donor
     }
 }

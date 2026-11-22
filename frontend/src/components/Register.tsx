@@ -9,7 +9,7 @@ export default function Register() {
   const [contactNumber, setContactNumber] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager'>('Citizen');
+  const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager' | 'Donor'>('Citizen');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -149,7 +149,7 @@ export default function Register() {
               value={role}
               onChange={(event) => {
                 const selectedRole = event.target.value;
-                if (selectedRole === 'Citizen' || selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager') {
+                if (selectedRole === 'Citizen' || selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager' || selectedRole === 'Donor') {
                   setRole(selectedRole);
                 }
               }}
@@ -158,6 +158,7 @@ export default function Register() {
               <option value='Citizen'>Citizen</option>
               <option value='FieldVolunteer'>FieldVolunteer</option>
               <option value='ShelterManager'>ShelterManager</option>
+              <option value='Donor'>Donor</option>
             </select>
           </div>
 

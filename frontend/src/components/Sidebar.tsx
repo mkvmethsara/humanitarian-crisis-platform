@@ -18,6 +18,14 @@ const NAVIGATION_MENU: Array<{
   iconPath: string;
 }> = [
   {
+    label: 'Donor Portal',
+    path: '/donor',
+    activeTab: 'donor',
+    allowedRoles: ['Donor'],
+    iconPath:
+      'M12 8c-2.2 0-4 .9-4 2s1.8 2 4 2 4 .9 4 2-1.8 2-4 2m0-8c1.7 0 3.2.5 3.8 1.3M12 8V6m0 2v10m0 0v2m0-2c-1.7 0-3.2-.5-3.8-1.3M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  },
+  {
     label: 'Citizen Profile',
     path: '/citizen/profile',
     activeTab: 'citizen-profile',

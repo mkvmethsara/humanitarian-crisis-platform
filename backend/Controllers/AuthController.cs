@@ -51,9 +51,9 @@ public class AuthController : ControllerBase
 
         var normalizedEmail = request.Email.Trim();
         if (!Enum.TryParse<UserRole>(request.Role, true, out var role) ||
-            role is not (UserRole.Coordinator or UserRole.ShelterManager or UserRole.FieldVolunteer or UserRole.Citizen))
+            role is not (UserRole.Coordinator or UserRole.ShelterManager or UserRole.FieldVolunteer or UserRole.Citizen or UserRole.Donor))
         {
-            return BadRequest("Role must be Coordinator, ShelterManager, FieldVolunteer, or Citizen.");
+            return BadRequest("Role must be Coordinator, ShelterManager, FieldVolunteer, Citizen, or Donor.");
         }
         var roleName = role.ToString();
 
