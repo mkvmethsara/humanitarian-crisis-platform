@@ -16,6 +16,22 @@ public class Donation
 
     public int? Quantity { get; set; }
 
+    public Guid? DonorUserId { get; set; }
+
+    public User? DonorUser { get; set; }
+
+    public int? CampaignId { get; set; }
+
+    public Campaign? Campaign { get; set; }
+
+    public string Category { get; set; } = "General Relief";
+
+    public string? AllocatedTargetType { get; set; }
+
+    public string? AllocatedTargetName { get; set; }
+
+    public decimal? AllocatedAmount { get; set; }
+
     public string Status { get; set; } = "Pledged";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

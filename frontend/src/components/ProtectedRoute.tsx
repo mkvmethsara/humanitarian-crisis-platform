@@ -13,6 +13,7 @@ const roleDashboards: Record<string, string> = {
   FieldVolunteer: '/requests',
   ShelterManager: '/shelters',
   Citizen: '/citizen/profile',
+  Donor: '/donor',
 };
 
 export default function ProtectedRoute({

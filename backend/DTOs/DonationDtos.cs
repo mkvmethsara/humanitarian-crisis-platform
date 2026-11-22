@@ -22,6 +22,11 @@ public sealed record CreateDonationRequest
 
     [Range(1, int.MaxValue)]
     public int? Quantity { get; init; }
+
+    public int? CampaignId { get; init; }
+
+    [MaxLength(50)]
+    public string Category { get; init; } = "General Relief";
 }
 
 /// <summary>Request to advance a donation to its next fulfillment status.</summary>
@@ -40,6 +45,12 @@ public sealed record DonationResponse(
     decimal? Amount,
     string? ItemDescription,
     int? Quantity,
+    Guid? DonorUserId,
+    int? CampaignId,
+    string Category,
+    string? AllocatedTargetType,
+    string? AllocatedTargetName,
+    decimal? AllocatedAmount,
     string Status,
     DateTimeOffset CreatedAt);
 

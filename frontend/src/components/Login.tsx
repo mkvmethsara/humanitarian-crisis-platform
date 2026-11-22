@@ -48,6 +48,9 @@ export default function Login() {
         case 'ShelterManager':
           navigate('/shelters');
           break;
+        case 'Donor':
+          navigate('/donor');
+          break;
         default:
           navigate('/unauthorized');
           break;
