@@ -18,6 +18,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<CrisisEvent> CrisisEvents { get; set; }
     public DbSet<Donation> Donations { get; set; }
     public DbSet<InventoryItem> InventoryItems { get; set; }
+    public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
     public DbSet<Shelter> Shelters { get; set; }
     public DbSet<Volunteer> Volunteers { get; set; }
@@ -85,5 +86,16 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         modelBuilder.Entity<Donation>()
             .Property(donation => donation.Amount)
             .HasPrecision(18, 2);
+
+        modelBuilder.Entity<ResourceTransaction>(entity =>
+        {
+            entity.HasKey(transaction => transaction.Id);
+            entity.Property(transaction => transaction.TransactionType)
+                .HasConversion<string>();
+            entity.HasOne(transaction => transaction.InventoryItem)
+                .WithMany()
+                .HasForeignKey(transaction => transaction.InventoryItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
