@@ -20,6 +20,7 @@ public class RecommendedVolunteerDto
     public double Distance => DistanceKm;
     public double MatchScore { get; set; }
     public string MatchReason { get; set; } = string.Empty;
+    public VolunteerConstraintBreakdownDto ConstraintBreakdown { get; set; } = new();
 }
 
 public class RecommendedInventoryItemDto
@@ -28,9 +29,56 @@ public class RecommendedInventoryItemDto
     public string Name { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public int Quantity { get; set; }
+    public int AllocatedQuantity { get; set; }
+    public int AvailableQuantity { get; set; }
+    public int MinimumThreshold { get; set; }
+    public string Unit { get; set; } = "units";
     public string Location { get; set; } = string.Empty;
     public double MatchScore { get; set; }
     public string MatchReason { get; set; } = string.Empty;
+    public ResourceConstraintBreakdownDto ConstraintBreakdown { get; set; } = new();
+}
+
+public class ResourceConstraintBreakdownDto
+{
+    public bool StockAvailable { get; set; }
+    public int AvailableQuantity { get; set; }
+    public int RequestedQuantity { get; set; }
+    public string ProximityStatus { get; set; } = string.Empty;
+    public double ProximityScore { get; set; }
+    public bool ThresholdSafe { get; set; }
+    public int QuantityAfterAllocation { get; set; }
+    public int MinimumThreshold { get; set; }
+}
+
+public class VolunteerConstraintBreakdownDto
+{
+    public bool SkillMatch { get; set; }
+    public List<string> MatchingSkills { get; set; } = [];
+    public bool WorkloadAvailable { get; set; }
+    public int ActiveAssignmentCount { get; set; }
+    public string ProximityStatus { get; set; } = string.Empty;
+    public double DistanceKm { get; set; }
+}
+
+public class AlternativeAllocationDto
+{
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Explanation { get; set; } = string.Empty;
+    public string ActionLabel { get; set; } = string.Empty;
+    public string? InventoryItemId { get; set; }
+    public int Quantity { get; set; }
+    public List<AlternativeAllocationItemDto> Items { get; set; } = [];
+    public List<string> Tradeoffs { get; set; } = [];
+}
+
+public class AlternativeAllocationItemDto
+{
+    public string InventoryItemId { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int Quantity { get; set; }
+    public string Location { get; set; } = string.Empty;
 }
 
 public class ResourceMatchResultDto
@@ -39,4 +87,6 @@ public class ResourceMatchResultDto
     public RequestSummaryDto RequestSummary { get; set; } = new();
     public List<RecommendedVolunteerDto> RecommendedVolunteers { get; set; } = [];
     public List<RecommendedInventoryItemDto> RecommendedInventoryItems { get; set; } = [];
+    public int RequestedQuantity { get; set; }
+    public List<AlternativeAllocationDto> Alternatives { get; set; } = [];
 }

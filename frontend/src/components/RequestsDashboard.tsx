@@ -62,6 +62,14 @@ interface ResourceMatchResult {
     distance?: number;
     matchScore: number;
     matchReason: string;
+    constraintBreakdown?: {
+      skillMatch: boolean;
+      matchingSkills: string[];
+      workloadAvailable: boolean;
+      activeAssignmentCount: number;
+      proximityStatus: string;
+      distanceKm: number;
+    };
   }[];
   recommendedInventoryItems: {
     id: string;
@@ -71,6 +79,35 @@ interface ResourceMatchResult {
     location: string;
     matchScore: number;
     matchReason: string;
+    allocatedQuantity?: number;
+    availableQuantity?: number;
+    minimumThreshold?: number;
+    unit?: string;
+    constraintBreakdown?: {
+      stockAvailable: boolean;
+      availableQuantity: number;
+      requestedQuantity: number;
+      proximityStatus: string;
+      thresholdSafe: boolean;
+      quantityAfterAllocation: number;
+      minimumThreshold: number;
+    };
+  }[];
+  requestedQuantity: number;
+  alternatives: {
+    type: string;
+    title: string;
+    explanation: string;
+    actionLabel: string;
+    inventoryItemId?: string | null;
+    quantity: number;
+    items: {
+      inventoryItemId: string;
+      name: string;
+      quantity: number;
+      location: string;
+    }[];
+    tradeoffs: string[];
   }[];
 }
 
@@ -359,6 +396,65 @@ export default function RequestsDashboard() {
     } catch (error: unknown) {
       console.error('Unable to dispatch volunteer:', error);
       setNotification({ type: 'error', message: 'Unable to dispatch volunteer. Please try again.' });
+    }
+  };
+
+  const handleAlternativeAction = async (alternative: ResourceMatchResult['alternatives'][number]) => {
+    try {
+      if (alternative.type === 'PartnerEscalation' && alternative.inventoryItemId) {
+        await axiosClient.post(
+          `/Inventory/${encodeURIComponent(alternative.inventoryItemId)}/request-partner-assistance`,
+          {
+            partnerOrganizationName: 'Humanitarian Partner Network',
+            partnerOrganizationId: null,
+            notes: alternative.explanation,
+          },
+        );
+        setNotification({ type: 'success', message: 'Partner assistance request submitted.' });
+        return;
+      }
+
+      if (alternative.type === 'CrossSkilledVolunteer') {
+        setNotification({
+          type: 'success',
+          message: 'Cross-skilled volunteer alternative marked for review.',
+        });
+        return;
+      }
+
+      if (alternative.items.length > 0) {
+        for (const item of alternative.items) {
+          await axiosClient.post(
+            `/Inventory/${encodeURIComponent(item.inventoryItemId)}/allocate`,
+            { quantity: item.quantity, notes: alternative.explanation },
+          );
+        }
+        setNotification({
+          type: 'success',
+          message: alternative.type === 'PartialSplitFulfillment'
+            ? 'Split fulfillment allocation submitted.'
+            : 'Substitute resource allocation submitted.',
+        });
+        if (resourceMatchRequestId) {
+          const response = await axiosClient.get<ResourceMatchResult>(
+            `/ResourceMatching/${resourceMatchRequestId}`,
+          );
+          setResourceMatchResult(response.data);
+        }
+      }
+    } catch (error: unknown) {
+      console.error('Unable to apply alternative allocation:', error);
+      const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+      const responseMessage =
+        typeof responseData === 'string'
+          ? responseData
+          : responseData && typeof responseData === 'object' && 'message' in responseData
+            ? String(responseData.message)
+            : null;
+      setNotification({
+        type: 'error',
+        message: responseMessage || 'Unable to apply the alternative allocation.',
+      });
     }
   };
 
@@ -1215,6 +1311,7 @@ export default function RequestsDashboard() {
                   ) : resourceMatchError ? (
                     <p className="py-12 text-center text-sm text-red-500" role="alert">{resourceMatchError}</p>
                   ) : resourceMatchResult ? (
+                    <>
                     <div className="mt-6 grid gap-6 lg:grid-cols-2">
                       <section aria-labelledby="recommended-volunteers-heading">
                         <h3 id="recommended-volunteers-heading" className="text-sm font-semibold tx-head">
@@ -1243,6 +1340,22 @@ export default function RequestsDashboard() {
                                   </span>
                                 </div>
                                 <p className="mt-3 text-xs leading-relaxed tx-muted">{volunteer.matchReason}</p>
+                                {volunteer.constraintBreakdown && (
+                                  <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Skill: {volunteer.constraintBreakdown.skillMatch ? 'Match' : 'Secondary'}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Workload: {volunteer.constraintBreakdown.workloadAvailable ? 'Available' : 'Busy'}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Distance: {volunteer.constraintBreakdown.proximityStatus}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Assignments: {volunteer.constraintBreakdown.activeAssignmentCount}
+                                    </span>
+                                  </div>
+                                )}
                               </li>
                             ))}
                           </ol>
@@ -1269,12 +1382,70 @@ export default function RequestsDashboard() {
                                 </div>
                                 <p className="mt-1 text-xs tx-body">{item.location || 'Location unavailable'}</p>
                                 <p className="mt-3 text-xs leading-relaxed tx-muted">{item.matchReason}</p>
+                                {item.constraintBreakdown && (
+                                  <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Stock: {item.constraintBreakdown.stockAvailable ? 'Available' : 'Short'}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Distance: {item.constraintBreakdown.proximityStatus}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      Threshold: {item.constraintBreakdown.thresholdSafe ? 'Protected' : 'Breached'}
+                                    </span>
+                                    <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                      After allocation: {item.constraintBreakdown.quantityAfterAllocation} {item.unit ?? 'units'}
+                                    </span>
+                                  </div>
+                                )}
                               </li>
                             ))}
                           </ul>
                         )}
                       </section>
                     </div>
+                    {resourceMatchResult.alternatives?.length > 0 && (
+                      <section className="mt-6 rounded-2xl border border-amber-500/30 bg-[var(--tile-amber-bg)] p-5" aria-labelledby="alternative-allocation-heading">
+                        <div>
+                          <p className="text-[10px] font-medium uppercase tracking-wider text-amber-500">Fallback planning</p>
+                          <h3 id="alternative-allocation-heading" className="mt-1 text-sm font-semibold tx-head">
+                            Alternative Allocation Recommendations
+                          </h3>
+                        </div>
+                        <div className="mt-4 grid gap-3 md:grid-cols-2">
+                          {resourceMatchResult.alternatives.map((alternative) => (
+                            <article key={`${alternative.type}-${alternative.inventoryItemId ?? alternative.title}`} className="ha-card rounded-xl border border-[var(--line)] p-4">
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <p className="text-sm font-semibold tx-head">{alternative.title}</p>
+                                  <p className="mt-2 text-xs leading-relaxed tx-muted">{alternative.explanation}</p>
+                                </div>
+                                {alternative.quantity > 0 && (
+                                  <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium tx-muted">
+                                    {alternative.quantity} units
+                                  </span>
+                                )}
+                              </div>
+                              {alternative.tradeoffs?.length > 0 && (
+                                <ul className="mt-3 list-disc space-y-1 pl-5 text-[11px] tx-body">
+                                  {alternative.tradeoffs.map((tradeoff) => (
+                                    <li key={tradeoff}>{tradeoff}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleAlternativeAction(alternative)}
+                                className="mt-4 rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)] transition-colors hover:bg-[var(--surface-2)]"
+                              >
+                                {alternative.actionLabel}
+                              </button>
+                            </article>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                    </>
                   ) : (
                     <p className="py-12 text-center text-sm tx-muted" role="status">No recommendations are available.</p>
                   )}
