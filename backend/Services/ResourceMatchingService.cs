@@ -166,6 +166,58 @@ public class ResourceMatchingService : IResourceMatchingService
             })
             .ToList();
 
+        var shelterRequestText = $"{request.CrisisType} {request.Title} {request.Description}";
+        var requiredShelterNeeds = GetShelterNeeds(shelterRequestText);
+        var shelters = await _context.Shelters
+            .AsNoTracking()
+            .Where(shelter => shelter.IsActive &&
+                shelter.TotalCapacity > 0 &&
+                shelter.TotalCapacity > shelter.CurrentOccupancy)
+            .ToListAsync();
+        var shelterMatches = shelters
+            .Select(shelter =>
+            {
+                var distance = CalculateDistanceKm(
+                    request.Latitude, request.Longitude, shelter.Latitude, shelter.Longitude);
+                var matchingNeeds = requiredShelterNeeds
+                    .Where(need => ShelterMeetsNeed(shelter, need))
+                    .ToList();
+                var suitabilityScore = requiredShelterNeeds.Count == 0
+                    ? 100d
+                    : matchingNeeds.Count * 100d / requiredShelterNeeds.Count;
+                var proximityScore = 100d / (1d + distance);
+                var remainingCapacity = Math.Max(
+                    0, shelter.TotalCapacity - Math.Max(0, shelter.CurrentOccupancy));
+
+                return new
+                {
+                    Shelter = shelter,
+                    Distance = distance,
+                    RemainingCapacity = remainingCapacity,
+                    MatchingNeeds = matchingNeeds,
+                    SuitabilityScore = suitabilityScore,
+                    MatchScore = suitabilityScore * 0.7d + proximityScore * 0.3d
+                };
+            })
+            .Where(match => match.RemainingCapacity > 0)
+            .OrderByDescending(match => match.SuitabilityScore)
+            .ThenBy(match => match.Distance)
+            .ThenByDescending(match => match.RemainingCapacity)
+            .Take(RecommendationLimit)
+            .Select(match => new RecommendedShelterDto
+            {
+                Id = match.Shelter.Id,
+                Name = match.Shelter.Name,
+                DistanceKm = Math.Round(match.Distance, 1),
+                RemainingCapacity = match.RemainingCapacity,
+                SuitabilityMatchScore = Math.Round(match.SuitabilityScore, 1),
+                MatchScore = Math.Round(match.MatchScore, 2),
+                MatchingNeeds = match.MatchingNeeds,
+                MatchReason = BuildShelterReason(
+                    match.MatchingNeeds, match.Distance, match.RemainingCapacity)
+            })
+            .ToList();
+
         var alternatives = BuildAlternatives(requestedQuantity, inventoryItems, requestText, request.CrisisType,
             volunteers, request.Latitude, request.Longitude);
 
@@ -185,8 +237,49 @@ public class ResourceMatchingService : IResourceMatchingService
             },
             RecommendedVolunteers = volunteerMatches,
             RecommendedInventoryItems = inventoryMatches,
+            RecommendedShelters = shelterMatches,
             Alternatives = alternatives
         };
+    }
+
+    public async Task<ShelterRecommendationStatus> RecommendShelterAsync(
+        Guid assistanceRequestId,
+        int shelterId,
+        string coordinatorEmail,
+        CancellationToken cancellationToken)
+    {
+        var requestExists = await _context.AssistanceRequests
+            .AnyAsync(request => request.Id == assistanceRequestId, cancellationToken);
+        if (!requestExists)
+        {
+            return ShelterRecommendationStatus.NotFound;
+        }
+
+        var shelter = await _context.Shelters
+            .FirstOrDefaultAsync(item => item.Id == shelterId, cancellationToken);
+        if (shelter is null)
+        {
+            return ShelterRecommendationStatus.NotFound;
+        }
+
+        var remainingCapacity = Math.Max(
+            0, shelter.TotalCapacity - Math.Max(0, shelter.CurrentOccupancy));
+        if (!shelter.IsActive || remainingCapacity == 0)
+        {
+            return ShelterRecommendationStatus.Unavailable;
+        }
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = assistanceRequestId,
+            Action = "ShelterRecommended",
+            NewValue = $"{shelter.Id}; {shelter.Name}",
+            UserEmail = coordinatorEmail,
+            Timestamp = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return ShelterRecommendationStatus.Recommended;
     }
 
     private static int GetRequestedQuantity(AssistanceRequest request)
@@ -397,6 +490,44 @@ public class ResourceMatchingService : IResourceMatchingService
             .Where(term => term.Length >= 3)
             .Distinct(StringComparer.OrdinalIgnoreCase);
         return sourceTerms.Where(term => requestText.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private static List<string> GetShelterNeeds(string requestText)
+    {
+        var needs = new List<string>();
+        if (ContainsAny(requestText, "wheelchair", "accessible", "accessibility", "mobility", "disability", "disabled"))
+            needs.Add("Accessibility");
+        if (ContainsAny(requestText, "medical", "medicine", "medication", "injured", "injury", "hospital", "treatment", "first aid"))
+            needs.Add("Medical support");
+        if (ContainsAny(requestText, "family", "families", "child", "children", "infant", "baby", "household"))
+            needs.Add("Family-friendly");
+        return needs;
+    }
+
+    private static bool ShelterMeetsNeed(Shelter shelter, string need) => need switch
+    {
+        "Accessibility" => shelter.IsWheelchairAccessible ||
+            ContainsAny(shelter.Facilities, "wheelchair", "accessible", "accessibility", "mobility"),
+        "Medical support" => shelter.HasMedicalSupport ||
+            ContainsAny(shelter.Facilities, "medical", "medicine", "clinic", "first aid"),
+        "Family-friendly" => shelter.IsFamilyFriendly ||
+            ContainsAny(shelter.Facilities, "family", "child", "children", "infant"),
+        _ => false
+    };
+
+    private static bool ContainsAny(string? source, params string[] terms) =>
+        !string.IsNullOrWhiteSpace(source) &&
+        terms.Any(term => source.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    private static string BuildShelterReason(
+        List<string> matchingNeeds,
+        double distance,
+        int remainingCapacity)
+    {
+        var suitability = matchingNeeds.Count > 0
+            ? $"Matches {string.Join(", ", matchingNeeds)} needs"
+            : "No specific suitability requirements detected";
+        return $"{suitability}; {distance:F1} km away; {remainingCapacity} spaces available";
     }
 
     private static double CalculateDistanceKm(double latitude1, double longitude1,

@@ -2,6 +2,7 @@ using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -26,5 +27,31 @@ public class ResourceMatchingController : ControllerBase
         return result is null
             ? NotFound()
             : Ok(result);
+    }
+
+    [HttpPost("{assistanceRequestId:guid}/shelters/{shelterId:int}/recommend")]
+    [ProducesResponseType(typeof(ShelterRecommendationActionDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ShelterRecommendationActionDto>> RecommendShelter(
+        Guid assistanceRequestId,
+        int shelterId,
+        CancellationToken cancellationToken)
+    {
+        var coordinatorEmail = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? User.Identity?.Name
+            ?? string.Empty;
+        var status = await _resourceMatchingService.RecommendShelterAsync(
+            assistanceRequestId, shelterId, coordinatorEmail, cancellationToken);
+
+        return status switch
+        {
+            ShelterRecommendationStatus.NotFound => NotFound(),
+            ShelterRecommendationStatus.Unavailable =>
+                Conflict("The selected shelter is inactive or has no remaining capacity."),
+            _ => Ok(new ShelterRecommendationActionDto(
+                assistanceRequestId, shelterId, "Recommended"))
+        };
     }
 }

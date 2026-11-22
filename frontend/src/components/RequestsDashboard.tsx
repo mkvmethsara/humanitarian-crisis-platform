@@ -140,6 +140,16 @@ interface ResourceMatchResult {
       minimumThreshold: number;
     };
   }[];
+  recommendedShelters: {
+    id: number;
+    name: string;
+    distanceKm: number;
+    remainingCapacity: number;
+    suitabilityMatchScore: number;
+    matchScore: number;
+    matchingNeeds: string[];
+    matchReason: string;
+  }[];
   requestedQuantity: number;
   alternatives: {
     type: string;
@@ -257,6 +267,8 @@ export default function RequestsDashboard() {
   const [resourceMatchResult, setResourceMatchResult] = useState<ResourceMatchResult | null>(null);
   const [isLoadingResourceMatches, setIsLoadingResourceMatches] = useState(false);
   const [resourceMatchError, setResourceMatchError] = useState<string | null>(null);
+  const [recommendedShelterId, setRecommendedShelterId] = useState<number | null>(null);
+  const [recommendingShelterId, setRecommendingShelterId] = useState<number | null>(null);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [selectedVolunteerIds, setSelectedVolunteerIds] = useState<Record<string, string>>({});
   const [notification, setNotification] = useState<StatusNotification | null>(null);
@@ -415,6 +427,7 @@ export default function RequestsDashboard() {
       setIsLoadingResourceMatches(true);
       setResourceMatchError(null);
       setResourceMatchResult(null);
+      setRecommendedShelterId(null);
 
       try {
         const response = await axiosClient.get<ResourceMatchResult>(
@@ -676,6 +689,32 @@ export default function RequestsDashboard() {
         type: 'error',
         message: responseMessage || 'Unable to apply the alternative allocation.',
       });
+    }
+  };
+
+  const handleShelterRecommendation = async (shelterId: number) => {
+    if (!resourceMatchRequestId || recommendingShelterId !== null) {
+      return;
+    }
+
+    setRecommendingShelterId(shelterId);
+    try {
+      await axiosClient.post(
+        `/ResourceMatching/${resourceMatchRequestId}/shelters/${shelterId}/recommend`,
+      );
+      setRecommendedShelterId(shelterId);
+      setNotification({
+        type: 'success',
+        message: 'Shelter recommendation recorded. Capacity has not been reserved.',
+      });
+    } catch (error: unknown) {
+      console.error(`Unable to recommend shelter ${shelterId}:`, error);
+      setNotification({
+        type: 'error',
+        message: 'Unable to record this shelter recommendation. Please try again.',
+      });
+    } finally {
+      setRecommendingShelterId(null);
     }
   };
 
@@ -1890,6 +1929,67 @@ export default function RequestsDashboard() {
                         )}
                       </section>
                     </div>
+                    <section className="mt-6" aria-labelledby="recommended-shelters-heading">
+                      <div className="flex flex-wrap items-end justify-between gap-2">
+                        <div>
+                          <h3 id="recommended-shelters-heading" className="text-sm font-semibold tx-head">
+                            Recommended shelters
+                          </h3>
+                          <p className="mt-1 text-xs tx-muted">
+                            Active shelters with open capacity, ranked by suitability and distance.
+                          </p>
+                        </div>
+                      </div>
+                      {resourceMatchResult.recommendedShelters.length === 0 ? (
+                        <p className="mt-4 rounded-xl border border-[var(--line)] p-4 text-sm tx-faint">
+                          No active shelters with remaining capacity are available.
+                        </p>
+                      ) : (
+                        <ol className="mt-3 grid gap-3 md:grid-cols-2">
+                          {resourceMatchResult.recommendedShelters.map((shelter, index) => (
+                            <li key={shelter.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <p className="text-sm font-medium tx-head">
+                                    <span className="mr-2 font-mono text-xs tx-muted">{index + 1}.</span>
+                                    {shelter.name}
+                                  </p>
+                                  <p className="mt-1 text-xs tx-muted">{shelter.matchReason}</p>
+                                </div>
+                                <span className="shrink-0 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium tx-muted">
+                                  {shelter.distanceKm.toFixed(1)} km
+                                </span>
+                              </div>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+                                <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                  Remaining capacity: {shelter.remainingCapacity}
+                                </span>
+                                <span className="rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                  Suitability: {shelter.suitabilityMatchScore.toFixed(0)}%
+                                </span>
+                                {shelter.matchingNeeds.length > 0 && (
+                                  <span className="col-span-2 rounded-lg bg-[var(--surface)] px-2.5 py-2 tx-body">
+                                    Matching needs: {shelter.matchingNeeds.join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => void handleShelterRecommendation(shelter.id)}
+                                disabled={recommendingShelterId !== null || recommendedShelterId === shelter.id}
+                                className="mt-3 rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)] transition-colors hover:bg-[var(--surface)] disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                {recommendingShelterId === shelter.id
+                                  ? 'Recording...'
+                                  : recommendedShelterId === shelter.id
+                                    ? 'Recommended'
+                                    : 'Recommend for request'}
+                              </button>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </section>
                     {resourceMatchResult.alternatives?.length > 0 && (
                       <section className="mt-6 rounded-2xl border border-amber-500/30 bg-[var(--tile-amber-bg)] p-5" aria-labelledby="alternative-allocation-heading">
                         <div>
