@@ -5,6 +5,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { I18nProvider, useI18n } from '../context/I18nContext';
+import AiSupportDrawer from './AiSupportDrawer';
 import '../context/useTheme';
 
 interface AssistanceRequestForm {
@@ -186,8 +188,9 @@ const fieldClasses =
 const availableShelterPlaces = (shelter: Shelter) =>
   Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
 
-export default function CrisisReportingDashboard() {
+function CrisisReportingDashboardContent() {
   const { userRole } = useAuth();
+  const { language, setLanguage, t } = useI18n();
   // --- Form & Map State ---
   const [position, setPosition] = useState<L.LatLng | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -631,9 +634,20 @@ export default function CrisisReportingDashboard() {
           </div>
           <div className="flex items-center space-x-4 text-base font-semibold text-slate-800">
             <span className="hidden sm:inline hover:text-slate-900 cursor-pointer">Aa Larger text</span>
-            <span className="hidden sm:inline hover:text-slate-900 cursor-pointer">English ▾</span>
+            <label className="hidden sm:flex items-center">
+              <span className="sr-only">Language</span>
+              <select
+                value={language}
+                onChange={(event) => setLanguage(event.target.value as 'en' | 'si' | 'ta')}
+                className="cursor-pointer rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900"
+              >
+                <option value="en">English</option>
+                <option value="si">සිංහල</option>
+                <option value="ta">தமிழ்</option>
+              </select>
+            </label>
             <a href="/login" className="px-4 py-2 text-slate-900 bg-white border-2 border-slate-600 rounded-lg hover:bg-slate-100 transition-colors flex items-center">
-              Staff Sign In <span className="ml-2">→</span>
+              {t('staffSignIn')} <span className="ml-2">→</span>
             </a>
           </div>
         </div>
@@ -645,17 +659,17 @@ export default function CrisisReportingDashboard() {
         <section className="mx-auto max-w-6xl">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_1fr] lg:items-end">
             <div>
-              <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#0f4a66]">Humanitarian Assistance</p>
+              <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#0f4a66]">{t('assistance')}</p>
               <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-4xl lg:text-5xl">
-                Help is available.<br className="hidden sm:block" /> Tell us what you need.
+                {t('heroTitle')}<br className="hidden sm:block" /> {t('heroSubtitle')}
               </h1>
               <p className="mt-3 max-w-xl text-lg text-slate-800">
-                Send a request for medical support, food, water, shelter, transport or rescue. You do not need an account to ask for help.
+                {t('heroDescription')}
               </p>
             </div>
             <p className="flex items-start rounded-xl border border-amber-800 bg-amber-50 p-4 text-base font-semibold text-amber-950">
               <svg className="mr-3 mt-0.5 h-6 w-6 flex-shrink-0 text-amber-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-              If someone is in immediate danger, contact your local emergency services. Human Aid does not replace emergency services.
+              {t('emergencyNotice')}
             </p>
           </div>
 
@@ -666,8 +680,8 @@ export default function CrisisReportingDashboard() {
             onClick={() => document.getElementById('report-form')?.scrollIntoView({ behavior: 'smooth' })}
           >
             <span>
-              <span className="block text-xl font-extrabold leading-tight">Get Help</span>
-              <span className="block text-base">Start an assistance request</span>
+              <span className="block text-xl font-extrabold leading-tight">{t('getHelp')}</span>
+              <span className="block text-base">{t('startRequest')}</span>
             </span>
             <svg className="h-6 w-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
           </button>
@@ -700,13 +714,13 @@ export default function CrisisReportingDashboard() {
         <section id="track-request" aria-labelledby="track-request-heading" className="mx-auto max-w-6xl rounded-2xl border border-slate-300 bg-white p-5 shadow-sm sm:p-6">
           <div className="max-w-3xl">
             <h2 id="track-request-heading" className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-              Track Your Request
+              {t('trackHeading')}
             </h2>
             <p className="mt-1 text-lg text-slate-800">
-              Enter the request ID shown after you submit your SOS request.
+              {t('trackDescription')}
             </p>
             <form onSubmit={handleTrackRequest} className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <label className="sr-only" htmlFor="trackingId">Request ID</label>
+              <label className="sr-only" htmlFor="trackingId">{t('requestId')}</label>
               <input
                 id="trackingId"
                 type="text"
@@ -721,7 +735,7 @@ export default function CrisisReportingDashboard() {
                 disabled={isTracking}
                 className="min-h-14 flex-shrink-0 rounded-xl bg-[#0f4a66] px-6 text-lg font-extrabold text-white hover:bg-[#0c3d55] disabled:cursor-wait disabled:bg-slate-600"
               >
-                {isTracking ? 'Looking up...' : 'Track request'}
+                {isTracking ? t('lookingUp') : t('trackRequest')}
               </button>
             </form>
 
@@ -763,8 +777,14 @@ export default function CrisisReportingDashboard() {
                               : 'border-slate-300 bg-slate-50 text-slate-700'
                         }`}
                       >
-                        <span className="block text-xs">{isComplete ? 'Complete' : isCurrent ? 'Current' : `Step ${index + 1}`}</span>
-                        {step.label}
+                        <span className="block text-xs">{isComplete ? t('complete') : isCurrent ? t('current') : `Step ${index + 1}`}</span>
+                        {step.value === 'Pending' ? t('pending')
+                          : step.value === 'Verified' ? t('verified')
+                          : step.value === 'Assigned' ? t('assigned')
+                          : step.value === 'Acknowledged' ? t('acknowledged')
+                          : step.value === 'EnRoute' ? t('enRoute')
+                          : step.value === 'Resolved' ? t('resolved')
+                          : t('closed')}
                       </li>
                     );
                   })}
@@ -836,9 +856,9 @@ export default function CrisisReportingDashboard() {
             Mobile: one column, same order, send bar floats at the bottom. */}
         <section id="report-form" className="mx-auto max-w-6xl scroll-mt-20">
           <div className="mb-5">
-            <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Submit an Assistance Request</h2>
+            <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{t('submitHeading')}</h2>
             <p className="mt-1 text-lg text-slate-800">
-              Work through the steps in order. <strong>Only Step 1 is required.</strong>
+              {t('submitDescription')} <strong>{t('onlyStepRequired')}</strong>
             </p>
           </div>
 
@@ -852,9 +872,9 @@ export default function CrisisReportingDashboard() {
             >
               <StepHeader
                 number={1}
-                title="Where are you?"
-                hint="Tap the button. Your phone will find you."
-                badge="Required"
+                title={t('stepWhere')}
+                hint={t('stepWhereHint')}
+                badge={t('required') as 'Required'}
                 done={!!position}
               />
 
@@ -864,12 +884,12 @@ export default function CrisisReportingDashboard() {
                 className="flex min-h-[80px] w-full items-center justify-center gap-3 rounded-xl bg-[#0f4a66] px-6 py-4 text-xl font-extrabold text-white shadow-md transition-colors hover:bg-[#0c3d55] active:bg-[#0a3347] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/40 focus-visible:ring-offset-2"
               >
                 <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                Use My Location
+                {t('useLocation')}
               </button>
 
               <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider text-slate-700" aria-hidden="true">
                 <span className="h-px flex-1 bg-slate-300" />
-                {isLocationFallback ? 'Type where you are' : 'or choose on the map'}
+                {isLocationFallback ? t('typeLocation') : t('chooseMap')}
                 <span className="h-px flex-1 bg-slate-300" />
               </div>
 
@@ -935,9 +955,9 @@ export default function CrisisReportingDashboard() {
                 <div role="group" aria-label="Step 2: What do you need?" className="space-y-4 p-5 sm:p-6">
                   <StepHeader
                     number={2}
-                    title="What do you need?"
-                    hint="Tap everything that applies."
-                    badge="Optional"
+                    title={t('stepWhat')}
+                    hint={t('stepWhatHint')}
+                    badge={t('optional') as 'Optional'}
                     done={selectedTriageTags.length > 0}
                   />
                   <span className="sr-only">What do you need help with?</span>
@@ -964,7 +984,13 @@ export default function CrisisReportingDashboard() {
                           >
                             {isSelected ? <CheckIcon className="h-5 w-5" /> : null}
                           </span>
-                          {tag}
+                          {tag === 'Medical Emergency' ? t('triageMedical')
+                            : tag === 'Trapped' ? t('triageTrapped')
+                            : tag === 'Need Evacuation' ? t('triageEvacuation')
+                            : tag === 'No Food/Water' ? t('triageFood')
+                            : tag === 'Need Shelter' ? t('triageShelter')
+                            : tag === 'Transportation' ? t('triageTransport')
+                            : t('triageAccessibility')}
                         </button>
                       );
                     })}
@@ -975,15 +1001,15 @@ export default function CrisisReportingDashboard() {
                 <div role="group" aria-label="Step 3: Tell us more" className="space-y-5 p-5 sm:p-6">
                   <StepHeader
                     number={3}
-                    title="Tell us more"
-                    hint="Pick the closest match. Skip what you are unsure about."
-                    badge="Optional"
+                    title={t('stepDetails')}
+                    hint={t('stepDetailsHint')}
+                    badge={t('optional') as 'Optional'}
                     done={false}
                   />
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="crisisType" className="mb-1.5 block text-base font-extrabold text-slate-900">Crisis Type</label>
+                      <label htmlFor="crisisType" className="mb-1.5 block text-base font-extrabold text-slate-900">{t('crisisType')}</label>
                       <select
                         id="crisisType" name="crisisType"
                         className={`${fieldClasses} h-14`}
@@ -997,7 +1023,7 @@ export default function CrisisReportingDashboard() {
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="severity" className="mb-1.5 block text-base font-extrabold text-slate-900">Estimated Severity</label>
+                      <label htmlFor="severity" className="mb-1.5 block text-base font-extrabold text-slate-900">{t('severity')}</label>
                       <select
                         id="severity" name="severity"
                         className={`${fieldClasses} h-14`}
@@ -1013,7 +1039,7 @@ export default function CrisisReportingDashboard() {
 
                   <div>
                     <label htmlFor="description" className="mb-1.5 block text-base font-extrabold text-slate-900">
-                      Additional Details <span className="font-semibold text-slate-700">(Optional)</span>
+                      {t('additionalDetails')} <span className="font-semibold text-slate-700">({t('optional')})</span>
                     </label>
                     <input
                       id="description" name="description" type="text"
@@ -1068,14 +1094,14 @@ export default function CrisisReportingDashboard() {
                 <div role="group" aria-label="Step 4: How can we reach you?" className="space-y-4 p-5 sm:p-6">
                   <StepHeader
                     number={4}
-                    title="How can we reach you?"
-                    hint="So a coordinator can call if they need more information."
-                    badge="Optional"
+                    title={t('stepContact')}
+                    hint={t('stepContactHint')}
+                    badge={t('optional') as 'Optional'}
                     done={!!formData.contactNumber.trim()}
                   />
                   <div>
                     <label htmlFor="contactNumber" className="mb-1.5 block text-base font-extrabold text-slate-900">
-                      Emergency Contact Number <span className="font-semibold text-slate-700">(Optional)</span>
+                      {t('contactNumber')} <span className="font-semibold text-slate-700">({t('optional')})</span>
                     </label>
                     <input
                       id="contactNumber" name="contactNumber" type="tel" inputMode="tel" autoComplete="tel"
@@ -1135,7 +1161,7 @@ export default function CrisisReportingDashboard() {
                   type="submit" disabled={isSubmitting}
                   className={`min-h-[72px] w-full rounded-xl bg-green-800 px-5 py-3 text-xl font-extrabold leading-snug text-white shadow-md transition-colors hover:bg-green-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-green-800/40 focus-visible:ring-offset-2 disabled:cursor-wait disabled:bg-slate-600 ${confirmMissingContact ? 'ring-4 ring-amber-600 ring-offset-2' : ''}`}
                 >
-                  {isSubmitting ? 'Submitting...' : confirmMissingContact ? 'Submit without contact info? (Tap again to confirm)' : 'Submit Request'}
+                  {isSubmitting ? t('submitting') : confirmMissingContact ? 'Submit without contact info? (Tap again to confirm)' : t('submitRequest')}
                 </button>
               </div>
             </div>
@@ -1146,7 +1172,7 @@ export default function CrisisReportingDashboard() {
         <section className="mx-auto max-w-6xl">
           {alerts.length === 0 ? (
             <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 text-slate-800">
-              No active public alerts. Continue to follow local emergency instructions.
+              {t('noAlerts')}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1164,7 +1190,7 @@ export default function CrisisReportingDashboard() {
                     </div>
                     <div>
                       <p className="text-sm font-bold text-slate-900 tracking-wider uppercase mb-1">
-                        Live verified alert • {alert.severity} • {alert.region}
+                        {t('liveAlert')} • {alert.severity} • {alert.region}
                       </p>
                       <h3 className="text-xl font-bold text-slate-900">{alert.title}</h3>
                       <p className="text-slate-900 text-base mt-1">{alert.message}</p>
@@ -1175,7 +1201,7 @@ export default function CrisisReportingDashboard() {
                     onClick={() => setSelectedAlert(alert)}
                     className="whitespace-nowrap min-h-[56px] px-5 py-3 bg-white border-2 border-slate-700 rounded-xl text-base font-bold text-slate-900 hover:bg-slate-100"
                   >
-                    View safety guidance
+                    {t('viewGuidance')}
                   </button>
                 </div>
               ))}
@@ -1293,11 +1319,11 @@ export default function CrisisReportingDashboard() {
           <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6">
             <div>
               <p className="text-sm font-bold text-[#0f4a66] tracking-widest uppercase mb-2">Approved locations</p>
-              <h2 className="text-3xl font-extrabold text-slate-900">Shelters & Service Centres</h2>
+              <h2 className="text-3xl font-extrabold text-slate-900">{t('shelterHeading')}</h2>
             </div>
             <label className="flex items-center gap-3 rounded-xl border border-slate-400 bg-white px-4 py-3 text-sm font-bold text-slate-900">
               <input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />
-              Open now
+              {t('openNow')}
             </label>
           </div>
 
@@ -1311,7 +1337,7 @@ export default function CrisisReportingDashboard() {
                   directoryTab === tab ? 'border-[#0f4a66] text-[#0f4a66]' : 'border-transparent text-slate-700'
                 }`}
               >
-                {tab}
+                {tab === 'Shelters' ? t('shelters') : t('serviceCentres')}
               </button>
             ))}
           </div>
@@ -1335,11 +1361,11 @@ export default function CrisisReportingDashboard() {
 
           {directoryTab === 'Shelters' ? (
             isLoadingShelters ? (
-              <div className="text-slate-800 font-medium">Loading approved shelters...</div>
+              <div className="text-slate-800 font-medium">{t('loadingShelters')}</div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {shelters.length === 0 ? (
-                  <div className="col-span-full text-slate-800">No approved shelters found.</div>
+                  <div className="col-span-full text-slate-800">{t('noShelters')}</div>
                 ) : (
                   shelters.map((shelter) => {
                     const availableBeds = Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
@@ -1428,14 +1454,14 @@ export default function CrisisReportingDashboard() {
               <button
                 type="button"
                 onClick={() => setSelectedAlert(null)}
-                aria-label="Close safety guidance"
+                aria-label={t('close')}
                 className="min-h-[44px] min-w-[44px] rounded-lg border-2 border-[var(--line-btn)] bg-[var(--surface)] text-xl font-bold text-[var(--tx-head)]"
               >
                 ×
               </button>
             </div>
             <p className="mt-4 text-base">{selectedAlert.message}</p>
-            <h3 className="mt-6 text-lg font-extrabold text-[var(--tx-head)]">Safety guidance</h3>
+            <h3 className="mt-6 text-lg font-extrabold text-[var(--tx-head)]">{t('safetyGuidance')}</h3>
             <div className="mt-3 space-y-3">
               {(selectedAlert.safetyGuidance || 'Stay away from danger, follow local authority instructions, and move to an approved shelter if advised.')
                 .split('\n')
@@ -1454,6 +1480,8 @@ export default function CrisisReportingDashboard() {
           </div>
         </div>
       )}
+
+      <AiSupportDrawer />
 
       <nav aria-label="Secondary navigation" className="border-t-2 border-slate-300 bg-white px-4 py-5">
         <div className="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-8 gap-y-2 text-base font-bold text-slate-900">
@@ -1484,5 +1512,13 @@ export default function CrisisReportingDashboard() {
         </div>
       </footer>
     </div>
+  );
+}
+
+export default function CrisisReportingDashboard() {
+  return (
+    <I18nProvider>
+      <CrisisReportingDashboardContent />
+    </I18nProvider>
   );
 }
