@@ -12,7 +12,14 @@ public class InventoryItem
 
     public int MinimumThreshold { get; set; }
 
+    public int AllocatedQuantity { get; set; } = 0;
+
+    public string Unit { get; set; } = "units";
+
     public string Status { get; set; } = string.Empty;
 
     public string Location { get; set; } = string.Empty;
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public int Available => Quantity - AllocatedQuantity;
 }

@@ -7,11 +7,25 @@ import '../context/useTheme';
 interface InventoryItem {
   id: string;
   name: string;
-  category: 'Medical' | 'Rations' | 'Vehicles';
+  category: 'Food' | 'Water' | 'Medical' | 'Vehicles' | 'Shelter Supplies' | 'Specialist Equipment';
   quantity: number;
+  allocatedQuantity: number;
+  available: number;
+  unit: string;
   minimumThreshold: number;
   status: 'In Stock' | 'Low Stock' | 'Depleted';
   location: string;
+}
+
+interface ResourceTransaction {
+  id: number;
+  inventoryItemId: string;
+  assistanceRequestId: string | null;
+  transactionType: string;
+  quantityChanged: number;
+  performedBy: string;
+  notes: string | null;
+  createdAt: string;
 }
 
 interface ToastNotification {
@@ -27,13 +41,38 @@ export default function InventoryDashboard() {
   const [pendingResupplyIds, setPendingResupplyIds] = useState<string[]>([]);
   const [toast, setToast] = useState<ToastNotification | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [ledgerItem, setLedgerItem] = useState<InventoryItem | null>(null);
+  const [ledgerEntries, setLedgerEntries] = useState<ResourceTransaction[]>([]);
+  const [isLedgerLoading, setIsLedgerLoading] = useState(false);
+  const [partnerItem, setPartnerItem] = useState<InventoryItem | null>(null);
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerNotes, setPartnerNotes] = useState('');
+  const [allocateItem, setAllocateItem] = useState<InventoryItem | null>(null);
+  const [allocateQuantity, setAllocateQuantity] = useState('');
+  const [allocateNotes, setAllocateNotes] = useState('');
+  const [allocateError, setAllocateError] = useState<string | null>(null);
+  const [isAllocating, setIsAllocating] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     category: 'Medical' as InventoryItem['category'],
     quantity: '',
     minimumThreshold: '',
     location: '',
+    unit: 'units',
   });
+
+  const refreshInventory = async () => {
+    try {
+      const response = await axiosClient.get<InventoryItem[]>('/Inventory');
+      setInventory(response.data);
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      console.error('Unable to load inventory:', error);
+      setErrorMessage('Unable to load inventory. Please try again later.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -80,6 +119,10 @@ export default function InventoryDashboard() {
 
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
+  const criticalItems = [...inventory]
+    .filter((item) => item.status === 'Low Stock' || item.status === 'Depleted')
+    .sort((a, b) => a.available - b.available)
+    .slice(0, 3);
   const filteredInventory = inventory.filter((item) =>
     item.name.toLowerCase().includes(searchQuery.toLowerCase())
     || item.location.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -114,6 +157,75 @@ export default function InventoryDashboard() {
     }
   };
 
+  const openAllocateModal = (item: InventoryItem) => {
+    setAllocateItem(item);
+    setAllocateQuantity('');
+    setAllocateNotes('');
+    setAllocateError(null);
+  };
+
+  const closeAllocateModal = () => {
+    if (isAllocating) return;
+    setAllocateItem(null);
+    setAllocateQuantity('');
+    setAllocateNotes('');
+    setAllocateError(null);
+  };
+
+  const submitAllocation = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!allocateItem) return;
+
+    const quantity = Number(allocateQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setAllocateError('Requested quantity must be greater than zero.');
+      return;
+    }
+
+    setIsAllocating(true);
+    setAllocateError(null);
+    try {
+      await axiosClient.post<InventoryItem>(
+        `/Inventory/${encodeURIComponent(allocateItem.id)}/allocate`,
+        { quantity, notes: allocateNotes.trim() || null },
+      );
+      await refreshInventory();
+      setAllocateItem(null);
+      setAllocateQuantity('');
+      setAllocateNotes('');
+      setToast({
+        type: 'success',
+        message: `Allocation completed for ${allocateItem.name}.`,
+      });
+    } catch (error: unknown) {
+      console.error('Unable to allocate inventory:', error);
+      const responseData = (error as {
+        response?: {
+          status?: number;
+          data?: unknown;
+        };
+      }).response?.data;
+      let message = 'Unable to allocate inventory. Please try again.';
+
+      if (typeof responseData === 'string' && responseData.trim()) {
+        message = responseData;
+      } else if (responseData && typeof responseData === 'object') {
+        const responseObject = responseData as {
+          message?: unknown;
+          detail?: unknown;
+          title?: unknown;
+        };
+        if (typeof responseObject.message === 'string') message = responseObject.message;
+        else if (typeof responseObject.detail === 'string') message = responseObject.detail;
+        else if (typeof responseObject.title === 'string') message = responseObject.title;
+      }
+
+      setAllocateError(message);
+    } finally {
+      setIsAllocating(false);
+    }
+  };
+
   const handleFormChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
     setFormData((currentFormData) => ({
@@ -144,7 +256,7 @@ export default function InventoryDashboard() {
         location: formData.location.trim(),
       });
       setInventory((currentInventory) => [...currentInventory, response.data]);
-      setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '' });
+      setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '', unit: 'units' });
       setIsAddModalOpen(false);
       setErrorMessage(null);
     } catch (error: unknown) {
@@ -153,9 +265,48 @@ export default function InventoryDashboard() {
     }
   };
 
+  const openLedger = async (item: InventoryItem) => {
+    setLedgerItem(item);
+    setLedgerEntries([]);
+    setIsLedgerLoading(true);
+    try {
+      const response = await axiosClient.get<ResourceTransaction[]>(
+        `/Inventory/${encodeURIComponent(item.id)}/history`,
+      );
+      setLedgerEntries(response.data);
+    } catch (error: unknown) {
+      console.error('Unable to load resource ledger:', error);
+      setToast({ type: 'error', message: 'Unable to load resource ledger.' });
+    } finally {
+      setIsLedgerLoading(false);
+    }
+  };
+
+  const requestPartnerAssistance = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!partnerItem || !partnerName.trim()) return;
+    try {
+      await axiosClient.post(
+        `/Inventory/${encodeURIComponent(partnerItem.id)}/request-partner-assistance`,
+        {
+          partnerOrganizationName: partnerName.trim(),
+          partnerOrganizationId: null,
+          notes: partnerNotes.trim() || null,
+        },
+      );
+      setToast({ type: 'success', message: `Partner assistance requested for ${partnerItem.name}.` });
+      setPartnerItem(null);
+      setPartnerName('');
+      setPartnerNotes('');
+    } catch (error: unknown) {
+      console.error('Unable to request partner assistance:', error);
+      setToast({ type: 'error', message: 'Unable to request partner assistance.' });
+    }
+  };
+
   const closeAssetModal = () => {
     setIsAddModalOpen(false);
-    setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '' });
+    setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '', unit: 'units' });
   };
 
   return (
@@ -230,17 +381,32 @@ export default function InventoryDashboard() {
                 <span className="mt-1.5 flex h-2 w-2 flex-shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>
                 <div>
                   <p className="text-[10px] font-medium uppercase tracking-wider text-red-500">Critical shortage</p>
-                  <h2 className="mt-1 text-sm font-semibold tx-head">Medical Supplies — Galle Medical Hub</h2>
-                  <p className="mt-1 text-[11px] font-medium tx-muted">Current stock: 18 units / Demand: 60 units</p>
+                  {criticalItems.length > 0 ? (
+                    <>
+                      <h2 className="mt-1 text-sm font-semibold tx-head">
+                        {criticalItems.map((item) => `${item.name} — ${item.location}`).join(' · ')}
+                      </h2>
+                      <p className="mt-1 text-[11px] font-medium tx-muted">
+                        Available: {criticalItems.map((item) => `${item.available} ${item.unit}`).join(' · ')}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="mt-1 text-sm font-semibold tx-head">No critical shortages detected</h2>
+                      <p className="mt-1 text-[11px] font-medium tx-muted">All resources meet their minimum thresholds.</p>
+                    </>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSearchQuery('Medical')}
-                className="whitespace-nowrap rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-medium uppercase tracking-wide text-red-500 transition-colors hover:bg-red-500/20"
-              >
-                Review affected requests
-              </button>
+              {criticalItems[0] ? (
+                <button
+                  type="button"
+                  onClick={() => setPartnerItem(criticalItems[0])}
+                  className="whitespace-nowrap rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-medium uppercase tracking-wide text-red-500 transition-colors hover:bg-red-500/20"
+                >
+                  Request Partner Assistance
+                </button>
+              ) : null}
             </section>
 
             <section className="ha-card overflow-hidden rounded-2xl" aria-labelledby="inventory-table-heading">
@@ -280,7 +446,9 @@ export default function InventoryDashboard() {
                     <tr>
                       <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Resource</th>
                       <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Category</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Quantity</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Total</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Allocated</th>
+                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Available</th>
                       <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Min Threshold</th>
                       <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Status</th>
                       <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Location</th>
@@ -290,19 +458,19 @@ export default function InventoryDashboard() {
                   <tbody className="ha-divide">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={7} className="px-6 py-10 text-center text-sm tx-faint">
+                        <td colSpan={9} className="px-6 py-10 text-center text-sm tx-faint">
                           Loading inventory...
                         </td>
                       </tr>
                     ) : errorMessage ? (
                       <tr>
-                        <td colSpan={7} className="px-6 py-10 text-center text-sm text-red-500">
+                        <td colSpan={9} className="px-6 py-10 text-center text-sm text-red-500">
                           {errorMessage}
                         </td>
                       </tr>
                     ) : filteredInventory.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-6 py-10 text-center text-sm tx-faint">
+                        <td colSpan={9} className="px-6 py-10 text-center text-sm tx-faint">
                           No inventory assets found.
                         </td>
                       </tr>
@@ -325,7 +493,9 @@ export default function InventoryDashboard() {
                             <div className="mt-1 text-[11px] font-mono tx-muted">{item.id}</div>
                           </td>
                           <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.category}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.quantity}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.quantity} {item.unit}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.allocatedQuantity ?? 0} {item.unit}</td>
+                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.available ?? Math.max(0, item.quantity - (item.allocatedQuantity ?? 0))} {item.unit}</td>
                           <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.minimumThreshold}</td>
                           <td className="whitespace-nowrap px-6 py-4">
                             <span className={`ha-pill ${pillClass} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
@@ -335,20 +505,36 @@ export default function InventoryDashboard() {
                           </td>
                           <td className="whitespace-nowrap px-6 py-4 text-sm tx-body">{item.location}</td>
                           <td className="whitespace-nowrap px-6 py-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => requestResupply(item.id)}
-                              disabled={isPending || isStocked}
-                              className="inline-flex items-center justify-end gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
-                            >
-                              {isPending && (
-                                <span
-                                  className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              {isPending ? 'Requesting...' : isStocked ? 'In Stock' : 'Request Resupply'}
-                            </button>
+                            <div className="flex items-center justify-end gap-3">
+                              <button
+                                type="button"
+                                onClick={() => openAllocateModal(item)}
+                                className="text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
+                              >
+                                Allocate
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void openLedger(item)}
+                                className="text-xs font-semibold uppercase tracking-wide tx-muted transition-colors hover:text-[var(--primary)]"
+                              >
+                                View Ledger
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => requestResupply(item.id)}
+                                disabled={isPending || isStocked}
+                                className="inline-flex items-center justify-end gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
+                              >
+                                {isPending && (
+                                  <span
+                                    className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {isPending ? 'Requesting...' : isStocked ? 'In Stock' : 'Request Resupply'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -413,9 +599,12 @@ export default function InventoryDashboard() {
                 <label className="block">
                   <span className="mb-2 block text-xs font-medium tx-strong">Category <span className="text-[var(--primary)]">*</span></span>
                   <select name="category" value={formData.category} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]">
+                    <option>Food</option>
+                    <option>Water</option>
                     <option>Medical</option>
-                    <option>Rations</option>
                     <option>Vehicles</option>
+                    <option>Shelter Supplies</option>
+                    <option>Specialist Equipment</option>
                   </select>
                 </label>
                 
@@ -433,11 +622,163 @@ export default function InventoryDashboard() {
                   <span className="mb-2 block text-xs font-medium tx-strong">Minimum Threshold <span className="text-[var(--primary)]">*</span></span>
                   <input name="minimumThreshold" required min="0" type="number" value={formData.minimumThreshold} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
                 </label>
+
+                <label className="block">
+                  <span className="mb-2 block text-xs font-medium tx-strong">Unit</span>
+                  <select name="unit" value={formData.unit} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]">
+                    <option value="units">units</option>
+                    <option value="packs">packs</option>
+                    <option value="litres">litres</option>
+                    <option value="vehicles">vehicles</option>
+                  </select>
+                </label>
               </div>
               
               <div className="flex justify-end gap-3 ha-bt pt-5 mt-2">
                 <button type="button" onClick={closeAssetModal} className="btn-ghost rounded-lg px-5 py-2.5 text-sm font-medium">Cancel</button>
                 <button type="submit" className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]">Commit to Database</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {allocateItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="allocate-heading">
+            <div className="flex items-center justify-between ha-bb px-6 py-5">
+              <div>
+                <h2 id="allocate-heading" className="text-[15px] font-semibold tx-head">Allocate Resource</h2>
+                <p className="mt-1 text-xs tx-muted">{allocateItem.name} · {allocateItem.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAllocateModal}
+                disabled={isAllocating}
+                className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)] disabled:cursor-not-allowed"
+                aria-label="Close allocation modal"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={submitAllocation} className="space-y-5 p-6">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Total</p>
+                  <p className="mt-1 text-lg font-semibold tx-head">{allocateItem.quantity} {allocateItem.unit}</p>
+                </div>
+                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Allocated</p>
+                  <p className="mt-1 text-lg font-semibold tx-head">{allocateItem.allocatedQuantity ?? 0} {allocateItem.unit}</p>
+                </div>
+                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Available</p>
+                  <p className="mt-1 text-lg font-semibold text-emerald-500">
+                    {allocateItem.available ?? Math.max(0, allocateItem.quantity - (allocateItem.allocatedQuantity ?? 0))} {allocateItem.unit}
+                  </p>
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="mb-2 block text-xs font-medium tx-strong">Quantity *</span>
+                <input
+                  required
+                  min="1"
+                  type="number"
+                  value={allocateQuantity}
+                  onChange={(event) => setAllocateQuantity(event.target.value)}
+                  className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-2 block text-xs font-medium tx-strong">Notes</span>
+                <textarea
+                  value={allocateNotes}
+                  onChange={(event) => setAllocateNotes(event.target.value)}
+                  rows={3}
+                  className="w-full resize-none rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                />
+              </label>
+
+              {allocateError && (
+                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                  {allocateError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 ha-bt pt-4">
+                <button type="button" onClick={closeAllocateModal} disabled={isAllocating} className="btn-ghost rounded-lg px-4 py-2 text-sm disabled:cursor-not-allowed">Cancel</button>
+                <button type="submit" disabled={isAllocating} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60">
+                  {isAllocating ? 'Allocating...' : 'Allocate'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {ledgerItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-2xl rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ledger-heading">
+            <div className="flex items-center justify-between ha-bb px-6 py-5">
+              <div>
+                <h2 id="ledger-heading" className="text-[15px] font-semibold tx-head">Resource Ledger</h2>
+                <p className="mt-1 text-xs tx-muted">{ledgerItem.name} · {ledgerItem.id}</p>
+              </div>
+              <button type="button" onClick={() => setLedgerItem(null)} className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)]" aria-label="Close ledger">
+                ×
+              </button>
+            </div>
+            <div className="max-h-[420px] overflow-auto p-6">
+              {isLedgerLoading ? (
+                <p className="text-sm tx-muted">Loading ledger...</p>
+              ) : ledgerEntries.length === 0 ? (
+                <p className="text-sm tx-muted">No resource transactions recorded.</p>
+              ) : (
+                <div className="space-y-3">
+                  {ledgerEntries.map((entry) => (
+                    <div key={entry.id} className="ha-card rounded-xl border border-[var(--line-btn)] p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-semibold tx-head">{entry.transactionType}</p>
+                          {entry.notes && <p className="mt-1 text-xs tx-muted">{entry.notes}</p>}
+                          {entry.performedBy && <p className="mt-1 text-[11px] tx-faint">By {entry.performedBy}</p>}
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-semibold tx-head">{entry.quantityChanged} {ledgerItem.unit}</p>
+                          <p className="mt-1 text-[11px] tx-muted">{new Date(entry.createdAt).toLocaleString()}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {partnerItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="partner-heading">
+            <div className="flex items-center justify-between ha-bb px-6 py-5">
+              <h2 id="partner-heading" className="text-[15px] font-semibold tx-head">Request Partner Assistance</h2>
+              <button type="button" onClick={() => setPartnerItem(null)} className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)]" aria-label="Close partner assistance modal">×</button>
+            </div>
+            <form onSubmit={requestPartnerAssistance} className="space-y-4 p-6">
+              <p className="text-xs tx-muted">Resource: <span className="font-semibold tx-head">{partnerItem.name}</span></p>
+              <label className="block">
+                <span className="mb-2 block text-xs font-medium tx-strong">Partner Organization *</span>
+                <input required value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]" />
+              </label>
+              <label className="block">
+                <span className="mb-2 block text-xs font-medium tx-strong">Notes</span>
+                <textarea value={partnerNotes} onChange={(event) => setPartnerNotes(event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]" />
+              </label>
+              <div className="flex justify-end gap-3 ha-bt pt-4">
+                <button type="button" onClick={() => setPartnerItem(null)} className="btn-ghost rounded-lg px-4 py-2 text-sm">Cancel</button>
+                <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">Submit Request</button>
               </div>
             </form>
           </section>
