@@ -90,6 +90,10 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<double>("Longitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("RequesterId")
                         .HasColumnType("uniqueidentifier");
 

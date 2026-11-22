@@ -38,6 +38,15 @@ interface AnalyticsData {
   inventory: InventoryItem[];
 }
 
+interface CrisisBriefing {
+  executiveSummary: string;
+  keyRisks: string[];
+  priorityActions: string[];
+  resourceBottlenecks: string[];
+  timestamp: string;
+  source: string;
+}
+
 interface BreakdownItem {
   label: string;
   count: number;
@@ -149,6 +158,9 @@ export default function AnalyticsDashboard() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
+  const [isBriefingLoading, setIsBriefingLoading] = useState(false);
+  const [briefingError, setBriefingError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -241,6 +253,20 @@ export default function AnalyticsDashboard() {
 
   const sitRepSummary = `There are ${data.requests.length.toLocaleString()} assistance requests, including ${criticalRequests.toLocaleString()} critical. Shelter capacity is ${capacityUtilization.toFixed(1)}% utilized (${currentOccupancy.toLocaleString()} of ${totalCapacity.toLocaleString()} beds). ${availableVolunteers.toLocaleString()} of ${data.volunteers.length.toLocaleString()} volunteers are available. Inventory includes ${inStockItems.toLocaleString()} in-stock, ${lowStockItems.toLocaleString()} low-stock, and ${depletedItems.toLocaleString()} depleted items.`;
 
+  const generateBriefing = async () => {
+    setIsBriefingLoading(true);
+    setBriefingError(null);
+    try {
+      const response = await axiosClient.post<CrisisBriefing>('/ai/crisis-summary');
+      setBriefing(response.data);
+    } catch (error) {
+      console.error('Unable to generate crisis briefing:', error);
+      setBriefingError('Unable to generate the AI briefing. Please try again.');
+    } finally {
+      setIsBriefingLoading(false);
+    }
+  };
+
   const metrics = [
     {
       label: 'Total & Critical Requests',
@@ -293,13 +319,23 @@ export default function AnalyticsDashboard() {
                 <h1 className="tx-head text-[26px] font-semibold tracking-tight">Analytics &amp; Situation Reports</h1>
                 <p className="tx-muted mt-1 text-sm">Live operational indicators across requests, shelters, volunteers, and inventory.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="sitrep-print-button rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:ring-offset-2"
-              >
-                Print / Export SitRep
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void generateBriefing()}
+                  disabled={isBriefingLoading}
+                  className="rounded-xl border border-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary)] transition hover:bg-[var(--primary)] hover:text-white disabled:opacity-60"
+                >
+                  {isBriefingLoading ? 'Generating...' : 'Generate AI Crisis Briefing'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="sitrep-print-button rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:ring-offset-2"
+                >
+                  Print / Export SitRep
+                </button>
+              </div>
             </div>
 
             {isLoading && (
@@ -350,6 +386,53 @@ export default function AnalyticsDashboard() {
                 total={data.requests.length}
               />
             </section>
+
+            {briefingError && (
+              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                {briefingError}
+              </div>
+            )}
+            {briefing && (
+              <section className="ha-card rounded-2xl p-6" aria-live="polite">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="tx-head text-[15px] font-semibold">AI Executive Crisis Briefing</h2>
+                    <p className="tx-muted mt-1 text-xs">
+                      {new Date(briefing.timestamp).toLocaleString()} · {briefing.source === 'fallback' ? 'Deterministic fallback' : 'Gemini'}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard.writeText(
+                        `${briefing.executiveSummary}\n\nKey Risks:\n${briefing.keyRisks.map((item) => `- ${item}`).join('\n')}\n\nPriority Actions:\n${briefing.priorityActions.map((item) => `- ${item}`).join('\n')}\n\nResource Bottlenecks:\n${briefing.resourceBottlenecks.map((item) => `- ${item}`).join('\n')}`,
+                      )}
+                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+                    >
+                      Copy
+                    </button>
+                    <button type="button" onClick={() => void generateBriefing()} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium">
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+                <p className="tx-body mt-4 text-sm leading-6">{briefing.executiveSummary}</p>
+                <div className="mt-5 grid gap-4 md:grid-cols-3">
+                  {[
+                    ['Key Risks', briefing.keyRisks],
+                    ['Priority Actions', briefing.priorityActions],
+                    ['Resource Bottlenecks', briefing.resourceBottlenecks],
+                  ].map(([title, items]) => (
+                    <div key={String(title)} className="rounded-xl border border-[var(--border)] p-4">
+                      <h3 className="tx-head text-sm font-semibold">{title}</h3>
+                      <ul className="tx-muted mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
+                        {(items as string[]).map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <section className="sitrep-panel ha-card rounded-2xl p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">

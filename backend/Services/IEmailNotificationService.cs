@@ -8,5 +8,6 @@ public interface IEmailNotificationService
         string subject,
         string eventType,
         string body,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string preferredLanguage = "en");
 }

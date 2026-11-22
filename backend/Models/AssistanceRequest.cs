@@ -55,6 +55,7 @@ public class AssistanceRequest
     public User? Volunteer { get; set; }
 
     public string? ContactNumber { get; set; }
+    public string PreferredLanguage { get; set; } = "en";
 
     public string? EvidenceFileUrl { get; set; }
     public string? EvidenceFileName { get; set; }

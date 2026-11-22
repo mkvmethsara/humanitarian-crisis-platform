@@ -1,8 +1,11 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -14,15 +17,82 @@ public class AiSupportController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AiSupportController> _logger;
+    private readonly ApplicationDbContext _context;
 
     public AiSupportController(
         IConfiguration configuration,
         IHttpClientFactory httpClientFactory,
-        ILogger<AiSupportController> logger)
+        ILogger<AiSupportController> logger,
+        ApplicationDbContext context)
     {
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _context = context;
+    }
+
+    [Authorize(Roles = "Coordinator")]
+    [HttpPost("/api/ai/crisis-summary")]
+    public async Task<ActionResult<CrisisBriefingResponse>> GenerateCrisisSummary(
+        CancellationToken cancellationToken)
+    {
+        var activeEvents = await _context.CrisisEvents
+            .AsNoTracking()
+            .Where(crisisEvent => crisisEvent.IsActive)
+            .OrderByDescending(crisisEvent => crisisEvent.CreatedAt)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var openRequests = await _context.AssistanceRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.Status != RequestStatus.Resolved &&
+                request.Status != RequestStatus.Closed)
+            .ToListAsync(cancellationToken);
+
+        var criticalRequestCount = openRequests.Count(request => request.Severity == CrisisSeverity.Critical);
+        var escalatedRequestCount = openRequests.Count(request =>
+            request.Severity is CrisisSeverity.High or CrisisSeverity.Critical);
+
+        var topAffectedAreas = activeEvents
+            .Where(crisisEvent => !string.IsNullOrWhiteSpace(crisisEvent.OperationalArea))
+            .GroupBy(crisisEvent => crisisEvent.OperationalArea.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .Take(5)
+            .Select(group => group.Key)
+            .ToArray();
+
+        var lowStockItems = await _context.InventoryItems
+            .AsNoTracking()
+            .Where(item => item.Quantity - item.AllocatedQuantity <= item.MinimumThreshold)
+            .OrderBy(item => item.Quantity - item.AllocatedQuantity)
+            .Take(10)
+            .Select(item => new LowStockItem(item.Name, item.Quantity - item.AllocatedQuantity, item.Unit, item.Location))
+            .ToListAsync(cancellationToken);
+
+        var context = new CrisisBriefingData(
+            activeEvents.Select(crisisEvent => crisisEvent.Name).ToArray(),
+            topAffectedAreas,
+            openRequests.Count,
+            criticalRequestCount,
+            escalatedRequestCount,
+            lowStockItems);
+
+        var generated = await GetGeminiCrisisBriefingAsync(context, cancellationToken);
+        var fallback = generated ?? CreateDeterministicFallback(context);
+        return Ok(new CrisisBriefingResponse(
+            fallback.ExecutiveSummary,
+            fallback.KeyRisks ?? [],
+            fallback.PriorityActions ?? [],
+            fallback.ResourceBottlenecks ?? [],
+            DateTime.UtcNow,
+            generated is null ? "fallback" : "gemini",
+            activeEvents.Count,
+            openRequests.Count,
+            criticalRequestCount,
+            escalatedRequestCount,
+            topAffectedAreas,
+            lowStockItems));
     }
 
     [AllowAnonymous]
@@ -60,6 +130,97 @@ public class AiSupportController : ControllerBase
             "offline",
             GetFallbackSteps(language, keyword),
             GetEmergencyReminder(language)));
+    }
+
+    private async Task<CrisisBriefingText?> GetGeminiCrisisBriefingAsync(
+        CrisisBriefingData context,
+        CancellationToken cancellationToken)
+    {
+        var apiKey = _configuration["Gemini:ApiKey"];
+        if (string.IsNullOrWhiteSpace(apiKey)) return null;
+
+        var model = _configuration["Gemini:Model"];
+        if (string.IsNullOrWhiteSpace(model)) model = "gemini-3.5-flash-lite";
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(GeminiTimeoutSeconds));
+            var dataJson = JsonSerializer.Serialize(context);
+            var prompt = $$"""
+                Generate a concise executive humanitarian crisis situation report.
+                Use this operational data only: {{dataJson}}
+                Return strict JSON with exactly these keys:
+                executiveSummary (string), keyRisks (string array), priorityActions (string array), resourceBottlenecks (string array).
+                The response must be valid JSON and contain actionable, non-alarmist language.
+                """;
+            var payload = JsonSerializer.Serialize(new
+            {
+                systemInstruction = new { parts = new[] { new { text = "You are a crisis operations analyst. Output JSON only." } } },
+                contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } }
+            });
+            var endpoint =
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+            var client = _httpClientFactory.CreateClient();
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var response = await client.PostAsync(endpoint, content, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
+            var text = json.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
+            if (string.IsNullOrWhiteSpace(text)) return null;
+
+            var cleaned = text.Trim();
+            if (cleaned.StartsWith("```", StringComparison.Ordinal))
+            {
+                var firstNewLine = cleaned.IndexOf('\n');
+                if (firstNewLine >= 0) cleaned = cleaned[(firstNewLine + 1)..];
+                if (cleaned.EndsWith("```", StringComparison.Ordinal)) cleaned = cleaned[..^3].Trim();
+            }
+            var briefing = JsonSerializer.Deserialize<CrisisBriefingText>(
+                cleaned,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (briefing is null || string.IsNullOrWhiteSpace(briefing.ExecutiveSummary)) return null;
+            return new CrisisBriefingText(
+                briefing.ExecutiveSummary,
+                briefing.KeyRisks ?? [],
+                briefing.PriorityActions ?? [],
+                briefing.ResourceBottlenecks ?? []);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Gemini crisis briefing failed; using deterministic fallback.");
+            return null;
+        }
+    }
+
+    private static CrisisBriefingText CreateDeterministicFallback(CrisisBriefingData context)
+    {
+        var areas = context.TopAffectedAreas.Count > 0
+            ? string.Join(", ", context.TopAffectedAreas)
+            : "no area concentration identified";
+        var summary =
+            $"{context.ActiveCrisisNames.Count} active crisis event(s) affect {areas}. " +
+            $"{context.OpenRequestCount} open requests include {context.CriticalRequestCount} critical and " +
+            $"{context.EscalatedRequestCount} high/critical requests.";
+        var risks = new List<string>
+        {
+            $"{context.CriticalRequestCount} critical assistance request(s) require immediate coordination.",
+            $"{context.EscalatedRequestCount} high or critical request(s) may exceed current response capacity."
+        };
+        if (context.TopAffectedAreas.Count > 0)
+            risks.Add($"Operational pressure is concentrated in: {string.Join(", ", context.TopAffectedAreas)}.");
+        var actions = new List<string>
+        {
+            "Prioritize critical and high-severity requests for dispatch.",
+            "Assign field coordination coverage to the top affected areas.",
+            "Recheck volunteer availability and shelter capacity before the next dispatch cycle."
+        };
+        var bottlenecks = context.LowStockItems.Count == 0
+            ? ["No inventory items are currently below their configured threshold."]
+            : context.LowStockItems.Select(item =>
+                $"{item.Name}: {item.AvailableQuantity} {item.Unit} available at {item.Location}").ToList();
+        return new CrisisBriefingText(summary, risks, actions, bottlenecks);
     }
 
     private async Task<string?> GetGeminiReplyAsync(
@@ -226,3 +387,33 @@ public sealed record AiSupportResponse(
     string Source,
     IReadOnlyList<string> ImmediateSteps,
     string EmergencyReminder);
+
+public sealed record LowStockItem(string Name, int AvailableQuantity, string Unit, string Location);
+
+public sealed record CrisisBriefingData(
+    IReadOnlyList<string> ActiveCrisisNames,
+    IReadOnlyList<string> TopAffectedAreas,
+    int OpenRequestCount,
+    int CriticalRequestCount,
+    int EscalatedRequestCount,
+    IReadOnlyList<LowStockItem> LowStockItems);
+
+public sealed record CrisisBriefingText(
+    string ExecutiveSummary,
+    IReadOnlyList<string>? KeyRisks,
+    IReadOnlyList<string>? PriorityActions,
+    IReadOnlyList<string>? ResourceBottlenecks);
+
+public sealed record CrisisBriefingResponse(
+    string ExecutiveSummary,
+    IReadOnlyList<string> KeyRisks,
+    IReadOnlyList<string> PriorityActions,
+    IReadOnlyList<string> ResourceBottlenecks,
+    DateTime Timestamp,
+    string Source,
+    int ActiveCrisisEventCount,
+    int OpenRequestCount,
+    int CriticalRequestCount,
+    int EscalatedRequestCount,
+    IReadOnlyList<string> TopAffectedAreas,
+    IReadOnlyList<LowStockItem> LowStockItems);

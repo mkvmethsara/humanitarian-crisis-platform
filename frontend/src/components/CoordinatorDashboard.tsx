@@ -29,6 +29,15 @@ interface Volunteer {
   isAvailable: boolean;
 }
 
+interface CrisisBriefing {
+  executiveSummary: string;
+  keyRisks: string[];
+  priorityActions: string[];
+  resourceBottlenecks: string[];
+  timestamp: string;
+  source: string;
+}
+
 export default function CoordinatorDashboard() {
   const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
@@ -45,6 +54,9 @@ export default function CoordinatorDashboard() {
   const [isDispatching, setIsDispatching] = useState(false);
   const [dispatchSuccess, setDispatchSuccess] = useState<string | null>(null);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
+  const [isBriefingLoading, setIsBriefingLoading] = useState(false);
+  const [briefingError, setBriefingError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -135,6 +147,20 @@ export default function CoordinatorDashboard() {
       }
     } finally {
       setIsDispatching(false);
+    }
+  };
+
+  const generateBriefing = async () => {
+    setIsBriefingLoading(true);
+    setBriefingError(null);
+    try {
+      const response = await axiosClient.post<CrisisBriefing>('/ai/crisis-summary');
+      setBriefing(response.data);
+    } catch (error) {
+      console.error('Unable to generate crisis briefing:', error);
+      setBriefingError('Unable to generate the AI briefing. Please try again.');
+    } finally {
+      setIsBriefingLoading(false);
     }
   };
 
@@ -269,7 +295,62 @@ export default function CoordinatorDashboard() {
                   Critical incidents active
                 </div>
               )}
+              <button
+                type="button"
+                onClick={() => void generateBriefing()}
+                disabled={isBriefingLoading}
+                className="rounded-md border border-cyan-400/40 bg-cyan-400/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-60"
+              >
+                {isBriefingLoading ? 'Generating...' : 'Generate AI Crisis Briefing'}
+              </button>
             </div>
+
+            {briefingError && (
+              <div role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                {briefingError}
+              </div>
+            )}
+            {briefing && (
+              <section className="rounded-xl border border-cyan-400/20 bg-slate-950/80 p-5" aria-live="polite">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-100">AI Executive Crisis Briefing</h2>
+                    <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                      {new Date(briefing.timestamp).toLocaleString()} · {briefing.source === 'fallback' ? 'Deterministic fallback' : 'Gemini'}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void navigator.clipboard.writeText(
+                        `${briefing.executiveSummary}\n\nKey Risks:\n${briefing.keyRisks.map((item) => `- ${item}`).join('\n')}\n\nPriority Actions:\n${briefing.priorityActions.map((item) => `- ${item}`).join('\n')}\n\nResource Bottlenecks:\n${briefing.resourceBottlenecks.map((item) => `- ${item}`).join('\n')}`,
+                      )}
+                      className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300"
+                    >
+                      Copy
+                    </button>
+                    <button type="button" onClick={() => void generateBriefing()} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300">
+                      Refresh
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm leading-6 text-slate-300">{briefing.executiveSummary}</p>
+                <div className="mt-5 grid gap-4 md:grid-cols-3">
+                  {[
+                    ['Key Risks', briefing.keyRisks],
+                    ['Priority Actions', briefing.priorityActions],
+                    ['Resource Bottlenecks', briefing.resourceBottlenecks],
+                  ].map(([title, items]) => (
+                    <div key={String(title)} className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
+                      <h3 className="text-sm font-semibold text-cyan-200">{title}</h3>
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-slate-400">
+                        {(items as string[]).map((item) => <li key={item}>{item}</li>)}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {isLoading && (
               <div

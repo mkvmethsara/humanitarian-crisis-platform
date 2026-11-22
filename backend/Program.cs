@@ -83,6 +83,7 @@ builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificatio
 builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddTransient<ISmtpMailSender, SmtpMailSender>();
+builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateService>();
 builder.Services.AddScoped<IEmailNotificationService, SmtpEmailNotificationService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
