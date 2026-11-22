@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -38,7 +38,29 @@ interface Volunteer {
   userId: string | null;
   fullName: string;
   isAvailable: boolean;
+  isVerified: boolean;
 }
+
+interface VolunteerProfile {
+  id: number;
+  fullName: string;
+  contactNumber: string;
+  skills: string;
+  certifications: string | null;
+  isAvailable: boolean;
+  availableDays: string | null;
+  availableShift: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+const availableDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const availableShifts = [
+  'Morning (06:00-14:00)',
+  'Afternoon (14:00-22:00)',
+  'Night (22:00-06:00)',
+  '24/7 On-Call',
+];
 
 interface AiDecisionAuditLog {
   id: string;
@@ -203,7 +225,10 @@ export default function RequestsDashboard() {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
   const [taskTab, setTaskTab] = useState<TaskTab>('assignments');
-  const [isDutyOnline, setIsDutyOnline] = useState(true);
+  const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaved, setProfileSaved] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
   const [resourceMatchRequestId, setResourceMatchRequestId] = useState<string | null>(null);
@@ -286,6 +311,31 @@ export default function RequestsDashboard() {
   }, [fetchAiDecisionAuditLogs]);
 
   useEffect(() => {
+    if (!isFieldVolunteer || !token) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const fetchVolunteerProfile = async () => {
+      try {
+        const response = await axiosClient.get<VolunteerProfile>('/volunteers/me', {
+          signal: controller.signal,
+        });
+        setVolunteerProfile(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) {
+          return;
+        }
+        console.error('Unable to load volunteer profile:', error);
+        setProfileError('Unable to load your volunteer profile. Please try again.');
+      }
+    };
+
+    void fetchVolunteerProfile();
+    return () => controller.abort();
+  }, [isFieldVolunteer, token]);
+
+  useEffect(() => {
     if (!notification) {
       return;
     }
@@ -351,7 +401,7 @@ export default function RequestsDashboard() {
 
         setVolunteers(
           Array.isArray(response.data)
-            ? response.data.filter((volunteer) => volunteer.isAvailable && volunteer.userId)
+            ? response.data.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId)
             : [],
         );
       } catch (error: unknown) {
@@ -403,6 +453,58 @@ export default function RequestsDashboard() {
       console.error('Unable to dispatch volunteer:', error);
       setNotification({ type: 'error', message: 'Unable to dispatch volunteer. Please try again.' });
     }
+  };
+
+  const saveVolunteerProfile = async (
+    event?: FormEvent<HTMLFormElement>,
+    isAvailable = volunteerProfile?.isAvailable ?? false,
+  ) => {
+    event?.preventDefault();
+    if (!volunteerProfile || isSavingProfile) {
+      return;
+    }
+
+    setIsSavingProfile(true);
+    setProfileError(null);
+    setProfileSaved(false);
+    try {
+      const response = await axiosClient.put<VolunteerProfile>('/volunteers/me', {
+        skills: volunteerProfile.skills,
+        certifications: volunteerProfile.certifications,
+        latitude: volunteerProfile.latitude,
+        longitude: volunteerProfile.longitude,
+        isAvailable,
+        availableDays: volunteerProfile.availableDays,
+        availableShift: volunteerProfile.availableShift,
+      });
+      setVolunteerProfile(response.data);
+      setProfileSaved(true);
+    } catch (error: unknown) {
+      console.error('Unable to save volunteer profile:', error);
+      setProfileError('Unable to save your profile. Please try again.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const toggleAvailableDay = (day: string) => {
+    setVolunteerProfile((currentProfile) => {
+      if (!currentProfile) {
+        return currentProfile;
+      }
+      const selectedDays = (currentProfile.availableDays ?? '')
+        .split(',')
+        .map((selectedDay) => selectedDay.trim())
+        .filter(Boolean);
+      const nextDays = selectedDays.includes(day)
+        ? selectedDays.filter((selectedDay) => selectedDay !== day)
+        : [...selectedDays, day];
+      return {
+        ...currentProfile,
+        availableDays: availableDays.filter((availableDay) => nextDays.includes(availableDay)).join(', '),
+      };
+    });
+    setProfileSaved(false);
   };
 
   const handleAlternativeAction = async (alternative: ResourceMatchResult['alternatives'][number]) => {
@@ -668,19 +770,20 @@ export default function RequestsDashboard() {
                   </Link>
                   <label className="ha-card flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 transition hover:bg-[var(--surface-2)]">
                     <span className="text-xs font-medium tx-head">Duty Status</span>
-                    <span className={`text-xs font-semibold ${isDutyOnline ? 'text-emerald-500' : 'tx-muted'}`}>
-                      {isDutyOnline ? 'Online' : 'Offline'}
+                    <span className={`text-xs font-semibold ${volunteerProfile?.isAvailable ? 'text-emerald-500' : 'tx-muted'}`}>
+                      {volunteerProfile?.isAvailable ? 'Online' : 'Offline'}
                     </span>
                     <input
                       type="checkbox"
-                      checked={isDutyOnline}
-                      onChange={(event) => setIsDutyOnline(event.target.checked)}
+                      checked={volunteerProfile?.isAvailable ?? false}
+                      disabled={!volunteerProfile || isSavingProfile}
+                      onChange={(event) => void saveVolunteerProfile(undefined, event.target.checked)}
                       className="peer sr-only"
                       aria-label="Toggle duty status"
                     />
                     <span
                       aria-hidden="true"
-                      className={`relative h-5 w-9 rounded-full transition-colors ${isDutyOnline ? 'bg-emerald-500/70' : 'bg-[var(--line-btn)]'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform ${isDutyOnline ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
+                      className={`relative h-5 w-9 rounded-full transition-colors ${volunteerProfile?.isAvailable ? 'bg-emerald-500/70' : 'bg-[var(--line-btn)]'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform ${volunteerProfile?.isAvailable ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
                     ></span>
                   </label>
                 </div>
@@ -702,6 +805,115 @@ export default function RequestsDashboard() {
               <div role="alert" className="ha-card rounded-xl border-l-4 border-l-amber-500 p-4 text-sm tx-head">
                 {aiDecisionAuditError}
               </div>
+            )}
+
+            {isFieldVolunteer && volunteerProfile && (
+              <section aria-labelledby="volunteer-profile-heading" className={`${panelClass} p-5`}>
+                <div className="mb-4">
+                  <h2 id="volunteer-profile-heading" className="tx-head text-base font-semibold">Volunteer profile & availability</h2>
+                  <p className="mt-1 text-xs tx-muted">Keep your skills, base location, and scheduling preferences current.</p>
+                </div>
+                <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => void saveVolunteerProfile(event)}>
+                  <label className="grid gap-1 text-xs tx-muted">
+                    Skills
+                    <input
+                      value={volunteerProfile.skills}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, skills: event.target.value });
+                        setProfileSaved(false);
+                      }}
+                      className="ha-card rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs tx-muted">
+                    Certifications
+                    <input
+                      value={volunteerProfile.certifications ?? ''}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, certifications: event.target.value });
+                        setProfileSaved(false);
+                      }}
+                      className="ha-card rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs tx-muted">
+                    Base latitude
+                    <input
+                      type="number"
+                      step="any"
+                      value={volunteerProfile.latitude}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, latitude: Number(event.target.value) });
+                        setProfileSaved(false);
+                      }}
+                      className="ha-card rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs tx-muted">
+                    Base longitude
+                    <input
+                      type="number"
+                      step="any"
+                      value={volunteerProfile.longitude}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, longitude: Number(event.target.value) });
+                        setProfileSaved(false);
+                      }}
+                      className="ha-card rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head"
+                    />
+                  </label>
+                  <fieldset className="md:col-span-2">
+                    <legend className="mb-2 text-xs tx-muted">Available days</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {availableDays.map((day) => {
+                        const selected = (volunteerProfile.availableDays ?? '')
+                          .split(',')
+                          .map((selectedDay) => selectedDay.trim())
+                          .includes(day);
+                        return (
+                          <label key={day} className="ha-card flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-2 text-xs tx-body">
+                            <input
+                              type="checkbox"
+                              checked={selected}
+                              onChange={() => toggleAvailableDay(day)}
+                              className="accent-[var(--primary)]"
+                            />
+                            {day}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                  <label className="grid gap-1 text-xs tx-muted md:col-span-2">
+                    Preferred shift
+                    <select
+                      value={volunteerProfile.availableShift ?? ''}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, availableShift: event.target.value || null });
+                        setProfileSaved(false);
+                      }}
+                      className="ha-card rounded-lg border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm tx-head"
+                    >
+                      <option value="">Select a shift</option>
+                      {availableShifts.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
+                    </select>
+                  </label>
+                  <div className="flex items-center justify-between gap-3 md:col-span-2">
+                    {profileError ? (
+                      <p role="alert" className="text-sm text-red-500">{profileError}</p>
+                    ) : profileSaved ? (
+                      <p role="status" className="text-sm text-emerald-500">Profile saved.</p>
+                    ) : <span />}
+                    <button
+                      type="submit"
+                      disabled={isSavingProfile}
+                      className="rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isSavingProfile ? 'Saving...' : 'Save profile'}
+                    </button>
+                  </div>
+                </form>
+              </section>
             )}
 
             {!isFieldVolunteer && !isLoading && !errorMessage && (

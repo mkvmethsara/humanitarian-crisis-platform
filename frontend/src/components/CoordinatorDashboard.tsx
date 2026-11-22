@@ -27,6 +27,7 @@ interface Volunteer {
   fullName: string;
   contactNumber: string;
   isAvailable: boolean;
+  isVerified: boolean;
 }
 
 export default function CoordinatorDashboard() {
@@ -419,7 +420,7 @@ export default function CoordinatorDashboard() {
               <label htmlFor="volunteer-select" className="block text-sm font-semibold text-slate-700">
                 Select Available Volunteer
               </label>
-              {volunteers.filter((volunteer) => volunteer.isAvailable && volunteer.userId).length > 0 ? (
+              {volunteers.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId).length > 0 ? (
                 <select
                   id="volunteer-select"
                   value={selectedVolunteerId}
@@ -427,7 +428,7 @@ export default function CoordinatorDashboard() {
                   className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
                 >
                   <option value="">-- Choose a Volunteer --</option>
-                  {volunteers.filter((volunteer) => volunteer.isAvailable && volunteer.userId).map((vol) => (
+                  {volunteers.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId).map((vol) => (
                     <option key={vol.userId} value={vol.userId ?? ''}>
                       {vol.fullName} (Available)
                     </option>

@@ -14,6 +14,18 @@ public class Volunteer
 
     public string Skills { get; set; } = string.Empty;
 
+    public string? Certifications { get; set; }
+
+    public bool IsVerified { get; set; } = false;
+
+    public string? VerifiedBy { get; set; }
+
+    public DateTime? VerifiedAt { get; set; }
+
+    public string? AvailableDays { get; set; }
+
+    public string? AvailableShift { get; set; }
+
     public bool IsAvailable { get; set; } = true;
 
     public double Latitude { get; set; }

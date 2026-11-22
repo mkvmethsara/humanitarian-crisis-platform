@@ -31,6 +31,7 @@ public class ResourceMatchingServiceTests
             {
                 FullName = "Nearby medical responder",
                 Skills = "medical, water",
+                IsVerified = true,
                 Latitude = 0,
                 Longitude = 0,
                 IsAvailable = true
@@ -39,6 +40,7 @@ public class ResourceMatchingServiceTests
             {
                 FullName = "Distant responder",
                 Skills = "medical",
+                IsVerified = true,
                 Latitude = 1,
                 Longitude = 0,
                 IsAvailable = true
@@ -47,6 +49,7 @@ public class ResourceMatchingServiceTests
             {
                 FullName = "Unavailable specialist",
                 Skills = "medical, water",
+                IsVerified = true,
                 Latitude = 0,
                 Longitude = 0,
                 IsAvailable = false
@@ -180,6 +183,7 @@ public class ResourceMatchingServiceTests
             {
                 FullName = "Busy specialist",
                 Skills = "medical",
+                IsVerified = true,
                 IsAvailable = false,
                 Latitude = 6.9,
                 Longitude = 79.8
@@ -197,5 +201,41 @@ public class ResourceMatchingServiceTests
             alternative.InventoryItemId == "MED-EMPTY");
         Assert.DoesNotContain(result.RecommendedVolunteers,
             volunteer => volunteer.FullName == "Busy specialist");
+    }
+
+    [Fact]
+    public async Task GetRecommendedResourcesAsync_DoesNotRecommendUnverifiedVolunteers()
+    {
+        await using var context = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase($"ResourceMatchingUnverified-{Guid.NewGuid():N}")
+                .Options);
+        var request = new AssistanceRequest
+        {
+            Id = Guid.NewGuid(),
+            Title = "Flood rescue",
+            Description = "People need medical support",
+            CrisisType = "Flood",
+            Latitude = 6.9,
+            Longitude = 79.8,
+            Severity = CrisisSeverity.High
+        };
+        context.AssistanceRequests.Add(request);
+        context.Volunteers.Add(new Volunteer
+        {
+            FullName = "Pending responder",
+            Skills = "medical",
+            IsAvailable = true,
+            IsVerified = false,
+            Latitude = 6.9,
+            Longitude = 79.8
+        });
+        await context.SaveChangesAsync();
+
+        var result = await new ResourceMatchingService(context)
+            .GetRecommendedResourcesAsync(request.Id);
+
+        Assert.NotNull(result);
+        Assert.Empty(result.RecommendedVolunteers);
     }
 }

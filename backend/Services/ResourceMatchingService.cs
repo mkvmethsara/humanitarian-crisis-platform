@@ -26,7 +26,10 @@ public class ResourceMatchingService : IResourceMatchingService
         var requestedQuantity = GetRequestedQuantity(request);
         var requestText = $"{request.CrisisType} {request.Description}";
 
-        var volunteers = await _context.Volunteers.AsNoTracking().ToListAsync();
+        var volunteers = await _context.Volunteers
+            .AsNoTracking()
+            .Where(volunteer => volunteer.IsVerified)
+            .ToListAsync();
         var volunteerMatches = new List<RecommendedVolunteerDto>();
 
         var activeAssignments = await _context.AssistanceRequests
