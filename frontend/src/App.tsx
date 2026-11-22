@@ -122,6 +122,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path='/transparency' element={<DonationsDashboard />} />
           <Route
             path='/unauthorized'
             element={

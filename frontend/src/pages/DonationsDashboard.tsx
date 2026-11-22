@@ -22,6 +22,12 @@ interface Donation {
   allocatedTargetType: string | null;
   allocatedTargetName: string | null;
   allocatedAmount: number | null;
+  isFlagged: boolean;
+  flagReason: string | null;
+  reviewStatus: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNotes: string | null;
   status: DonationStatus;
   createdAt: string;
 }
@@ -70,6 +76,24 @@ interface Campaign {
   status: 'Active' | 'Completed' | 'Paused';
 }
 
+interface TransparencyReport {
+  totalMonetaryReceived: number;
+  totalMaterialItemsReceived: number;
+  totalAllocated: number;
+  unallocatedBalance: number;
+  expenditureByCategory: { category: string; amount: number }[];
+  campaigns: {
+    campaignId: number;
+    title: string;
+    targetAmount: number;
+    raisedAmount: number;
+    allocatedAmount: number;
+    totalExpenditure: number;
+    availableBalance: number;
+    utilizationPercentage: number;
+  }[];
+}
+
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data: unknown = error.response?.data;
@@ -98,7 +122,9 @@ export default function DonationsDashboard() {
   const { userRole } = useAuth();
   const isCoordinator = userRole === 'Coordinator';
   const isDonor = userRole === 'Donor';
-  const [activeTab, setActiveTab] = useState<'campaigns' | 'donations' | 'mine'>('campaigns');
+  const [activeTab, setActiveTab] = useState<'campaigns' | 'donations' | 'mine' | 'flagged' | 'transparency'>(
+    window.location.pathname === '/transparency' ? 'transparency' : 'campaigns',
+  );
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [myDonations, setMyDonations] = useState<Donation[]>([]);
   const [isCampaignModalOpen, setIsCampaignModalOpen] = useState(false);
@@ -123,6 +149,8 @@ export default function DonationsDashboard() {
   const [updatingDonationId, setUpdatingDonationId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [transparencyReport, setTransparencyReport] = useState<TransparencyReport | null>(null);
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
 
   const loadDonations = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -158,13 +186,23 @@ export default function DonationsDashboard() {
     }
   }, [isDonor]);
 
+  const loadTransparencyReport = useCallback(async () => {
+    try {
+      const response = await axiosClient.get<TransparencyReport>('/donations/transparency-report');
+      setTransparencyReport(response.data);
+    } catch (error: unknown) {
+      setErrorMessage(`Unable to load transparency report. ${getErrorMessage(error)}`);
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     void loadDonations(controller.signal);
     void loadCampaigns();
     void loadMyDonations();
+    void loadTransparencyReport();
     return () => controller.abort();
-  }, [loadDonations, loadCampaigns, loadMyDonations]);
+  }, [loadDonations, loadCampaigns, loadMyDonations, loadTransparencyReport]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -207,6 +245,40 @@ export default function DonationsDashboard() {
     } catch (error: unknown) {
       console.error(`Unable to update donation ${donation.id}:`, error);
       setErrorMessage(`Unable to update donation status. ${getErrorMessage(error)}`);
+    } finally {
+      setUpdatingDonationId(null);
+    }
+  };
+
+  const flagDonation = async (donation: Donation) => {
+    setUpdatingDonationId(donation.id);
+    setErrorMessage(null);
+    try {
+      await axiosClient.post(`/donations/${donation.id}/flag`, {
+        reason: 'Manually flagged for coordinator review',
+      });
+      setSuccessMessage('Donation flagged for review.');
+      await loadDonations();
+    } catch (error: unknown) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setUpdatingDonationId(null);
+    }
+  };
+
+  const reviewDonation = async (donation: Donation, reviewStatus: 'Cleared' | 'Rejected') => {
+    setUpdatingDonationId(donation.id);
+    setErrorMessage(null);
+    try {
+      await axiosClient.post(`/donations/${donation.id}/review`, {
+        reviewStatus,
+        reviewNotes: reviewNotes[donation.id]?.trim() || null,
+      });
+      setSuccessMessage(`Donation marked ${reviewStatus.toLowerCase()}.`);
+      await loadDonations();
+      await loadTransparencyReport();
+    } catch (error: unknown) {
+      setErrorMessage(getErrorMessage(error));
     } finally {
       setUpdatingDonationId(null);
     }
@@ -315,12 +387,14 @@ export default function DonationsDashboard() {
               {[
                 ['campaigns', 'Campaigns'],
                 ...(isCoordinator ? [['donations', 'Donation Records']] : []),
+                ...(isCoordinator ? [['flagged', `Flagged for Review (${donationData.donations.filter((donation) => donation.isFlagged && donation.reviewStatus === 'PendingReview').length})`]] : []),
                 ...(isDonor ? [['mine', 'My Donations']] : []),
+                ['transparency', 'Transparency Report'],
               ].map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => setActiveTab(key as 'campaigns' | 'donations' | 'mine')}
+                  onClick={() => setActiveTab(key as 'campaigns' | 'donations' | 'mine' | 'flagged' | 'transparency')}
                   className={`rounded-lg px-4 py-2 text-xs font-medium ${
                     activeTab === key ? 'bg-[var(--primary)] text-white' : 'btn-ghost'
                   }`}
@@ -390,6 +464,133 @@ export default function DonationsDashboard() {
                     </article>
                   );
                 })}
+              </section>
+            )}
+
+            {activeTab === 'transparency' && (
+              <section className="space-y-5" aria-label="Transparency report">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" onClick={() => window.print()} className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium">Print</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!transparencyReport) return;
+                      const rows = [
+                        ['Campaign', 'Raised', 'Target', 'Allocated', 'Spent', 'Available', 'Utilization %'],
+                        ...transparencyReport.campaigns.map((campaign) => [
+                          campaign.title,
+                          campaign.raisedAmount,
+                          campaign.targetAmount,
+                          campaign.allocatedAmount,
+                          campaign.totalExpenditure,
+                          campaign.availableBalance,
+                          campaign.utilizationPercentage,
+                        ]),
+                      ];
+                      const csv = rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\n');
+                      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'donation-transparency-report.csv';
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white"
+                  >
+                    Export CSV
+                  </button>
+                </div>
+                {transparencyReport ? (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <KpiCard label="Monetary received" value={formatAmount(transparencyReport.totalMonetaryReceived)} tone="fg-green" />
+                      <KpiCard label="Material received" value={transparencyReport.totalMaterialItemsReceived.toLocaleString()} tone="fg-blue" />
+                      <KpiCard label="Total allocated" value={formatAmount(transparencyReport.totalAllocated)} tone="fg-amber" />
+                      <KpiCard label="Unallocated balance" value={formatAmount(transparencyReport.unallocatedBalance)} tone="fg-orange" />
+                    </div>
+                    <section className="ha-card rounded-2xl p-5">
+                      <h2 className="tx-head text-[15px] font-semibold">Campaign funding and expenditure</h2>
+                      <div className="mt-4 grid gap-3 md:grid-cols-2">
+                        {transparencyReport.campaigns.map((campaign) => (
+                          <article key={campaign.campaignId} className="ha-card rounded-xl border border-[var(--line)] p-4">
+                            <p className="text-sm font-semibold tx-head">{campaign.title}</p>
+                            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tx-muted">
+                              <span>Raised: {formatAmount(campaign.raisedAmount)}</span>
+                              <span>Target: {formatAmount(campaign.targetAmount)}</span>
+                              <span>Allocated: {formatAmount(campaign.allocatedAmount)}</span>
+                              <span>Spent: {formatAmount(campaign.totalExpenditure)}</span>
+                              <span>Available: {formatAmount(campaign.availableBalance)}</span>
+                              <span>Utilization: {campaign.utilizationPercentage.toFixed(2)}%</span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                    <section className="ha-card rounded-2xl p-5">
+                      <h2 className="tx-head text-[15px] font-semibold">Expenditure by category</h2>
+                      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                        {transparencyReport.expenditureByCategory.map((category) => (
+                          <div key={category.category} className="ha-card rounded-xl border border-[var(--line)] p-3">
+                            <p className="text-xs tx-muted">{category.category}</p>
+                            <p className="mt-1 text-lg font-semibold tx-head">{formatAmount(category.amount)}</p>
+                          </div>
+                        ))}
+                        {transparencyReport.expenditureByCategory.length === 0 && (
+                          <p className="text-sm tx-muted">No recorded expenditures.</p>
+                        )}
+                      </div>
+                    </section>
+                  </>
+                ) : (
+                  <p className="ha-card rounded-xl p-5 text-sm tx-muted">Loading transparency report...</p>
+                )}
+              </section>
+            )}
+
+            {activeTab === 'flagged' && isCoordinator && (
+              <section className="ha-card overflow-hidden rounded-2xl">
+                <div className="ha-bb px-6 py-4">
+                  <h2 className="tx-head text-[15px] font-semibold">Flagged for Review</h2>
+                  <p className="tx-muted mt-1 text-xs">Review suspicious donations and allocations.</p>
+                </div>
+                <div className="divide-y divide-[var(--line)]">
+                  {donationData.donations.filter((donation) => donation.isFlagged).map((donation) => (
+                    <article key={donation.id} className="grid gap-4 px-6 py-5 md:grid-cols-[1fr_280px]">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-semibold tx-head">{donation.donorName}</p>
+                          <span className="ha-pill pill-red rounded-full px-2.5 py-1 text-[11px]">Flagged</span>
+                        </div>
+                        <p className="mt-1 text-xs tx-muted">{donation.flagReason || 'Manual review required'}</p>
+                        <p className="mt-2 text-xs tx-body">
+                          {donation.donationType === 'Monetary'
+                            ? formatAmount(donation.amount ?? 0)
+                            : `${donation.itemDescription} · ${donation.quantity}`}
+                          {donation.allocatedTargetName ? ` · Allocated to ${donation.allocatedTargetName}` : ''}
+                        </p>
+                        <p className="mt-1 text-[11px] tx-faint">Status: {donation.reviewStatus}</p>
+                      </div>
+                      <div className="space-y-2">
+                        <input
+                          value={reviewNotes[donation.id] ?? ''}
+                          onChange={(event) => setReviewNotes((current) => ({ ...current, [donation.id]: event.target.value }))}
+                          placeholder="Optional review notes"
+                          className="ha-card tx-head w-full rounded-lg px-3 py-2 text-xs"
+                        />
+                        {donation.reviewStatus === 'PendingReview' && (
+                          <div className="flex gap-2">
+                            <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void reviewDonation(donation, 'Cleared')} className="flex-1 rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-medium fg-green">Clear</button>
+                            <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void reviewDonation(donation, 'Rejected')} className="flex-1 rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium fg-red">Reject</button>
+                          </div>
+                        )}
+                        <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void flagDonation(donation)} className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-xs tx-muted">Update Manual Flag</button>
+                      </div>
+                    </article>
+                  ))}
+                  {donationData.donations.filter((donation) => donation.isFlagged).length === 0 && (
+                    <p className="tx-muted px-6 py-12 text-center text-sm">No donations are flagged for review.</p>
+                  )}
+                </div>
               </section>
             )}
 

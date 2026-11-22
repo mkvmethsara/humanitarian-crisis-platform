@@ -51,6 +51,12 @@ public sealed record DonationResponse(
     string? AllocatedTargetType,
     string? AllocatedTargetName,
     decimal? AllocatedAmount,
+    bool IsFlagged,
+    string? FlagReason,
+    string ReviewStatus,
+    string? ReviewedBy,
+    DateTimeOffset? ReviewedAt,
+    string? ReviewNotes,
     string Status,
     DateTimeOffset CreatedAt);
 
@@ -64,3 +70,35 @@ public sealed record DonationSummaryResponse(
 public sealed record DonationListResponse(
     IReadOnlyList<DonationResponse> Donations,
     DonationSummaryResponse Summary);
+
+public sealed record DonationFlagRequest
+{
+    public string? Reason { get; init; }
+}
+
+public sealed record DonationReviewRequest
+{
+    [Required]
+    public string ReviewStatus { get; init; } = string.Empty;
+    public string? ReviewNotes { get; init; }
+}
+
+public sealed record TransparencyCategorySummary(string Category, decimal Amount);
+
+public sealed record CampaignTransparencySummary(
+    int CampaignId,
+    string Title,
+    decimal TargetAmount,
+    decimal RaisedAmount,
+    decimal AllocatedAmount,
+    decimal TotalExpenditure,
+    decimal AvailableBalance,
+    decimal UtilizationPercentage);
+
+public sealed record TransparencyReportResponse(
+    decimal TotalMonetaryReceived,
+    int TotalMaterialItemsReceived,
+    decimal TotalAllocated,
+    decimal UnallocatedBalance,
+    IReadOnlyList<TransparencyCategorySummary> ExpenditureByCategory,
+    IReadOnlyList<CampaignTransparencySummary> Campaigns);

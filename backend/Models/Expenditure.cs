@@ -11,4 +11,16 @@ public class Expenditure
     public string RecipientOrVendor { get; set; } = string.Empty;
     public string RecordedBy { get; set; } = string.Empty;
     public DateTime SpentAt { get; set; } = DateTime.UtcNow;
+
+    public bool IsFlagged { get; set; }
+
+    public string? FlagReason { get; set; }
+
+    public string ReviewStatus { get; set; } = "None";
+
+    public string? ReviewedBy { get; set; }
+
+    public DateTime? ReviewedAt { get; set; }
+
+    public string? ReviewNotes { get; set; }
 }

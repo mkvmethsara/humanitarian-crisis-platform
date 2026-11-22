@@ -32,6 +32,7 @@ public class CampaignsController : ControllerBase
         var campaignIds = campaigns.Select(campaign => campaign.Id).ToList();
         var expenditures = await _context.Expenditures.AsNoTracking()
             .Where(expenditure => campaignIds.Contains(expenditure.CampaignId))
+            .Where(expenditure => !expenditure.ReviewStatus.Equals("Rejected"))
             .GroupBy(expenditure => expenditure.CampaignId)
             .Select(group => new { CampaignId = group.Key, Total = group.Sum(item => item.Amount) })
             .ToDictionaryAsync(item => item.CampaignId, item => item.Total, cancellationToken);
@@ -90,6 +91,7 @@ public class CampaignsController : ControllerBase
         await _context.SaveChangesAsync(cancellationToken);
         var total = await _context.Expenditures
             .Where(expenditure => expenditure.CampaignId == id)
+            .Where(expenditure => !expenditure.ReviewStatus.Equals("Rejected"))
             .SumAsync(expenditure => (decimal?)expenditure.Amount, cancellationToken) ?? 0m;
         return Ok(ToResponse(campaign, total));
     }
@@ -117,6 +119,7 @@ public class CampaignsController : ControllerBase
 
         var totalExpenditures = await _context.Expenditures
             .Where(expenditure => expenditure.CampaignId == id)
+            .Where(expenditure => !expenditure.ReviewStatus.Equals("Rejected"))
             .SumAsync(expenditure => (decimal?)expenditure.Amount, cancellationToken) ?? 0m;
         if (request.Amount > campaign.RaisedAmount - totalExpenditures)
         {
