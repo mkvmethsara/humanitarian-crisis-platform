@@ -12,6 +12,7 @@ const roleDashboards: Record<string, string> = {
   Coordinator: '/overview',
   FieldVolunteer: '/requests',
   ShelterManager: '/shelters',
+  Citizen: '/citizen/profile',
 };
 
 export default function ProtectedRoute({

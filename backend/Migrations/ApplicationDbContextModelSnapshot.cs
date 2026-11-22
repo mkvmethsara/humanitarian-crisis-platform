@@ -210,6 +210,60 @@ namespace HumanitarianPlatform.API.Migrations
                     b.ToTable("Donations");
                 });
 
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.HouseholdProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccessibilityNeeds")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EmergencyContactName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EmergencyContactPhone")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("HasElderlyOrChildren")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("HouseholdSize")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MedicalNotes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("HouseholdProfiles");
+                });
+
             modelBuilder.Entity("HumanitarianPlatform.API.Models.InventoryItem", b =>
                 {
                     b.Property<string>("Id")
@@ -642,6 +696,13 @@ namespace HumanitarianPlatform.API.Migrations
                             ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10003",
                             Name = "FieldVolunteer",
                             NormalizedName = "FIELDVOLUNTEER"
+                        },
+                        new
+                        {
+                            Id = new Guid("d6fbbd28-cd40-4f4e-9af0-2a7af6a00004"),
+                            ConcurrencyStamp = "d6fbbd28-cd40-4f4e-9af0-2a7af6a10004",
+                            Name = "Citizen",
+                            NormalizedName = "CITIZEN"
                         });
                 });
 
@@ -762,6 +823,17 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Navigation("Requester");
 
                     b.Navigation("Volunteer");
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.HouseholdProfile", b =>
+                {
+                    b.HasOne("HumanitarianPlatform.API.Models.User", "User")
+                        .WithOne()
+                        .HasForeignKey("HumanitarianPlatform.API.Models.HouseholdProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.Volunteer", b =>

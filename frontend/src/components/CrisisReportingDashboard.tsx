@@ -233,6 +233,31 @@ export default function CrisisReportingDashboard() {
     }
   }, [isLocationFallback]);
 
+  useEffect(() => {
+    if (userRole !== 'Citizen') {
+      return;
+    }
+
+    const controller = new AbortController();
+    axiosClient
+      .get<{ phoneNumber: string }>('/citizen/profile', { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted && response.data.phoneNumber) {
+          setFormData((previous) => ({
+            ...previous,
+            contactNumber: response.data.phoneNumber,
+          }));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!axios.isCancel(error)) {
+          console.error('Failed to load citizen contact information:', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [userRole]);
+
   // --- Fetch Shelters (Unauthenticated GET) ---
   useEffect(() => {
     const fetchShelters = async () => {
@@ -343,8 +368,9 @@ export default function CrisisReportingDashboard() {
     };
 
     try {
-      // CRITICAL PIVOT: Unauthenticated request, NO JWT Bearer token included
-      const response = await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
+      const response = userRole === 'Citizen'
+        ? await axiosClient.post<{ id: string }>('/assistancerequests', payload)
+        : await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
 
       setSubmittedRequestId(response.data.id);
       setCopyMessage(null);
@@ -352,7 +378,13 @@ export default function CrisisReportingDashboard() {
         message: 'Assistance request submitted successfully. Help is on the way.',
         type: 'success',
       });
-      setFormData({ title: '', description: '', crisisType: 'Flood', severity: '0', contactNumber: '' });
+      setFormData((previous) => ({
+        title: '',
+        description: '',
+        crisisType: 'Flood',
+        severity: '0',
+        contactNumber: userRole === 'Citizen' ? previous.contactNumber : '',
+      }));
       setSelectedTriageTags([]);
       setConfirmMissingContact(false);
       setPosition(null);
