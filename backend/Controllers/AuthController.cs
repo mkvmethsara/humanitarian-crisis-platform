@@ -21,15 +21,18 @@ public class AuthController : ControllerBase
     private readonly ApplicationDbContext _context;
     private readonly IConfiguration _configuration;
     private readonly UserManager<User> _userManager;
+    private readonly RoleManager<IdentityRole<Guid>> _roleManager;
 
     public AuthController(
         ApplicationDbContext context,
         IConfiguration configuration,
-        UserManager<User> userManager)
+        UserManager<User> userManager,
+        RoleManager<IdentityRole<Guid>> roleManager)
     {
         _context = context;
         _configuration = configuration;
         _userManager = userManager;
+        _roleManager = roleManager;
     }
 
     [AllowAnonymous]
@@ -48,9 +51,9 @@ public class AuthController : ControllerBase
 
         var normalizedEmail = request.Email.Trim();
         if (!Enum.TryParse<UserRole>(request.Role, true, out var role) ||
-            role is not (UserRole.Coordinator or UserRole.ShelterManager or UserRole.FieldVolunteer))
+            role is not (UserRole.Coordinator or UserRole.ShelterManager or UserRole.FieldVolunteer or UserRole.Citizen))
         {
-            return BadRequest("Role must be Coordinator, ShelterManager, or FieldVolunteer.");
+            return BadRequest("Role must be Coordinator, ShelterManager, FieldVolunteer, or Citizen.");
         }
         var roleName = role.ToString();
 
@@ -71,6 +74,20 @@ public class AuthController : ControllerBase
             await using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
+                if (await _roleManager.FindByNameAsync(roleName) is null)
+                {
+                    var roleCreateResult = await _roleManager.CreateAsync(new IdentityRole<Guid>
+                    {
+                        Name = roleName,
+                        NormalizedName = roleName.ToUpperInvariant()
+                    });
+                    if (!roleCreateResult.Succeeded)
+                    {
+                        await transaction.RollbackAsync();
+                        return false;
+                    }
+                }
+
                 var user = new User
                 {
                     Email = normalizedEmail,

@@ -36,6 +36,9 @@ export default function Login() {
       login(response.data.token);
 
       switch (getRoleFromToken(response.data.token)) {
+        case 'Citizen':
+          navigate('/citizen/profile');
+          break;
         case 'Coordinator':
           navigate('/overview');
           break;
