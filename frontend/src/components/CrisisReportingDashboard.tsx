@@ -445,6 +445,7 @@ function CrisisReportingDashboardContent() {
         longitude: position.lng,
         contactNumber: formData.contactNumber.trim() || null,
         status: 'Pending',
+        preferredLanguage: language,
         ...evidenceMetadata,
       };
 

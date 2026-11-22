@@ -45,17 +45,20 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService
     private readonly SmtpSettings _settings;
     private readonly ISmtpMailSender _mailSender;
     private readonly ILogger<SmtpEmailNotificationService> _logger;
+    private readonly INotificationTemplateService? _templateService;
 
     public SmtpEmailNotificationService(
         ApplicationDbContext context,
         IOptions<SmtpSettings> settings,
         ISmtpMailSender mailSender,
-        ILogger<SmtpEmailNotificationService> logger)
+        ILogger<SmtpEmailNotificationService> logger,
+        INotificationTemplateService? templateService = null)
     {
         _context = context;
         _settings = settings.Value;
         _mailSender = mailSender;
         _logger = logger;
+        _templateService = templateService;
     }
 
     public async Task SendAsync(
@@ -64,10 +67,36 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService
         string subject,
         string eventType,
         string body,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string preferredLanguage = "en")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(recipientEmail);
+
+        if (_templateService is not null)
+        {
+            var requestId = Guid.Empty;
+            foreach (var segment in idempotencyKey.Split(':'))
+            {
+                if (Guid.TryParse(segment, out var parsedId))
+                {
+                    requestId = parsedId;
+                    break;
+                }
+            }
+
+            var status = eventType.Contains("Status", StringComparison.OrdinalIgnoreCase)
+                ? idempotencyKey.Split(':').LastOrDefault()
+                : null;
+            var template = _templateService.Generate(
+                preferredLanguage,
+                eventType,
+                "assistance request",
+                requestId,
+                status);
+            subject = template.Subject;
+            body = template.Body;
+        }
 
         if (await _context.NotificationLogs
                 .AsNoTracking()

@@ -156,6 +156,7 @@ public class AssistanceRequestsController : ControllerBase
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
             ContactNumber = dto.ContactNumber,
+            PreferredLanguage = NormalizePreferredLanguage(dto.PreferredLanguage),
             EvidenceFileUrl = dto.EvidenceFileUrl,
             EvidenceFileName = dto.EvidenceFileName,
             EvidenceContentType = dto.EvidenceContentType,
@@ -166,6 +167,24 @@ public class AssistanceRequestsController : ControllerBase
 
         _context.AssistanceRequests.Add(request);
         await _context.SaveChangesAsync(cancellationToken);
+
+        if (requesterId.HasValue)
+        {
+            var requester = await _context.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(user => user.Id == requesterId.Value, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(requester?.Email))
+            {
+                await _emailNotificationService.SendAsync(
+                    $"received:{request.Id}",
+                    requester.Email,
+                    "Assistance request received",
+                    "RequestReceived",
+                    $"Your assistance request \"{request.Title}\" ({request.Id}) has been received.",
+                    cancellationToken,
+                    request.PreferredLanguage);
+            }
+        }
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
@@ -428,7 +447,8 @@ public class AssistanceRequestsController : ControllerBase
                 $"Assistance request status updated: {newStatus}",
                 "RequestStatusChanged",
                 $"The status of your request \"{request.Title}\" ({request.Id}) is now {newStatus}.",
-                cancellationToken);
+                cancellationToken,
+                request.PreferredLanguage);
         }
 
         return Ok(request);
@@ -456,6 +476,14 @@ public class AssistanceRequestsController : ControllerBase
 
         return Ok(request);
     }
+
+    private static string NormalizePreferredLanguage(string? language) =>
+        language?.Trim().ToLowerInvariant() switch
+        {
+            "si" => "si",
+            "ta" => "ta",
+            _ => "en"
+        };
 }
 
 public record CreateAssistanceRequestDto(
@@ -468,7 +496,8 @@ public record CreateAssistanceRequestDto(
     string? ContactNumber = null,
     string? EvidenceFileUrl = null,
     string? EvidenceFileName = null,
-    string? EvidenceContentType = null
+    string? EvidenceContentType = null,
+    string PreferredLanguage = "en"
 );
 
 /// <summary>Public-safe status information for an assistance request.</summary>
