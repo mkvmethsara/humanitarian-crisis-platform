@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { Link, useNavigate } from 'react-router-dom';
@@ -7,6 +8,16 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import { normalizeRequestStatus } from '../utils/requestStatus';
 import axiosClient from '../api/axiosClient';
+import {
+  initialMapLayerVisibility,
+  MapLayerToggles,
+  OperationalMapOverlays,
+  type MapLayerKey,
+  type MapLayerVisibility,
+  type MapOperationalZone,
+  type MapServiceCentre,
+  type MapShelter,
+} from './OperationalMapLayers';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 import 'leaflet/dist/leaflet.css';
 
@@ -162,6 +173,11 @@ export default function Overview() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'ALL' | Status>('ALL');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
+  const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
+  const [operationalZones, setOperationalZones] = useState<MapOperationalZone[]>([]);
+  const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(initialMapLayerVisibility);
+  const [mapDataError, setMapDataError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -189,6 +205,30 @@ export default function Overview() {
     };
 
     void fetchRequests();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchMapLayers = async () => {
+      try {
+        const [sheltersResponse, centresResponse, zonesResponse] = await Promise.all([
+          axiosClient.get<MapShelter[]>('/shelters', { signal: controller.signal }),
+          axiosClient.get<MapServiceCentre[]>('/servicecentres', { signal: controller.signal }),
+          axiosClient.get<MapOperationalZone[]>('/admin/crisis-events/map', { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        setMapShelters(sheltersResponse.data);
+        setMapServiceCentres(centresResponse.data);
+        setOperationalZones(zonesResponse.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load operational map layers:', error);
+        setMapDataError('Some operational map layers could not be loaded.');
+      }
+    };
+
+    void fetchMapLayers();
     return () => controller.abort();
   }, []);
 
@@ -257,9 +297,22 @@ export default function Overview() {
     { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Live', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
   ];
 
+  const toggleMapLayer = (key: MapLayerKey) =>
+    setMapLayers((current) => ({ ...current, [key]: !current[key] }));
+  const mapRequests = useMemo(
+    () => requests.filter((request) => normalizeStatus(request.status) !== 'RESOLVED'),
+    [requests],
+  );
   const points = useMemo<[number, number][]>(
-    () => issues.map((issue) => [issue.latitude, issue.longitude]),
-    [issues],
+    () => [
+      ...(mapLayers.requests ? mapRequests.map((request) => [request.latitude, request.longitude] as [number, number]) : []),
+      ...(mapLayers.shelters ? mapShelters.map((shelter) => [shelter.latitude, shelter.longitude] as [number, number]) : []),
+      ...(mapLayers.serviceCentres ? mapServiceCentres.map((centre) => [centre.latitude, centre.longitude] as [number, number]) : []),
+      ...(mapLayers.operationalZones ? operationalZones
+        .filter((zone) => zone.centerLatitude !== null && zone.centerLongitude !== null)
+        .map((zone) => [zone.centerLatitude!, zone.centerLongitude!] as [number, number]) : []),
+    ],
+    [mapLayers, mapRequests, mapShelters, mapServiceCentres, operationalZones],
   );
 
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -421,8 +474,14 @@ export default function Overview() {
               </div>
 
               <div className="ha-card ops-map flex flex-col overflow-hidden rounded-2xl">
-                <div className="flex items-center justify-between px-6 py-4">
-                  <h2 className="tx-head text-[15px] font-semibold">Live map</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                  <div>
+                    <h2 className="tx-head text-[15px] font-semibold">Live map</h2>
+                    <MapLayerToggles
+                      layers={mapLayers}
+                      onToggle={toggleMapLayer}
+                    />
+                  </div>
                   <Link to="/requests" className={linkClass}>View full map {Icons.Arrow}</Link>
                 </div>
                 <div className="ha-bt ha-bb relative z-0 min-h-[380px] flex-1">
@@ -434,16 +493,31 @@ export default function Overview() {
                     />
                     <ZoomControl position="bottomright" />
                     <FitToMarkers points={points} />
-                    {issues.map((issue) => (
-                      <Marker key={issue.id} position={[issue.latitude, issue.longitude]} icon={pinIcon(issue.priority)}>
+                    {mapLayers.requests && mapRequests.map((request) => (
+                      <Marker
+                        key={request.id}
+                        position={[request.latitude, request.longitude]}
+                        icon={pinIcon(normalizePriority(request.severity))}
+                      >
                         <Popup>
-                          <div className="font-semibold">{issue.title}</div>
-                          <div className="ha-popup-sub">{issue.priority} priority · {statusLabel[issue.status]}</div>
+                          <div className="font-semibold">{request.title}</div>
+                          <div className="ha-popup-sub">
+                            {normalizePriority(request.severity)} priority · {statusLabel[normalizeStatus(request.status)]}
+                          </div>
                         </Popup>
                       </Marker>
                     ))}
+                    <OperationalMapOverlays
+                      layers={mapLayers}
+                      shelters={mapShelters}
+                      serviceCentres={mapServiceCentres}
+                      zones={operationalZones}
+                    />
                   </MapContainer>
                 </div>
+                {mapDataError && (
+                  <p role="status" className="tx-muted ha-bt px-6 py-2 text-[11px]">{mapDataError}</p>
+                )}
                 <div className="tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3.5 text-xs">
                   {[
                     ['bg-red-500', `${overdue} High-priority incidents`],

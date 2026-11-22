@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { GeoSearchControl, OpenStreetMapProvider } from 'leaflet-geosearch';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-geosearch/dist/geosearch.css';
 import axiosClient from '../api/axiosClient';
+import {
+  initialMapLayerVisibility,
+  MapLayerToggles,
+  OperationalMapOverlays,
+  RoutePolyline,
+  type CalculatedRoute,
+  type MapLayerKey,
+  type MapLayerVisibility,
+  type MapOperationalZone,
+  type MapServiceCentre,
+} from './OperationalMapLayers';
 import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
 
@@ -44,7 +55,12 @@ interface ShelterFormData {
 }
 
 interface CriticalRequest {
+  id: string;
+  title: string;
   severity: number;
+  latitude: number;
+  longitude: number;
+  status: number | string;
 }
 
 interface ShelterAllocation {
@@ -119,6 +135,15 @@ export default function ShelterDashboard() {
   const [supplyRequests, setSupplyRequests] = useState<ShelterSupplyRequest[]>([]);
   const [showSupplyReview, setShowSupplyReview] = useState(false);
   const shelterMarkerRefs = useRef<Record<number, L.Marker | null>>({});
+  const [routeRequests, setRouteRequests] = useState<CriticalRequest[]>([]);
+  const [selectedRouteRequestId, setSelectedRouteRequestId] = useState('');
+  const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
+  const [operationalZones, setOperationalZones] = useState<MapOperationalZone[]>([]);
+  const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(initialMapLayerVisibility);
+  const [mapDataError, setMapDataError] = useState<string | null>(null);
+  const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
+  const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
 
   const fetchShelters = useCallback(async () => {
     try {
@@ -150,13 +175,44 @@ export default function ShelterDashboard() {
     const fetchCriticalRequests = async () => {
       try {
         const response = await axiosClient.get<CriticalRequest[]>('/assistancerequests');
-        setCriticalRequestsCount(response.data.filter((request) => request.severity === 3).length);
+        const activeRequests = response.data.filter((request) =>
+          typeof request.status === 'number'
+            ? request.status !== 3 && request.status !== 4
+            : !['resolved', 'closed'].includes(request.status.toLowerCase()));
+        setRouteRequests(activeRequests);
+        setSelectedRouteRequestId((current) =>
+          activeRequests.some((request) => request.id === current)
+            ? current
+            : activeRequests[0]?.id ?? '');
+        setCriticalRequestsCount(activeRequests.filter((request) => request.severity === 3).length);
       } catch (error: unknown) {
         console.error('Unable to load critical request count:', error);
       }
     };
 
     void fetchCriticalRequests();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchOperationalLayers = async () => {
+      try {
+        const [centresResponse, zonesResponse] = await Promise.all([
+          axiosClient.get<MapServiceCentre[]>('/servicecentres', { signal: controller.signal }),
+          axiosClient.get<MapOperationalZone[]>('/admin/crisis-events/map', { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        setMapServiceCentres(centresResponse.data);
+        setOperationalZones(zonesResponse.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load operational map layers:', error);
+        setMapDataError('Some operational map layers could not be loaded.');
+      }
+    };
+
+    void fetchOperationalLayers();
+    return () => controller.abort();
   }, []);
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,6 +244,36 @@ export default function ShelterDashboard() {
       .querySelector('.shelters-map')
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
+
+  const toggleMapLayer = (key: MapLayerKey) =>
+    setMapLayers((current) => ({ ...current, [key]: !current[key] }));
+
+  const calculateRouteToShelter = async (shelter: Shelter) => {
+    const request = routeRequests.find((item) => item.id === selectedRouteRequestId);
+    if (!request) {
+      setRouteError('Select an open request before calculating a route.');
+      return;
+    }
+
+    setIsCalculatingRoute(true);
+    setRouteError(null);
+    try {
+      const response = await axiosClient.get<CalculatedRoute>('/routing/route', {
+        params: {
+          fromLat: request.latitude,
+          fromLng: request.longitude,
+          toLat: shelter.latitude,
+          toLng: shelter.longitude,
+        },
+      });
+      setCalculatedRoute(response.data);
+    } catch (error: unknown) {
+      console.error(`Unable to calculate route to shelter ${shelter.id}:`, error);
+      setRouteError('Unable to calculate this route. Please try again.');
+    } finally {
+      setIsCalculatingRoute(false);
+    }
+  };
 
   const openAllocationModal = async (shelter: Shelter) => {
     setAllocationShelter(shelter);
@@ -344,6 +430,7 @@ export default function ShelterDashboard() {
   };
 
   const totalShelters = shelters.length;
+  const activeRouteRequest = routeRequests.find((request) => request.id === selectedRouteRequestId);
   const availablePlaces = shelters.reduce((acc, s) => acc + Math.max(0, s.totalCapacity - s.currentOccupancy), 0);
   const nearCapacityCount = shelters.filter((s) => {
     const ratio = s.totalCapacity > 0 ? s.currentOccupancy / s.totalCapacity : 0;
@@ -585,11 +672,29 @@ export default function ShelterDashboard() {
             {!isLoading && !errorMessage && (
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <section className="ha-card shelters-map flex h-[500px] flex-col overflow-hidden rounded-2xl lg:col-span-2">
-                  <div className="flex items-center justify-between ha-bb px-6 py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 ha-bb px-6 py-4">
                     <div>
                       <h2 className="tx-head text-[15px] font-semibold">Geospatial Deployment Grid</h2>
                       <p className="tx-muted mt-0.5 text-xs">Verified coordinate positions &amp; safe perimeter</p>
                     </div>
+                    <label className="flex items-center gap-2 text-xs tx-muted">
+                      Route from request
+                      <select
+                        value={selectedRouteRequestId}
+                        onChange={(event) => {
+                          setSelectedRouteRequestId(event.target.value);
+                          setCalculatedRoute(null);
+                          setRouteError(null);
+                        }}
+                        className="max-w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tx-head"
+                      >
+                        <option value="">Select an open request</option>
+                        {routeRequests.map((request) => (
+                          <option key={request.id} value={request.id}>{request.title}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <MapLayerToggles layers={mapLayers} onToggle={toggleMapLayer} />
                   </div>
 
                   <div className="flex-1 w-full relative z-0">
@@ -609,7 +714,7 @@ export default function ShelterDashboard() {
                       />
                       <ShelterLocationSearch onLocationSelected={handleLocationSelected} />
                       <ShelterMapClickPicker onLocationSelected={handleLocationSelected} />
-                      {shelters.map((shelter) => (
+                      {mapLayers.shelters && shelters.map((shelter) => (
                         <Marker
                           key={shelter.id}
                           position={[shelter.latitude, shelter.longitude]}
@@ -623,10 +728,40 @@ export default function ShelterDashboard() {
                               <strong className="mb-1.5 block text-sm tx-head">{shelter.name}</strong>
                               <div className="mb-1 font-medium">Occupancy: <span className="tx-strong">{shelter.currentOccupancy} / {shelter.totalCapacity}</span></div>
                               <div className="tx-muted">Tel: {shelter.contactNumber}</div>
+                              <button
+                                type="button"
+                                disabled={!activeRouteRequest || isCalculatingRoute}
+                                onClick={() => void calculateRouteToShelter(shelter)}
+                                className="mt-2 rounded-md border border-[var(--primary)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                              >
+                                {isCalculatingRoute ? 'Calculating...' : 'Calculate Route'}
+                              </button>
                             </div>
                           </Popup>
                         </Marker>
                       ))}
+                      {mapLayers.requests && routeRequests.map((request) => (
+                        <CircleMarker
+                          key={`request-${request.id}`}
+                          center={[request.latitude, request.longitude]}
+                          radius={request.id === selectedRouteRequestId ? 9 : 6}
+                          pathOptions={{
+                            color: request.severity === 3 ? '#b91c1c' : '#c2410c',
+                            fillColor: request.severity === 3 ? '#ef4444' : '#f97316',
+                            fillOpacity: 0.9,
+                            weight: 2,
+                          }}
+                        >
+                          <Popup>{request.title}</Popup>
+                        </CircleMarker>
+                      ))}
+                      <OperationalMapOverlays
+                        layers={mapLayers}
+                        shelters={[]}
+                        serviceCentres={mapServiceCentres}
+                        zones={operationalZones}
+                      />
+                      <RoutePolyline route={calculatedRoute} />
                       {registrationLocation && (
                         <Marker position={registrationLocation} icon={registrationMarkerIcon}>
                           <Popup>Registration location</Popup>
@@ -634,6 +769,19 @@ export default function ShelterDashboard() {
                       )}
                     </MapContainer>
                   </div>
+                  {(calculatedRoute || routeError || mapDataError) && (
+                    <div className="ha-bt flex flex-wrap items-center justify-between gap-2 px-6 py-2 text-xs">
+                      {calculatedRoute && (
+                        <p className="tx-body">
+                          {activeRouteRequest ? `${activeRouteRequest.title} → shelter` : 'Shelter route'}:
+                          {' '}{calculatedRoute.distanceKm.toFixed(1)} km · ETA {calculatedRoute.durationMinutes.toFixed(0)} mins
+                          {calculatedRoute.source === 'HaversineFallback' && ' · straight-line estimate'}
+                        </p>
+                      )}
+                      {routeError && <p role="alert" className="text-red-500">{routeError}</p>}
+                      {mapDataError && <p role="status" className="tx-muted">{mapDataError}</p>}
+                    </div>
+                  )}
                 </section>
 
                 <section id="register-form" className="ha-card flex flex-col justify-between rounded-2xl p-6">

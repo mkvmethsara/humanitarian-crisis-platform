@@ -278,6 +278,12 @@ namespace HumanitarianPlatform.API.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<double?>("CenterLatitude")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("CenterLongitude")
+                        .HasColumnType("float");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -291,6 +297,9 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<string>("OperationalArea")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("RadiusKm")
+                        .HasColumnType("float");
 
                     b.HasKey("Id");
 

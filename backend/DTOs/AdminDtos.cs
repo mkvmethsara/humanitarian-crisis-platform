@@ -21,6 +21,15 @@ public sealed record CreateCrisisEventRequest
     [Required, MaxLength(200)]
     public required string OperationalArea { get; init; }
 
+    [Range(-90, 90)]
+    public double? CenterLatitude { get; init; }
+
+    [Range(-180, 180)]
+    public double? CenterLongitude { get; init; }
+
+    [Range(0.1, 1000)]
+    public double? RadiusKm { get; init; } = 10;
+
     public bool IsActive { get; init; } = true;
 }
 
@@ -36,6 +45,9 @@ public sealed record CrisisEventResponse(
     string Name,
     string OperationalArea,
     bool IsActive,
+    double? CenterLatitude,
+    double? CenterLongitude,
+    double? RadiusKm,
     DateTimeOffset CreatedAt);
 
 /// <summary>Represents an audit record returned by administration endpoints.</summary>

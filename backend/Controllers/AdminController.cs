@@ -166,6 +166,20 @@ public class AdminController : ControllerBase
         return activeEvent is null ? NotFound() : Ok(activeEvent);
     }
 
+    [HttpGet("crisis-events/map")]
+    [Authorize]
+    public async Task<ActionResult<IReadOnlyList<CrisisEventResponse>>> GetActiveCrisisEventsForMap(
+        CancellationToken cancellationToken)
+    {
+        var activeEvents = await _context.CrisisEvents
+            .AsNoTracking()
+            .Where(crisisEvent => crisisEvent.IsActive)
+            .OrderByDescending(crisisEvent => crisisEvent.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        return Ok(activeEvents.Select(ToResponse).ToList());
+    }
+
     [HttpPost("crisis-events")]
     [Authorize(Roles = "Coordinator")]
     public async Task<ActionResult<CrisisEventResponse>> CreateCrisisEvent(
@@ -176,11 +190,21 @@ public class AdminController : ControllerBase
         {
             return BadRequest("Name and operational area are required.");
         }
+        if (request.CenterLatitude.HasValue != request.CenterLongitude.HasValue ||
+            (request.CenterLatitude.HasValue &&
+             (!double.IsFinite(request.CenterLatitude.Value) ||
+              !double.IsFinite(request.CenterLongitude!.Value))))
+        {
+            return BadRequest("Provide both finite center coordinates or leave both empty.");
+        }
 
         var crisisEvent = new CrisisEvent
         {
             Name = request.Name.Trim(),
             OperationalArea = request.OperationalArea.Trim(),
+            CenterLatitude = request.CenterLatitude,
+            CenterLongitude = request.CenterLongitude,
+            RadiusKm = request.RadiusKm ?? 10,
             IsActive = request.IsActive
         };
         _context.CrisisEvents.Add(crisisEvent);
@@ -262,5 +286,8 @@ public class AdminController : ControllerBase
             crisisEvent.Name,
             crisisEvent.OperationalArea,
             crisisEvent.IsActive,
+            crisisEvent.CenterLatitude,
+            crisisEvent.CenterLongitude,
+            crisisEvent.RadiusKm,
             new DateTimeOffset(DateTime.SpecifyKind(crisisEvent.CreatedAt, DateTimeKind.Utc)));
 }
