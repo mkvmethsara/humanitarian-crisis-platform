@@ -23,9 +23,15 @@ interface AssistanceRequest {
   longitude: number;
   contactNumber: string | null;
   description?: string;
+  evidenceFileUrl?: string | null;
+  evidenceFileName?: string | null;
+  evidenceContentType?: string | null;
   volunteerId?: string | null;
   status?: number | string;
 }
+
+const resolveEvidenceUrl = (fileUrl: string) =>
+  new URL(fileUrl, axiosClient.defaults.baseURL ?? window.location.origin).toString();
 
 interface Volunteer {
   id: number;
@@ -879,6 +885,9 @@ export default function RequestsDashboard() {
                         const isResolved = requestStatus === 'RESOLVED';
                         const isClosed = requestStatus === 'CLOSED';
                         const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
+                        const evidenceUrl = request.evidenceFileUrl
+                          ? resolveEvidenceUrl(request.evidenceFileUrl)
+                          : null;
                         return (
                           <tr
                             key={request.id}
@@ -917,6 +926,23 @@ export default function RequestsDashboard() {
                                   </span>
                                 )}
                               </button>
+                              {isCoordinator && request.evidenceFileUrl && (
+                                <a
+                                  href={evidenceUrl ?? undefined}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-[var(--primary)] transition-colors hover:underline"
+                                >
+                                  {request.evidenceContentType?.startsWith('image/') && (
+                                    <img
+                                      src={evidenceUrl ?? undefined}
+                                      alt=""
+                                      className="h-10 w-10 rounded-md border border-[var(--border)] object-cover"
+                                    />
+                                  )}
+                                  <span>View Evidence{request.evidenceFileName ? `: ${request.evidenceFileName}` : ''}</span>
+                                </a>
+                              )}
                             </td>
                             <td className="px-6 py-4">
                               <SeverityBadge severity={request.severity} />

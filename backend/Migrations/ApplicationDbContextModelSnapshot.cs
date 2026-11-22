@@ -66,6 +66,15 @@ namespace HumanitarianPlatform.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("EvidenceContentType")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EvidenceFileName")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EvidenceFileUrl")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("FeedbackComment")
                         .HasColumnType("nvarchar(max)");
 
@@ -343,45 +352,6 @@ namespace HumanitarianPlatform.API.Migrations
                     b.ToTable("NotificationLogs");
                 });
 
-            modelBuilder.Entity("HumanitarianPlatform.API.Models.ResourceTransaction", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<Guid?>("AssistanceRequestId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("InventoryItemId")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<string>("Notes")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("PerformedBy")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("QuantityChanged")
-                        .HasColumnType("int");
-
-                    b.Property<string>("TransactionType")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("InventoryItemId");
-
-                    b.ToTable("ResourceTransactions");
-                });
-
             modelBuilder.Entity("HumanitarianPlatform.API.Models.PublicAlert", b =>
                 {
                     b.Property<Guid>("Id")
@@ -451,6 +421,45 @@ namespace HumanitarianPlatform.API.Migrations
                             Severity = 2,
                             Title = "Landslide advisory for central hill areas"
                         });
+                });
+
+            modelBuilder.Entity("HumanitarianPlatform.API.Models.ResourceTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid?>("AssistanceRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InventoryItemId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("QuantityChanged")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryItemId");
+
+                    b.ToTable("ResourceTransactions");
                 });
 
             modelBuilder.Entity("HumanitarianPlatform.API.Models.ServiceCentre", b =>

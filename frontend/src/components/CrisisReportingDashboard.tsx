@@ -69,7 +69,17 @@ interface PublicAssistanceRequestTracking {
 }
 
 const defaultCenter: [number, number] = [6.9271, 79.8612];
-const triageTags = ['Medical Emergency', 'Trapped', 'Need Evacuation', 'No Food/Water', 'Need Shelter'];
+const maxEvidenceFileSize = 5 * 1024 * 1024;
+const allowedEvidenceExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+const triageTags = [
+  'Medical Emergency',
+  'Trapped',
+  'Need Evacuation',
+  'No Food/Water',
+  'Need Shelter',
+  'Transportation',
+  'Accessibility Assistance',
+];
 const requestStatusSteps = [
   { value: 'Pending', label: 'Pending' },
   { value: 'Verified', label: 'Verified' },
@@ -198,6 +208,9 @@ export default function CrisisReportingDashboard() {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const locationFallbackInputRef = useRef<HTMLInputElement>(null);
+  const evidenceInputRef = useRef<HTMLInputElement>(null);
+  const [selectedEvidence, setSelectedEvidence] = useState<File | null>(null);
+  const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<AssistanceRequestForm>({
     title: '',
@@ -232,6 +245,17 @@ export default function CrisisReportingDashboard() {
       locationFallbackInputRef.current?.focus();
     }
   }, [isLocationFallback]);
+
+  useEffect(() => {
+    if (!selectedEvidence || !/\.(jpe?g|png|webp)$/i.test(selectedEvidence.name)) {
+      setEvidencePreviewUrl(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(selectedEvidence);
+    setEvidencePreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [selectedEvidence]);
 
   useEffect(() => {
     if (userRole !== 'Citizen') {
@@ -306,6 +330,38 @@ export default function CrisisReportingDashboard() {
     );
   };
 
+  const handleEvidenceChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      return;
+    }
+
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (file.size === 0 || file.size > maxEvidenceFileSize) {
+      setSelectedEvidence(null);
+      setFeedback({ message: 'Evidence must be a non-empty file no larger than 5 MB.', type: 'error' });
+      event.target.value = '';
+      return;
+    }
+
+    if (!extension || !allowedEvidenceExtensions.includes(extension)) {
+      setSelectedEvidence(null);
+      setFeedback({ message: 'Choose a JPG, JPEG, PNG, WEBP, or PDF file.', type: 'error' });
+      event.target.value = '';
+      return;
+    }
+
+    setFeedback(null);
+    setSelectedEvidence(file);
+  };
+
+  const handleRemoveEvidence = () => {
+    setSelectedEvidence(null);
+    if (evidenceInputRef.current) {
+      evidenceInputRef.current.value = '';
+    }
+  };
+
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
       setIsLocationFallback(true);
@@ -356,18 +412,39 @@ export default function CrisisReportingDashboard() {
 
     setIsSubmitting(true);
 
-    const payload = {
-      title: `${formData.crisisType} - Auto Generated`,
-      description: [selectedTriageTags.join(', '), formData.description.trim()].filter(Boolean).join('\n\n'),
-      crisisType: formData.crisisType,
-      severity: severityNames[formData.severity] ?? 'Low',
-      latitude: position.lat,
-      longitude: position.lng,
-      contactNumber: formData.contactNumber.trim() || null,
-      status: 'Pending',
-    };
-
     try {
+      let evidenceMetadata = {};
+      if (selectedEvidence) {
+        const uploadForm = new FormData();
+        uploadForm.append('file', selectedEvidence);
+        const uploadResponse = userRole === 'Citizen'
+          ? await axiosClient.post<{ fileUrl: string; fileName: string; contentType: string }>(
+            '/assistancerequests/evidence',
+            uploadForm,
+          )
+          : await axios.post<{ fileUrl: string; fileName: string; contentType: string }>(
+            'http://localhost:5129/api/assistancerequests/evidence',
+            uploadForm,
+          );
+        evidenceMetadata = {
+          evidenceFileUrl: uploadResponse.data.fileUrl,
+          evidenceFileName: uploadResponse.data.fileName,
+          evidenceContentType: uploadResponse.data.contentType,
+        };
+      }
+
+      const payload = {
+        title: `${formData.crisisType} - Auto Generated`,
+        description: [selectedTriageTags.join(', '), formData.description.trim()].filter(Boolean).join('\n\n'),
+        crisisType: formData.crisisType,
+        severity: severityNames[formData.severity] ?? 'Low',
+        latitude: position.lat,
+        longitude: position.lng,
+        contactNumber: formData.contactNumber.trim() || null,
+        status: 'Pending',
+        ...evidenceMetadata,
+      };
+
       const response = userRole === 'Citizen'
         ? await axiosClient.post<{ id: string }>('/assistancerequests', payload)
         : await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
@@ -386,6 +463,10 @@ export default function CrisisReportingDashboard() {
         contactNumber: userRole === 'Citizen' ? previous.contactNumber : '',
       }));
       setSelectedTriageTags([]);
+      setSelectedEvidence(null);
+      if (evidenceInputRef.current) {
+        evidenceInputRef.current.value = '';
+      }
       setConfirmMissingContact(false);
       setPosition(null);
     } catch (error: unknown) {
@@ -941,6 +1022,46 @@ export default function CrisisReportingDashboard() {
                       value={formData.description} onChange={handleInputChange}
                     />
                   </div>
+                </div>
+
+                <div className="space-y-3 p-5 sm:p-6">
+                  <label htmlFor="evidenceFile" className="block text-base font-extrabold text-slate-900">
+                    Attach Supporting Evidence (Photo or PDF, max 5MB)
+                    <span className="ml-1 font-semibold text-slate-700">(Optional)</span>
+                  </label>
+                  <input
+                    ref={evidenceInputRef}
+                    id="evidenceFile"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    onChange={handleEvidenceChange}
+                    className={`${fieldClasses} min-h-14 py-3`}
+                  />
+                  {selectedEvidence && (
+                    <div className="flex items-center gap-3 rounded-xl border border-slate-400 p-3">
+                      {evidencePreviewUrl ? (
+                        <img
+                          src={evidencePreviewUrl}
+                          alt="Selected evidence preview"
+                          className="h-16 w-16 rounded-lg object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-16 w-16 items-center justify-center rounded-lg bg-slate-200 text-sm font-bold text-slate-800">
+                          PDF
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
+                        {selectedEvidence.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRemoveEvidence}
+                        className="rounded-lg border border-slate-500 px-3 py-2 text-sm font-bold text-slate-900 hover:bg-slate-100"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* STEP 4: CONTACT */}
