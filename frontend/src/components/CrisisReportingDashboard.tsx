@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import '../context/useTheme';
 
 interface AssistanceRequestForm {
   title: string;
@@ -26,8 +27,35 @@ interface Shelter {
   name: string;
   location?: string;
   gps?: string;
+  latitude: number;
+  longitude: number;
   totalCapacity: number;
   currentOccupancy: number;
+  contactNumber: string;
+}
+
+interface PublicAlert {
+  id: string;
+  title: string;
+  message: string;
+  severity: 'Info' | 'Warning' | 'Critical';
+  region: string;
+  safetyGuidance: string;
+  isActive: boolean;
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+interface ServiceCentre {
+  id: string;
+  name: string;
+  centreType: 'MedicalClinic' | 'FoodDistribution' | 'WaterPoint' | 'AccessibilityHub';
+  address: string;
+  latitude: number;
+  longitude: number;
+  operatingHours: string;
+  contactNumber: string;
+  isOpen: boolean;
 }
 
 interface PublicAssistanceRequestTracking {
@@ -145,6 +173,9 @@ const StepHeader = ({
 const fieldClasses =
   'w-full rounded-xl border-2 border-slate-500 bg-white px-4 text-lg font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-600 focus:border-[#0f4a66] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/30';
 
+const availableShelterPlaces = (shelter: Shelter) =>
+  Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
+
 export default function CrisisReportingDashboard() {
   const { userRole } = useAuth();
   // --- Form & Map State ---
@@ -179,6 +210,22 @@ export default function CrisisReportingDashboard() {
   // --- Shelter State ---
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [isLoadingShelters, setIsLoadingShelters] = useState(true);
+  const [serviceCentres, setServiceCentres] = useState<ServiceCentre[]>([]);
+  const [alerts, setAlerts] = useState<PublicAlert[]>([]);
+  const [selectedAlert, setSelectedAlert] = useState<PublicAlert | null>(null);
+  const [directoryTab, setDirectoryTab] = useState<'Shelters' | 'Service Centres'>('Shelters');
+  const [serviceFilter, setServiceFilter] = useState('All');
+  const [openOnly, setOpenOnly] = useState(false);
+  const [publishFeedback, setPublishFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [isPublishingAlert, setIsPublishingAlert] = useState(false);
+  const [alertDraft, setAlertDraft] = useState({
+    title: '',
+    message: '',
+    severity: 'Warning',
+    region: '',
+    safetyGuidance: '',
+    expiresAt: '',
+  });
 
   useEffect(() => {
     if (isLocationFallback) {
@@ -224,6 +271,22 @@ export default function CrisisReportingDashboard() {
       }
     };
     fetchShelters();
+  }, []);
+
+  useEffect(() => {
+    const fetchLiveDirectory = async () => {
+      try {
+        const [alertResponse, centreResponse] = await Promise.all([
+          axiosClient.get<PublicAlert[]>('/alerts/active'),
+          axiosClient.get<ServiceCentre[]>('/servicecentres'),
+        ]);
+        setAlerts(alertResponse.data);
+        setServiceCentres(centreResponse.data);
+      } catch (error) {
+        console.error('Failed to fetch public alerts or service centres:', error);
+      }
+    };
+    fetchLiveDirectory();
   }, []);
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -403,6 +466,43 @@ export default function CrisisReportingDashboard() {
       }
     } finally {
       setIsSubmittingFeedback(false);
+    }
+  };
+
+  const handlePublishAlert = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPublishFeedback(null);
+    setIsPublishingAlert(true);
+    try {
+      await axiosClient.post('/alerts', {
+        title: alertDraft.title.trim(),
+        message: alertDraft.message.trim(),
+        severity: alertDraft.severity,
+        region: alertDraft.region.trim(),
+        safetyGuidance: alertDraft.safetyGuidance.trim(),
+        expiresAt: alertDraft.expiresAt ? new Date(alertDraft.expiresAt).toISOString() : null,
+      });
+      setAlertDraft({
+        title: '',
+        message: '',
+        severity: 'Warning',
+        region: '',
+        safetyGuidance: '',
+        expiresAt: '',
+      });
+      setPublishFeedback({ message: 'Public alert published successfully.', type: 'success' });
+      const response = await axiosClient.get<PublicAlert[]>('/alerts/active');
+      setAlerts(response.data);
+    } catch (error: unknown) {
+      const axiosError = error as { response?: { data?: unknown } };
+      setPublishFeedback({
+        message: typeof axiosError.response?.data === 'string'
+          ? axiosError.response.data
+          : 'Unable to publish the public alert.',
+        type: 'error',
+      });
+    } finally {
+      setIsPublishingAlert(false);
     }
   };
 
@@ -923,22 +1023,127 @@ export default function CrisisReportingDashboard() {
 
         {/* Safety Alert Banner (moved below the form: useful, but not a decision the user must make first) */}
         <section className="mx-auto max-w-6xl">
-          <div className="bg-orange-50 border-2 border-orange-800 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-start">
-              <div className="p-2 bg-orange-100 text-orange-900 rounded-lg mr-4 mt-1 md:mt-0">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-              </div>
-              <div>
-                <p className="text-sm font-bold text-orange-950 tracking-wider uppercase mb-1">Verified Sample Alert • High</p>
-                <h3 className="text-xl font-bold text-slate-900">Flood warning for low-lying areas near Kelani River</h3>
-                <p className="text-slate-900 text-base mt-1">Avoid flooded roads and move essential items to a higher level. Follow instructions from local authorities.</p>
-              </div>
+          {alerts.length === 0 ? (
+            <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 text-slate-800">
+              No active public alerts. Continue to follow local emergency instructions.
             </div>
-            <button className="whitespace-nowrap min-h-[56px] px-5 py-3 bg-white border-2 border-slate-700 rounded-xl text-base font-bold text-slate-900 hover:bg-slate-100">
-              View safety guidance
-            </button>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              {alerts.map((alert) => (
+                <div key={alert.id} className={`border-2 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
+                  alert.severity === 'Critical'
+                    ? 'bg-red-50 border-red-800'
+                    : alert.severity === 'Warning'
+                      ? 'bg-orange-50 border-orange-800'
+                      : 'bg-sky-50 border-sky-800'
+                }`}>
+                  <div className="flex items-start">
+                    <div className="p-2 bg-white/70 text-slate-900 rounded-lg mr-4 mt-1 md:mt-0">
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-900 tracking-wider uppercase mb-1">
+                        Live verified alert • {alert.severity} • {alert.region}
+                      </p>
+                      <h3 className="text-xl font-bold text-slate-900">{alert.title}</h3>
+                      <p className="text-slate-900 text-base mt-1">{alert.message}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAlert(alert)}
+                    className="whitespace-nowrap min-h-[56px] px-5 py-3 bg-white border-2 border-slate-700 rounded-xl text-base font-bold text-slate-900 hover:bg-slate-100"
+                  >
+                    View safety guidance
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
+
+        {userRole === 'Coordinator' && (
+          <section className="mx-auto max-w-6xl rounded-2xl border-2 border-slate-400 bg-white p-5 sm:p-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-[#0f4a66]">Coordinator area</p>
+            <h2 className="mt-1 text-2xl font-extrabold text-slate-900">Publish Public Alert</h2>
+            <form onSubmit={handlePublishAlert} className="mt-5 grid gap-4 md:grid-cols-2">
+              <label className="text-sm font-bold text-slate-900">
+                Title
+                <input
+                  required
+                  value={alertDraft.title}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, title: event.target.value }))}
+                  className={fieldClasses + ' mt-2 py-3'}
+                />
+              </label>
+              <label className="text-sm font-bold text-slate-900">
+                Region
+                <input
+                  required
+                  value={alertDraft.region}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, region: event.target.value }))}
+                  className={fieldClasses + ' mt-2 py-3'}
+                />
+              </label>
+              <label className="text-sm font-bold text-slate-900">
+                Severity
+                <select
+                  value={alertDraft.severity}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, severity: event.target.value }))}
+                  className={fieldClasses + ' mt-2 min-h-[48px]'}
+                >
+                  <option value="Info">Info</option>
+                  <option value="Warning">Warning</option>
+                  <option value="Critical">Critical</option>
+                </select>
+              </label>
+              <label className="text-sm font-bold text-slate-900">
+                Expires at
+                <input
+                  type="datetime-local"
+                  value={alertDraft.expiresAt}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, expiresAt: event.target.value }))}
+                  className={fieldClasses + ' mt-2 py-3'}
+                />
+              </label>
+              <label className="text-sm font-bold text-slate-900 md:col-span-2">
+                Alert message
+                <textarea
+                  required
+                  rows={3}
+                  value={alertDraft.message}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, message: event.target.value }))}
+                  className={fieldClasses + ' mt-2 py-3'}
+                />
+              </label>
+              <label className="text-sm font-bold text-slate-900 md:col-span-2">
+                Safety guidance
+                <textarea
+                  rows={4}
+                  value={alertDraft.safetyGuidance}
+                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, safetyGuidance: event.target.value }))}
+                  className={fieldClasses + ' mt-2 py-3'}
+                />
+              </label>
+              <div className="md:col-span-2 flex flex-wrap items-center gap-4">
+                <button
+                  type="submit"
+                  disabled={isPublishingAlert}
+                  className="min-h-[52px] rounded-xl bg-[#0f4a66] px-6 text-base font-bold text-white hover:bg-[#0c3d55] disabled:opacity-60"
+                >
+                  {isPublishingAlert ? 'Publishing...' : 'Publish Public Alert'}
+                </button>
+                {publishFeedback && (
+                  <p role={publishFeedback.type === 'error' ? 'alert' : 'status'} className={`font-bold ${
+                    publishFeedback.type === 'error' ? 'text-red-800' : 'text-green-800'
+                  }`}>
+                    {publishFeedback.message}
+                  </p>
+                )}
+              </div>
+            </form>
+          </section>
+        )}
 
         {/* Process Indicators */}
         <section className="mx-auto max-w-6xl py-8 border-t-2 border-slate-300">
@@ -964,51 +1169,170 @@ export default function CrisisReportingDashboard() {
 
         {/* Public Shelter Feed */}
         <section id="shelters" className="py-6 border-t-2 border-slate-300">
-          <div className="flex justify-between items-end mb-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6">
             <div>
-              <p className="text-sm font-bold text-[#0f4a66] tracking-widest uppercase mb-2">Sample Information</p>
-              <h2 className="text-3xl font-extrabold text-slate-900">Nearby shelters and service points</h2>
+              <p className="text-sm font-bold text-[#0f4a66] tracking-widest uppercase mb-2">Approved locations</p>
+              <h2 className="text-3xl font-extrabold text-slate-900">Shelters & Service Centres</h2>
             </div>
-            <a href="#" className="hidden md:flex items-center text-base font-bold text-[#0f4a66] underline hover:text-[#0c3d55]">
-              View all shelters <span className="ml-1">→</span>
-            </a>
+            <label className="flex items-center gap-3 rounded-xl border border-slate-400 bg-white px-4 py-3 text-sm font-bold text-slate-900">
+              <input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />
+              Open now
+            </label>
           </div>
 
-          {isLoadingShelters ? (
-            <div className="text-slate-800 font-medium">Loading safe shelter locations...</div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {shelters.length === 0 ? (
-                <div className="col-span-full text-slate-800">No active shelters found in the region.</div>
-              ) : (
-                shelters.slice(0, 3).map(shelter => {
-                  const availableBeds = Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
-                  return (
-                    <div key={shelter.id} className="bg-white rounded-2xl border-2 border-slate-400 p-6 flex flex-col justify-between">
-                      <div>
-                        <div className="flex justify-between items-start mb-6">
+          <div className="mb-6 flex flex-wrap gap-2 border-b-2 border-slate-300">
+            {(['Shelters', 'Service Centres'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setDirectoryTab(tab)}
+                className={`px-5 py-3 text-base font-bold border-b-4 ${
+                  directoryTab === tab ? 'border-[#0f4a66] text-[#0f4a66]' : 'border-transparent text-slate-700'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          {directoryTab === 'Service Centres' && (
+            <div className="mb-6 flex flex-wrap gap-2">
+              {['All', 'MedicalClinic', 'FoodDistribution', 'WaterPoint', 'AccessibilityHub'].map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setServiceFilter(filter)}
+                  className={`rounded-full border-2 px-4 py-2 text-sm font-bold ${
+                    serviceFilter === filter ? 'border-[#0f4a66] bg-[#0f4a66] text-white' : 'border-slate-400 bg-white text-slate-900'
+                  }`}
+                >
+                  {filter === 'All' ? 'All service types' : filter.replace(/([A-Z])/g, ' $1').trim()}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {directoryTab === 'Shelters' ? (
+            isLoadingShelters ? (
+              <div className="text-slate-800 font-medium">Loading approved shelters...</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {shelters.length === 0 ? (
+                  <div className="col-span-full text-slate-800">No approved shelters found.</div>
+                ) : (
+                  shelters.map((shelter) => {
+                    const availableBeds = Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
+                    return (
+                      <div key={shelter.id} className="bg-white rounded-2xl border-2 border-slate-400 p-6">
+                        <div className="flex justify-between items-start mb-5">
                           {getOccupancyBadge(shelter.currentOccupancy, shelter.totalCapacity)}
-                          <span className="text-sm text-slate-700 font-medium">Updated just now</span>
                         </div>
                         <h3 className="font-bold text-xl text-slate-900">{shelter.name}</h3>
-                        <p className="text-slate-800 text-base mt-2 flex items-start">
-                          <svg className="w-5 h-5 mr-1.5 mt-0.5 text-slate-700 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                          {shelter.location || shelter.gps || 'Location coordinates on map'}
+                        <p className="text-slate-800 text-base mt-2">{shelter.location || `${shelter.latitude}, ${shelter.longitude}`}</p>
+                        <p className="mt-4 border-t-2 border-slate-200 pt-4 text-base text-slate-800">
+                          <span className="font-bold text-slate-900">{availableBeds} places available</span>
                         </p>
+                        <p className="mt-2 text-sm font-semibold text-slate-700">Contact: {shelter.contactNumber || 'Ask at the centre'}</p>
                       </div>
-                      <div className="mt-8 pt-4 border-t-2 border-slate-200">
-                        <p className="text-base text-slate-800">
-                          <span className="font-bold text-slate-900">{availableBeds} places</span> shown in this fictional sample
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })
+                    );
+                  })
+                )}
+              </div>
+            )
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {serviceCentres
+                .filter((centre) => !openOnly || centre.isOpen)
+                .filter((centre) => serviceFilter === 'All' || centre.centreType === serviceFilter)
+                .map((centre) => (
+                  <div key={centre.id} className="bg-white rounded-2xl border-2 border-slate-400 p-6">
+                    <span className={`inline-flex rounded-full border-2 px-3 py-1 text-sm font-bold ${
+                      centre.isOpen ? 'border-green-800 bg-green-50 text-green-950' : 'border-red-800 bg-red-50 text-red-950'
+                    }`}>
+                      {centre.isOpen ? 'Open' : 'Closed'}
+                    </span>
+                    <h3 className="mt-4 font-bold text-xl text-slate-900">{centre.name}</h3>
+                    <p className="mt-2 text-base text-slate-800">{centre.address}</p>
+                    <p className="mt-3 text-sm font-bold text-slate-700">{centre.centreType.replace(/([A-Z])/g, ' $1').trim()}</p>
+                    <p className="mt-2 text-base text-slate-800">Hours: {centre.operatingHours || 'Not provided'}</p>
+                    <p className="mt-1 text-base text-slate-800">Tel: {centre.contactNumber || 'Not provided'}</p>
+                  </div>
+                ))}
+              {serviceCentres.filter((centre) => (!openOnly || centre.isOpen) && (serviceFilter === 'All' || centre.centreType === serviceFilter)).length === 0 && (
+                <div className="col-span-full text-slate-800">No service centres match this filter.</div>
               )}
             </div>
           )}
+
+          <div className="mt-8 h-80 overflow-hidden rounded-2xl border-2 border-slate-400">
+            <MapContainer center={defaultCenter} zoom={8} className="h-full w-full ops-map" scrollWheelZoom={false}>
+              <TileLayer
+                attribution="&copy; OpenStreetMap contributors"
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+              {directoryTab === 'Shelters'
+                ? shelters.map((shelter) => (
+                    <Marker key={`s-${shelter.id}`} position={[shelter.latitude, shelter.longitude]}>
+                      <Popup><strong>{shelter.name}</strong><br />{availableShelterPlaces(shelter)} places available</Popup>
+                    </Marker>
+                  ))
+                : serviceCentres
+                    .filter((centre) => (!openOnly || centre.isOpen) && (serviceFilter === 'All' || centre.centreType === serviceFilter))
+                    .map((centre) => (
+                      <Marker key={`c-${centre.id}`} position={[centre.latitude, centre.longitude]}>
+                        <Popup><strong>{centre.name}</strong><br />{centre.operatingHours}<br />{centre.isOpen ? 'Open now' : 'Closed'}</Popup>
+                      </Marker>
+                    ))}
+            </MapContainer>
+          </div>
         </section>
       </main>
+
+      {selectedAlert && (
+        <div
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="safety-guidance-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedAlert(null);
+          }}
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border-2 border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--tx-body)] shadow-2xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold uppercase tracking-wider text-[#0f4a66]">{selectedAlert.region}</p>
+                <h2 id="safety-guidance-title" className="mt-1 text-2xl font-extrabold text-[var(--tx-head)]">{selectedAlert.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAlert(null)}
+                aria-label="Close safety guidance"
+                className="min-h-[44px] min-w-[44px] rounded-lg border-2 border-[var(--line-btn)] bg-[var(--surface)] text-xl font-bold text-[var(--tx-head)]"
+              >
+                ×
+              </button>
+            </div>
+            <p className="mt-4 text-base">{selectedAlert.message}</p>
+            <h3 className="mt-6 text-lg font-extrabold text-[var(--tx-head)]">Safety guidance</h3>
+            <div className="mt-3 space-y-3">
+              {(selectedAlert.safetyGuidance || 'Stay away from danger, follow local authority instructions, and move to an approved shelter if advised.')
+                .split('\n')
+                .filter(Boolean)
+                .map((step, index) => (
+                  <div key={`${step}-${index}`} className="flex gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                    <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#0f4a66] font-bold text-white">{index + 1}</span>
+                    <p className="pt-1 text-base">{step}</p>
+                  </div>
+                ))}
+            </div>
+            <div className="mt-6 rounded-xl border-2 border-red-800 bg-red-50 p-4 text-red-950">
+              <p className="font-extrabold">Sri Lanka emergency hotlines</p>
+              <p className="mt-1">Police: 119 • Ambulance / Suwa Seriya: 1990 • Disaster Management: 117</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav aria-label="Secondary navigation" className="border-t-2 border-slate-300 bg-white px-4 py-5">
         <div className="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-8 gap-y-2 text-base font-bold text-slate-900">
