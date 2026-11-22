@@ -117,7 +117,10 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-Directory.CreateDirectory(Path.Combine(app.Environment.WebRootPath, "uploads", "evidence"));
+var webRoot = app.Environment.WebRootPath
+    ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "evidence"));
+app.Environment.WebRootPath = webRoot;
 
 if (app.Environment.IsDevelopment())
 {

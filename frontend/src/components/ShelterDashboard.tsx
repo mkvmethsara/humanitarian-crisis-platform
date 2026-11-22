@@ -19,6 +19,12 @@ interface Shelter {
   totalCapacity: number;
   currentOccupancy: number;
   contactNumber: string;
+  facilities: string | null;
+  isWheelchairAccessible: boolean;
+  hasMedicalSupport: boolean;
+  isFamilyFriendly: boolean;
+  serviceAvailability: string;
+  isActive: boolean;
   isFull: boolean;
 }
 
@@ -30,10 +36,38 @@ interface ShelterFormData {
   currentOccupancy: string;
   contactNumber: string;
   managerEmail: string;
+  facilities: string;
+  isWheelchairAccessible: boolean;
+  hasMedicalSupport: boolean;
+  isFamilyFriendly: boolean;
+  serviceAvailability: string;
 }
 
 interface CriticalRequest {
   severity: number;
+}
+
+interface ShelterAllocation {
+  id: number;
+  shelterId: number;
+  assistanceRequestId?: string | null;
+  householdName: string;
+  peopleCount: number;
+  specialNeeds: string;
+  allocatedAt: string;
+  checkedOutAt?: string | null;
+}
+
+interface ShelterSupplyRequest {
+  id: number;
+  shelterId: number;
+  resourceCategory: string;
+  quantityNeeded: number;
+  urgency: string;
+  notes: string;
+  status: string;
+  requestedBy: string;
+  createdAt: string;
 }
 
 const initialFormData: ShelterFormData = {
@@ -44,6 +78,11 @@ const initialFormData: ShelterFormData = {
   currentOccupancy: '',
   contactNumber: '',
   managerEmail: '',
+  facilities: '',
+  isWheelchairAccessible: false,
+  hasMedicalSupport: false,
+  isFamilyFriendly: false,
+  serviceAvailability: 'Open 24/7',
 };
 
 const registrationMarkerIcon = L.divIcon({
@@ -66,6 +105,19 @@ export default function ShelterDashboard() {
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
   const [registrationLocation, setRegistrationLocation] = useState<[number, number] | null>(null);
   const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
+  const [editShelter, setEditShelter] = useState<Shelter | null>(null);
+  const [allocationShelter, setAllocationShelter] = useState<Shelter | null>(null);
+  const [allocations, setAllocations] = useState<ShelterAllocation[]>([]);
+  const [allocationError, setAllocationError] = useState<string | null>(null);
+  const [allocationForm, setAllocationForm] = useState({
+    householdName: '',
+    peopleCount: '1',
+    assistanceRequestId: '',
+    requiresWheelchair: false,
+    requiresMedical: false,
+  });
+  const [supplyRequests, setSupplyRequests] = useState<ShelterSupplyRequest[]>([]);
+  const [showSupplyReview, setShowSupplyReview] = useState(false);
   const shelterMarkerRefs = useRef<Record<number, L.Marker | null>>({});
 
   const fetchShelters = useCallback(async () => {
@@ -115,6 +167,11 @@ export default function ShelterDashboard() {
     }));
   };
 
+  const handleCheckboxChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, checked } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: checked }));
+  };
+
   const handleLocationSelected = useCallback((latitude: number, longitude: number) => {
     setRegistrationLocation([latitude, longitude]);
     setFormData((previous) => ({
@@ -131,6 +188,109 @@ export default function ShelterDashboard() {
       .querySelector('.shelters-map')
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, []);
+
+  const openAllocationModal = async (shelter: Shelter) => {
+    setAllocationShelter(shelter);
+    setAllocationError(null);
+    setAllocationForm({
+      householdName: '',
+      peopleCount: '1',
+      assistanceRequestId: '',
+      requiresWheelchair: false,
+      requiresMedical: false,
+    });
+    try {
+      const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${shelter.id}/allocations`);
+      setAllocations(response.data);
+    } catch (error) {
+      console.error('Unable to load shelter allocations:', error);
+      setAllocations([]);
+    }
+  };
+
+  const allocateHousehold = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!allocationShelter) return;
+    setAllocationError(null);
+    try {
+      await axiosClient.post(`/shelters/${allocationShelter.id}/allocate`, {
+        assistanceRequestId: allocationForm.assistanceRequestId.trim() || null,
+        householdName: allocationForm.householdName.trim(),
+        peopleCount: Number(allocationForm.peopleCount),
+        requiresWheelchair: allocationForm.requiresWheelchair,
+        requiresMedical: allocationForm.requiresMedical,
+      });
+      await fetchShelters();
+      const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${allocationShelter.id}/allocations`);
+      setAllocations(response.data);
+      setAllocationForm((current) => ({ ...current, householdName: '', peopleCount: '1' }));
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const data = error.response?.data;
+        setAllocationError(typeof data === 'string'
+          ? data
+          : (data as { message?: string })?.message || 'Allocation failed. The shelter may not have enough capacity.');
+      } else {
+        setAllocationError('Allocation failed unexpectedly.');
+      }
+    }
+  };
+
+  const checkoutAllocation = async (allocationId: number) => {
+    if (!allocationShelter) return;
+    setAllocationError(null);
+    try {
+      await axiosClient.post(`/shelters/${allocationShelter.id}/checkout/${allocationId}`);
+      await fetchShelters();
+      const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${allocationShelter.id}/allocations`);
+      setAllocations(response.data);
+    } catch (error) {
+      setAllocationError('Unable to check out this allocation.');
+    }
+  };
+
+  const toggleShelterActive = async (shelter: Shelter) => {
+    try {
+      await axiosClient.put(`/shelters/${shelter.id}/deactivate`);
+      await fetchShelters();
+    } catch (error) {
+      console.error('Unable to change shelter status:', error);
+    }
+  };
+
+  const saveShelterEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editShelter) return;
+    try {
+      await axiosClient.put(`/shelters/${editShelter.id}`, editShelter);
+      setEditShelter(null);
+      await fetchShelters();
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const data = error.response?.data;
+        setSubmitMessage(typeof data === 'string' ? data : 'Unable to update shelter. Check capacity and required fields.');
+      }
+    }
+  };
+
+  const openSupplyReview = async () => {
+    setShowSupplyReview(true);
+    try {
+      const response = await axiosClient.get<ShelterSupplyRequest[]>('/shelters/supply-requests');
+      setSupplyRequests(response.data);
+    } catch (error) {
+      console.error('Unable to load supply requests:', error);
+    }
+  };
+
+  const updateSupplyStatus = async (requestId: number, status: string) => {
+    try {
+      await axiosClient.put(`/shelters/supply-requests/${requestId}/status`, { status });
+      await openSupplyReview();
+    } catch (error) {
+      console.error('Unable to update supply request:', error);
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -155,6 +315,11 @@ export default function ShelterDashboard() {
           currentOccupancy: Number(formData.currentOccupancy),
           contactNumber: formData.contactNumber.trim(),
           managerEmail: formData.managerEmail.trim() || null,
+          facilities: formData.facilities.trim() || null,
+          isWheelchairAccessible: formData.isWheelchairAccessible,
+          hasMedicalSupport: formData.hasMedicalSupport,
+          isFamilyFriendly: formData.isFamilyFriendly,
+          serviceAvailability: formData.serviceAvailability,
         },
         {
           headers: {
@@ -314,6 +479,11 @@ export default function ShelterDashboard() {
               </span>
               System connected
             </span>
+            {userRole === 'Coordinator' && (
+              <button type="button" onClick={() => void openSupplyReview()} className="ha-card rounded-lg px-3 py-1.5 text-xs font-medium tx-head">
+                Review Supply Requests
+              </button>
+            )}
             <HeaderActions />
           </div>
         </header>
@@ -520,6 +690,21 @@ export default function ShelterDashboard() {
                         />
                       </div>
 
+                      <div>
+                        <label htmlFor="managerEmail" className="block text-xs font-medium tx-strong mb-1.5">
+                          Shelter Manager Email <span className="tx-faint">(optional)</span>
+                        </label>
+                        <input
+                          id="managerEmail"
+                          name="managerEmail"
+                          type="email"
+                          value={formData.managerEmail}
+                          onChange={handleInputChange}
+                          placeholder="manager@example.com"
+                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                        />
+                      </div>
+
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label htmlFor="totalCapacity" className="block text-xs font-medium tx-strong mb-1.5">
@@ -586,6 +771,53 @@ export default function ShelterDashboard() {
                             className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                           />
                         </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="facilities" className="block text-xs font-medium tx-strong mb-1.5">
+                          Facilities
+                        </label>
+                        <input
+                          id="facilities"
+                          name="facilities"
+                          type="text"
+                          value={formData.facilities}
+                          onChange={handleInputChange}
+                          placeholder="Medical Bay, Clean Water, Power Backup"
+                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="serviceAvailability" className="block text-xs font-medium tx-strong mb-1.5">
+                          Service Availability
+                        </label>
+                        <select
+                          id="serviceAvailability"
+                          name="serviceAvailability"
+                          value={formData.serviceAvailability}
+                          onChange={(event) => setFormData((previous) => ({ ...previous, serviceAvailability: event.target.value }))}
+                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none"
+                        >
+                          <option>Open 24/7</option>
+                          <option>Limited Services</option>
+                          <option>Closed</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 text-sm tx-body">
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" name="isWheelchairAccessible" checked={formData.isWheelchairAccessible} onChange={handleCheckboxChange} />
+                          Wheelchair Accessible
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" name="hasMedicalSupport" checked={formData.hasMedicalSupport} onChange={handleCheckboxChange} />
+                          Medical Support
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input type="checkbox" name="isFamilyFriendly" checked={formData.isFamilyFriendly} onChange={handleCheckboxChange} />
+                          Family Friendly
+                        </label>
                       </div>
 
                       <div className="pt-2">
@@ -689,16 +921,24 @@ export default function ShelterDashboard() {
                               </td>
 
                               <td className="px-6 py-4 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleInspectShelter(shelter)}
-                                  className="btn-ghost inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-                                >
-                                  Inspect
-                                  <svg className="w-3.5 h-3.5 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-                                  </svg>
-                                </button>
+                                <div className="flex justify-end gap-2">
+                                  <button type="button" onClick={() => void openAllocationModal(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                    Allocate
+                                  </button>
+                                  <button type="button" onClick={() => setEditShelter(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                    Edit
+                                  </button>
+                                  <button type="button" onClick={() => void toggleShelterActive(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                    {shelter.isActive ? 'Deactivate' : 'Reactivate'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleInspectShelter(shelter)}
+                                    className="btn-ghost inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                                  >
+                                    Inspect
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -712,6 +952,112 @@ export default function ShelterDashboard() {
           </div>
         </div>
       </main>
+
+      {editShelter && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <form onSubmit={saveShelterEdit} className="ha-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="tx-head text-lg font-semibold">Edit Shelter</h2>
+              <button type="button" onClick={() => setEditShelter(null)} className="tx-muted">Close</button>
+            </div>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <label className="tx-body text-sm sm:col-span-2">Name
+                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.name} onChange={(event) => setEditShelter({ ...editShelter, name: event.target.value })} required />
+              </label>
+              <label className="tx-body text-sm">Total capacity
+                <input type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.totalCapacity} onChange={(event) => setEditShelter({ ...editShelter, totalCapacity: Number(event.target.value) })} />
+              </label>
+              <label className="tx-body text-sm">Current occupancy
+                <input type="number" min="0" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.currentOccupancy} onChange={(event) => setEditShelter({ ...editShelter, currentOccupancy: Number(event.target.value) })} />
+              </label>
+              <label className="tx-body text-sm sm:col-span-2">Facilities
+                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.facilities ?? ''} onChange={(event) => setEditShelter({ ...editShelter, facilities: event.target.value })} />
+              </label>
+              <label className="tx-body text-sm sm:col-span-2">Service availability
+                <select className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.serviceAvailability} onChange={(event) => setEditShelter({ ...editShelter, serviceAvailability: event.target.value })}>
+                  <option>Open 24/7</option>
+                  <option>Limited Services</option>
+                  <option>Closed</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.isWheelchairAccessible} onChange={(event) => setEditShelter({ ...editShelter, isWheelchairAccessible: event.target.checked })} />Wheelchair Accessible</label>
+              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.hasMedicalSupport} onChange={(event) => setEditShelter({ ...editShelter, hasMedicalSupport: event.target.checked })} />Medical Support</label>
+              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.isFamilyFriendly} onChange={(event) => setEditShelter({ ...editShelter, isFamilyFriendly: event.target.checked })} />Family Friendly</label>
+              <label className="tx-body text-sm sm:col-span-2">Contact number
+                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.contactNumber} onChange={(event) => setEditShelter({ ...editShelter, contactNumber: event.target.value })} />
+              </label>
+            </div>
+            <button type="submit" className="mt-5 w-full rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white">Save Shelter</button>
+          </form>
+        </div>
+      )}
+
+      {allocationShelter && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="ha-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="tx-head text-lg font-semibold">Allocate Household</h2>
+                <p className="tx-muted text-xs">{allocationShelter.name} - {Math.max(0, allocationShelter.totalCapacity - allocationShelter.currentOccupancy)} places remaining</p>
+              </div>
+              <button type="button" onClick={() => setAllocationShelter(null)} className="tx-muted">Close</button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {allocationShelter.isWheelchairAccessible && <span className="ha-pill pill-green rounded-full px-2 py-1 text-xs">Wheelchair accessible</span>}
+              {allocationShelter.hasMedicalSupport && <span className="ha-pill pill-blue rounded-full px-2 py-1 text-xs">Medical support</span>}
+              {allocationShelter.isFamilyFriendly && <span className="ha-pill pill-violet rounded-full px-2 py-1 text-xs">Family friendly</span>}
+            </div>
+            {allocationError && <div role="alert" className="mt-4 rounded-lg border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-3 text-sm fg-red">{allocationError}</div>}
+            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className="tx-body text-sm">Household name
+                <input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={allocationForm.householdName} onChange={(event) => setAllocationForm({ ...allocationForm, householdName: event.target.value })} />
+              </label>
+              <label className="tx-body text-sm">People count
+                <input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={allocationForm.peopleCount} onChange={(event) => setAllocationForm({ ...allocationForm, peopleCount: event.target.value })} />
+              </label>
+              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={allocationForm.requiresWheelchair} onChange={(event) => setAllocationForm({ ...allocationForm, requiresWheelchair: event.target.checked })} />Requires wheelchair access</label>
+              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={allocationForm.requiresMedical} onChange={(event) => setAllocationForm({ ...allocationForm, requiresMedical: event.target.checked })} />Requires medical support</label>
+              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Allocate Household</button>
+            </form>
+            <section className="mt-6">
+              <h3 className="tx-head text-sm font-semibold">Active allocations</h3>
+              <div className="ha-divide mt-2">
+                {allocations.filter((allocation) => !allocation.checkedOutAt).length === 0 ? (
+                  <p className="tx-muted py-3 text-xs">No active allocations.</p>
+                ) : allocations.filter((allocation) => !allocation.checkedOutAt).map((allocation) => (
+                  <div key={allocation.id} className="flex items-center justify-between py-3">
+                    <div><p className="tx-strong text-sm font-medium">{allocation.householdName}</p><p className="tx-muted text-xs">{allocation.peopleCount} people{allocation.specialNeeds ? ` - ${allocation.specialNeeds}` : ''}</p></div>
+                    <button type="button" onClick={() => void checkoutAllocation(allocation.id)} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Check Out</button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {showSupplyReview && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="ha-card max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="tx-head text-lg font-semibold">Supply Request Review</h2>
+              <button type="button" onClick={() => setShowSupplyReview(false)} className="tx-muted">Close</button>
+            </div>
+            <div className="ha-divide mt-4">
+              {supplyRequests.map((request) => (
+                <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <div><p className="tx-strong text-sm font-medium">{request.resourceCategory} - {request.quantityNeeded}</p><p className="tx-muted text-xs">{request.urgency} - {request.status} - Shelter #{request.shelterId}</p></div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Approved')} className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs text-white">Approve</button>
+                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Fulfilled')} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Fulfill</button>
+                  </div>
+                </div>
+              ))}
+              {supplyRequests.length === 0 && <p className="tx-muted py-4 text-sm">No supply requests.</p>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -730,6 +1076,38 @@ function ShelterManagerDashboard({
   const [occupancy, setOccupancy] = useState(String(shelter?.currentOccupancy ?? 0));
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [showAllocation, setShowAllocation] = useState(false);
+  const [allocations, setAllocations] = useState<ShelterAllocation[]>([]);
+  const [allocationError, setAllocationError] = useState<string | null>(null);
+  const [householdName, setHouseholdName] = useState('');
+  const [peopleCount, setPeopleCount] = useState('1');
+  const [requiresWheelchair, setRequiresWheelchair] = useState(false);
+  const [requiresMedical, setRequiresMedical] = useState(false);
+  const [showSupplyModal, setShowSupplyModal] = useState(false);
+  const [supplyRequests, setSupplyRequests] = useState<ShelterSupplyRequest[]>([]);
+  const [supplyForm, setSupplyForm] = useState({ resourceCategory: '', quantityNeeded: '1', urgency: 'Normal', notes: '' });
+  const [supplyError, setSupplyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOccupancy(String(shelter?.currentOccupancy ?? 0));
+  }, [shelter?.currentOccupancy]);
+
+  useEffect(() => {
+    if (!shelter) return;
+    const controller = new AbortController();
+    Promise.all([
+      axiosClient.get<ShelterAllocation[]>(`/shelters/${shelter.id}/allocations`, { signal: controller.signal }),
+      axiosClient.get<ShelterSupplyRequest[]>(`/shelters/${shelter.id}/supply-requests`, { signal: controller.signal }),
+    ]).then(([allocationResponse, supplyResponse]) => {
+      if (!controller.signal.aborted) {
+        setAllocations(allocationResponse.data);
+        setSupplyRequests(supplyResponse.data);
+      }
+    }).catch((error: unknown) => {
+      if (!axios.isCancel(error)) console.error('Unable to load shelter details:', error);
+    });
+    return () => controller.abort();
+  }, [shelter?.id]);
 
   const handleUpdateOccupancy = async () => {
     if (!shelter) {
@@ -758,6 +1136,63 @@ function ShelterManagerDashboard({
       setUpdateMessage('Unable to update occupancy. Please try again.');
     } finally {
       setIsUpdating(false);
+    }
+  };
+
+  const allocateHousehold = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!shelter) return;
+    setAllocationError(null);
+    try {
+      await axiosClient.post(`/shelters/${shelter.id}/allocate`, {
+        householdName: householdName.trim(),
+        peopleCount: Number(peopleCount),
+        requiresWheelchair,
+        requiresMedical,
+      });
+      await onRefresh();
+      const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${shelter.id}/allocations`);
+      setAllocations(response.data);
+      setHouseholdName('');
+      setPeopleCount('1');
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const data = error.response?.data;
+        setAllocationError(typeof data === 'string'
+          ? data
+          : (data as { message?: string })?.message || 'Allocation could not be completed.');
+      } else {
+        setAllocationError('Allocation could not be completed.');
+      }
+    }
+  };
+
+  const checkoutAllocation = async (allocationId: number) => {
+    if (!shelter) return;
+    await axiosClient.post(`/shelters/${shelter.id}/checkout/${allocationId}`);
+    await onRefresh();
+    const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${shelter.id}/allocations`);
+    setAllocations(response.data);
+  };
+
+  const submitSupplyRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!shelter) return;
+    setSupplyError(null);
+    try {
+      await axiosClient.post(`/shelters/${shelter.id}/supply-requests`, {
+        resourceCategory: supplyForm.resourceCategory,
+        quantityNeeded: Number(supplyForm.quantityNeeded),
+        urgency: supplyForm.urgency,
+        notes: supplyForm.notes,
+      });
+      const response = await axiosClient.get<ShelterSupplyRequest[]>(`/shelters/${shelter.id}/supply-requests`);
+      setSupplyRequests(response.data);
+      setSupplyForm({ resourceCategory: '', quantityNeeded: '1', urgency: 'Normal', notes: '' });
+    } catch (error: unknown) {
+      setSupplyError(axios.isAxiosError(error) && typeof error.response?.data === 'string'
+        ? error.response.data
+        : 'Unable to submit the supply request.');
     }
   };
 
@@ -854,6 +1289,12 @@ function ShelterManagerDashboard({
                     >
                       {isUpdating ? 'Updating...' : 'Update Occupancy'}
                     </button>
+                    <button type="button" onClick={() => setShowAllocation(true)} disabled={!shelter} className="rounded-lg border border-[var(--line-btn)] px-4 py-2 text-sm font-medium tx-strong">
+                      Allocate Household
+                    </button>
+                    <button type="button" onClick={() => setShowSupplyModal(true)} disabled={!shelter} className="rounded-lg border border-[var(--line-btn)] px-4 py-2 text-sm font-medium tx-strong">
+                      Request Additional Supplies / Capacity
+                    </button>
                     {updateMessage && <p role="status" className="ml-2 text-xs font-medium tx-body">{updateMessage}</p>}
                   </div>
                 </section>
@@ -887,6 +1328,52 @@ function ShelterManagerDashboard({
           </div>
         </div>
       </main>
+
+      {showAllocation && shelter && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="ha-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6">
+            <div className="flex items-center justify-between">
+              <div><h2 className="tx-head text-lg font-semibold">Allocate Household</h2><p className="tx-muted text-xs">{Math.max(0, shelter.totalCapacity - shelter.currentOccupancy)} places remaining</p></div>
+              <button type="button" onClick={() => setShowAllocation(false)} className="tx-muted">Close</button>
+            </div>
+            {allocationError && <div role="alert" className="mt-4 rounded-lg border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-3 text-sm fg-red">{allocationError}</div>}
+            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3 sm:grid-cols-2">
+              <label className="tx-body text-sm">Household name<input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={householdName} onChange={(event) => setHouseholdName(event.target.value)} /></label>
+              <label className="tx-body text-sm">People count<input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={peopleCount} onChange={(event) => setPeopleCount(event.target.value)} /></label>
+              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={requiresWheelchair} onChange={(event) => setRequiresWheelchair(event.target.checked)} />Requires wheelchair access</label>
+              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={requiresMedical} onChange={(event) => setRequiresMedical(event.target.checked)} />Requires medical support</label>
+              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Allocate Household</button>
+            </form>
+            <section className="mt-6"><h3 className="tx-head text-sm font-semibold">Active allocations</h3>
+              {allocations.filter((item) => !item.checkedOutAt).map((allocation) => (
+                <div key={allocation.id} className="flex items-center justify-between ha-bb py-3">
+                  <div><p className="tx-strong text-sm font-medium">{allocation.householdName}</p><p className="tx-muted text-xs">{allocation.peopleCount} people</p></div>
+                  <button type="button" onClick={() => void checkoutAllocation(allocation.id)} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Check Out</button>
+                </div>
+              ))}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {showSupplyModal && shelter && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="ha-card max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl p-6">
+            <div className="flex items-center justify-between"><h2 className="tx-head text-lg font-semibold">Additional Supply / Capacity Request</h2><button type="button" onClick={() => setShowSupplyModal(false)} className="tx-muted">Close</button></div>
+            {supplyError && <div role="alert" className="mt-3 fg-red text-sm">{supplyError}</div>}
+            <form onSubmit={submitSupplyRequest} className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="tx-body text-sm sm:col-span-2">Resource category<input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.resourceCategory} onChange={(event) => setSupplyForm({ ...supplyForm, resourceCategory: event.target.value })} /></label>
+              <label className="tx-body text-sm">Quantity<input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.quantityNeeded} onChange={(event) => setSupplyForm({ ...supplyForm, quantityNeeded: event.target.value })} /></label>
+              <label className="tx-body text-sm">Urgency<select className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.urgency} onChange={(event) => setSupplyForm({ ...supplyForm, urgency: event.target.value })}><option>Low</option><option>Normal</option><option>High</option><option>Critical</option></select></label>
+              <label className="tx-body text-sm sm:col-span-2">Notes<textarea className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.notes} onChange={(event) => setSupplyForm({ ...supplyForm, notes: event.target.value })} /></label>
+              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Submit Request</button>
+            </form>
+            <section className="mt-6"><h3 className="tx-head text-sm font-semibold">Submitted requests</h3>
+              {supplyRequests.map((request) => <div key={request.id} className="ha-bb py-3"><p className="tx-strong text-sm">{request.resourceCategory} - {request.quantityNeeded}</p><p className="tx-muted text-xs">{request.urgency} - {request.status}</p></div>)}
+            </section>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
