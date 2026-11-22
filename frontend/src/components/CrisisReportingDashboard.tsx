@@ -4,6 +4,7 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-lea
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 
 interface AssistanceRequestForm {
   title: string;
@@ -145,6 +146,7 @@ const fieldClasses =
   'w-full rounded-xl border-2 border-slate-500 bg-white px-4 text-lg font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-600 focus:border-[#0f4a66] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/30';
 
 export default function CrisisReportingDashboard() {
+  const { userRole } = useAuth();
   // --- Form & Map State ---
   const [position, setPosition] = useState<L.LatLng | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -183,6 +185,31 @@ export default function CrisisReportingDashboard() {
       locationFallbackInputRef.current?.focus();
     }
   }, [isLocationFallback]);
+
+  useEffect(() => {
+    if (userRole !== 'Citizen') {
+      return;
+    }
+
+    const controller = new AbortController();
+    axiosClient
+      .get<{ phoneNumber: string }>('/citizen/profile', { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted && response.data.phoneNumber) {
+          setFormData((previous) => ({
+            ...previous,
+            contactNumber: response.data.phoneNumber,
+          }));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!axios.isCancel(error)) {
+          console.error('Failed to load citizen contact information:', error);
+        }
+      });
+
+    return () => controller.abort();
+  }, [userRole]);
 
   // --- Fetch Shelters (Unauthenticated GET) ---
   useEffect(() => {
@@ -278,8 +305,9 @@ export default function CrisisReportingDashboard() {
     };
 
     try {
-      // CRITICAL PIVOT: Unauthenticated request, NO JWT Bearer token included
-      const response = await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
+      const response = userRole === 'Citizen'
+        ? await axiosClient.post<{ id: string }>('/assistancerequests', payload)
+        : await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
 
       setSubmittedRequestId(response.data.id);
       setCopyMessage(null);
@@ -287,7 +315,13 @@ export default function CrisisReportingDashboard() {
         message: 'Assistance request submitted successfully. Help is on the way.',
         type: 'success',
       });
-      setFormData({ title: '', description: '', crisisType: 'Flood', severity: '0', contactNumber: '' });
+      setFormData((previous) => ({
+        title: '',
+        description: '',
+        crisisType: 'Flood',
+        severity: '0',
+        contactNumber: userRole === 'Citizen' ? previous.contactNumber : '',
+      }));
       setSelectedTriageTags([]);
       setConfirmMissingContact(false);
       setPosition(null);
