@@ -30,6 +30,11 @@ interface AssistanceRequest {
   aiRationale?: string | null;
   status: number | string;
   volunteerId?: string | null;
+  isEscalated?: boolean;
+  escalationReason?: string | null;
+  escalatedAt?: string | null;
+  mergedIntoRequestId?: string | null;
+  createdAt?: string;
 }
 
 interface Volunteer {
@@ -81,6 +86,8 @@ const normalizeSeverity = (severity: number | string): number => {
   return severityLevels[severity.toLowerCase()] ?? 0;
 };
 
+const OVERDUE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
+
 export default function CoordinatorDashboard() {
   const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
@@ -104,6 +111,13 @@ export default function CoordinatorDashboard() {
   const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
   const [isBriefingLoading, setIsBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
+  type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
+  const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('all');
+  const [escalateRequest, setEscalateRequest] = useState<AssistanceRequest | null>(null);
+  const [escalationReason, setEscalationReason] = useState('');
+  const [mergeRequest, setMergeRequest] = useState<AssistanceRequest | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [caseActionError, setCaseActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,6 +219,51 @@ export default function CoordinatorDashboard() {
     }
   };
 
+  const handleEscalate = async () => {
+    if (!escalateRequest || !escalationReason.trim()) {
+      setCaseActionError('Escalation reason is required.');
+      return;
+    }
+    try {
+      await axiosClient.post(`/assistancerequests/${escalateRequest.id}/escalate`, {
+        reason: escalationReason.trim(),
+      });
+      setRequests((current) => current.map((request) =>
+        request.id === escalateRequest.id
+          ? { ...request, isEscalated: true, escalationReason: escalationReason.trim(), severity: 3 }
+          : request));
+      setEscalateRequest(null);
+      setEscalationReason('');
+      setCaseActionError(null);
+    } catch (error: unknown) {
+      setCaseActionError(axios.isAxiosError(error)
+        ? String(error.response?.data?.message ?? 'Unable to escalate case.')
+        : 'Unable to escalate case.');
+    }
+  };
+
+  const handleMerge = async () => {
+    if (!mergeRequest || !mergeTargetId) {
+      setCaseActionError('Select an active target request.');
+      return;
+    }
+    try {
+      await axiosClient.post(`/assistancerequests/${mergeRequest.id}/merge`, {
+        targetRequestId: mergeTargetId,
+      });
+      setRequests((current) => current.map((request) =>
+        request.id === mergeRequest.id
+          ? { ...request, status: 'Closed', mergedIntoRequestId: mergeTargetId }
+          : request));
+      setMergeRequest(null);
+      setMergeTargetId('');
+      setCaseActionError(null);
+    } catch (error: unknown) {
+      setCaseActionError(axios.isAxiosError(error)
+        ? String(error.response?.data?.message ?? 'Unable to merge case.')
+        : 'Unable to merge case.');
+    }
+  };
   const handleAiDecisionReviewed = (updatedLog: AiDecisionAuditLog) => {
     setAiDecisionAuditLogs((currentLogs) =>
       currentLogs.map((log) => log.id === updatedLog.id ? updatedLog : log),
@@ -244,9 +303,26 @@ export default function CoordinatorDashboard() {
   const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
   const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
   const hasCritical = criticalRequestsCount > 0;
+  const normalizeStatus = (status: number | string) =>
+    typeof status === 'number'
+      ? ['Pending', 'Verified', 'Assigned', 'Resolved', 'Closed', 'Acknowledged', 'EnRoute'][status] ?? 'Pending'
+      : status;
+  const isUnresolved = (request: AssistanceRequest) =>
+    !['Resolved', 'Closed'].includes(normalizeStatus(request.status));
+  const now = Date.now();
+  const filteredRequests = requests.filter((request) => {
+    if (caseFilter === 'open') return isUnresolved(request);
+    if (caseFilter === 'unresolved') return isUnresolved(request);
+    if (caseFilter === 'escalated') return Boolean(request.isEscalated);
+    if (caseFilter === 'overdue') {
+      if (!isUnresolved(request) || !request.createdAt) return false;
+      return now - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS;
+    }
+    return true;
+  });
   const sortedRequests = sortByPriority
-    ? [...requests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
-    : requests;
+    ? [...filteredRequests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
+    : filteredRequests;
 
   return (
     <div className="relative flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
@@ -563,6 +639,20 @@ export default function CoordinatorDashboard() {
                       </select>
                     </label>
                   </div>
+                  <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Case quick filters">
+                    {(['all', 'open', 'overdue', 'escalated', 'unresolved'] as CaseQuickFilter[]).map((filter) => (
+                      <button
+                        key={filter}
+                        type="button"
+                        onClick={() => setCaseFilter(filter)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                          caseFilter === filter ? 'bg-blue-600 text-white' : 'border border-slate-200 bg-slate-50 text-slate-600'
+                        }`}
+                      >
+                        {filter[0].toUpperCase() + filter.slice(1)}
+                      </button>
+                    ))}
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm border-collapse">
                       <thead>
@@ -577,7 +667,7 @@ export default function CoordinatorDashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {requests.length === 0 ? (
+                        {sortedRequests.length === 0 ? (
                           <tr>
                             <td colSpan={7} className="p-4 text-center text-slate-500">No requests available.</td>
                           </tr>
@@ -587,7 +677,32 @@ export default function CoordinatorDashboard() {
                             return (
                             <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                               <td className="p-3 font-medium">#{req.id}</td>
-                              <td className="p-3 font-semibold text-slate-900">{req.title}</td>
+                              <td className="p-3">
+                                <div className="font-semibold text-slate-900">{req.title}</div>
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Request status badges">
+                                  {req.isEscalated && (
+                                    <span
+                                      title={req.escalationReason ?? 'Escalated case'}
+                                      className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                    >
+                                      ESCALATED
+                                    </span>
+                                  )}
+                                  {req.createdAt && isUnresolved(req) && Date.now() - new Date(req.createdAt).getTime() > OVERDUE_THRESHOLD_MS && (
+                                    <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold">
+                                      OVERDUE
+                                    </span>
+                                  )}
+                                  {req.mergedIntoRequestId && (
+                                    <span
+                                      title={`Target request ID: ${req.mergedIntoRequestId}`}
+                                      className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                    >
+                                      MERGED
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td className="p-3">{req.crisisType}</td>
                               <td className="p-3">
                                 <span className={`px-2 py-1 text-xs font-bold rounded-full ${
@@ -631,8 +746,8 @@ export default function CoordinatorDashboard() {
                                   <span className="text-xs font-medium text-slate-400">Unassigned</span>
                                 )}
                               </td>
-                              <td className="p-3 text-right">
-                                <div className="flex flex-wrap justify-end gap-2">
+<td className="p-3 text-right">
+                                <div className="flex flex-wrap justify-end gap-1">
                                   <button
                                     type="button"
                                     onClick={() => setTimelineRequest({ id: req.id, title: req.title })}
@@ -642,10 +757,24 @@ export default function CoordinatorDashboard() {
                                   </button>
                                   <button
                                     type="button"
+                                    onClick={() => { setCaseActionError(null); setEscalationReason(req.escalationReason ?? ''); setEscalateRequest(req); }}
+                                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border border-red-200 bg-red-50 text-red-700"
+                                  >
+                                    Escalate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={['Resolved', 'Closed'].includes(normalizeStatus(req.status))}
+                                    onClick={() => { setCaseActionError(null); setMergeTargetId(''); setMergeRequest(req); }}
+                                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border border-violet-200 bg-violet-50 text-violet-700 disabled:opacity-40"
+                                  >
+                                    Merge Case
+                                  </button>
+                                  <button
                                     onClick={() => handleOpenDispatchModal(req)}
                                     className="px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm"
                                   >
-                                    {req.volunteerId ? 'Re-assign' : 'Dispatch Volunteer'}
+                                    {req.volunteerId ? 'Re-assign' : 'Dispatch'}
                                   </button>
                                 </div>
                               </td>
@@ -675,6 +804,53 @@ export default function CoordinatorDashboard() {
           </span>
         </footer>
       </main>
+
+      {escalateRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-slate-900">Escalate Case</h3>
+            <p className="text-sm text-slate-600">{escalateRequest.title}</p>
+            <textarea
+              value={escalationReason}
+              onChange={(event) => setEscalationReason(event.target.value)}
+              placeholder="Reason for escalation"
+              className="min-h-24 w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900"
+            />
+            {caseActionError && <p className="text-xs font-medium text-red-700">{caseActionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEscalateRequest(null)} className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+              <button type="button" onClick={() => void handleEscalate()} className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">Confirm Escalation</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mergeRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-slate-900">Merge Case</h3>
+            <p className="text-sm text-slate-600">Merge <strong>{mergeRequest.title}</strong> into an active request.</p>
+            <select
+              value={mergeTargetId}
+              onChange={(event) => setMergeTargetId(event.target.value)}
+              className="w-full rounded-lg border border-slate-300 p-2.5 text-sm text-slate-900"
+            >
+              <option value="">Select active target request</option>
+              {requests.filter((request) =>
+                request.id !== mergeRequest.id &&
+                !['Resolved', 'Closed'].includes(normalizeStatus(request.status)))
+                .map((request) => (
+                  <option key={request.id} value={request.id}>#{request.id.slice(0, 8)} - {request.title}</option>
+                ))}
+            </select>
+            {caseActionError && <p className="text-xs font-medium text-red-700">{caseActionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setMergeRequest(null)} className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+              <button type="button" onClick={() => void handleMerge()} className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white">Merge Case</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedRequest && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">

@@ -32,14 +32,15 @@ public class AssistanceRequestsController : ControllerBase
     private readonly IAnomalyDetectionService _anomalyDetectionService;
 
     private readonly IWebHostEnvironment _environment;
+    private readonly IConfiguration _configuration;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
         ICrisisClassificationService classificationService,
         INotificationQueueService notificationQueue,
         IAnomalyDetectionService anomalyDetectionService,
-
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        IConfiguration configuration)
     {
         _context = context;
         _classificationService = classificationService;
@@ -47,6 +48,7 @@ public class AssistanceRequestsController : ControllerBase
         _anomalyDetectionService = anomalyDetectionService;
 
         _environment = environment;
+        _configuration = configuration;
     }
 
     [HttpPost("evidence")]
@@ -833,12 +835,124 @@ public class AssistanceRequestsController : ControllerBase
         ?? User.FindFirstValue(ClaimTypes.NameIdentifier)
         ?? string.Empty;
 
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<JsonObject>>> GetRequests(CancellationToken cancellationToken)
+    [HttpPost("{id:guid}/escalate")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<ActionResult<AssistanceRequest>> EscalateRequest(
+        Guid id,
+        [FromBody] EscalateAssistanceRequestDto dto,
+        CancellationToken cancellationToken)
     {
-        var requests = await _context.AssistanceRequests
-            .OrderByDescending(request => request.Id)
+        if (dto is null || string.IsNullOrWhiteSpace(dto.Reason))
+            return BadRequest("A reason is required for escalation.");
+
+        var request = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+        if (request is null) return NotFound();
+
+        var originalSeverity = request.Severity.ToString();
+        var reason = dto.Reason.Trim();
+        request.IsEscalated = true;
+        request.EscalationReason = reason;
+        request.EscalatedAt = DateTime.UtcNow;
+        if (request.Severity != CrisisSeverity.Critical)
+            request.Severity = CrisisSeverity.Critical;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "CaseEscalated",
+            OldValue = originalSeverity,
+            NewValue = CrisisSeverity.Critical.ToString(),
+            UserEmail = CurrentActorEmail(),
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(request);
+    }
+
+    [HttpPost("{sourceId:guid}/merge")]
+    [Authorize(Roles = "Coordinator")]
+    public async Task<ActionResult<AssistanceRequest>> MergeRequest(
+        Guid sourceId,
+        [FromBody] MergeAssistanceRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        if (dto.TargetRequestId == Guid.Empty)
+            return BadRequest("A valid targetRequestId is required.");
+        if (sourceId == dto.TargetRequestId)
+            return BadRequest("A request cannot be merged into itself.");
+
+        var source = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == sourceId, cancellationToken);
+        var target = await _context.AssistanceRequests
+            .FirstOrDefaultAsync(item => item.Id == dto.TargetRequestId, cancellationToken);
+        if (source is null) return NotFound("Source request was not found.");
+        if (target is null) return NotFound("Target request was not found.");
+
+        source.MergedIntoRequestId = target.Id;
+        source.Status = RequestStatus.Closed;
+        source.CompletedAt = DateTime.UtcNow;
+
+        var mergeNote = $"Merged case {source.Id} into this case at {DateTime.UtcNow:O}.";
+        target.CompletionNotes = string.IsNullOrWhiteSpace(target.CompletionNotes)
+            ? mergeNote
+            : $"{target.CompletionNotes.Trim()}\n{mergeNote}";
+
+        var actor = CurrentActorEmail();
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = source.Id,
+            Action = "CaseMerged",
+            OldValue = source.Status == RequestStatus.Closed ? "Open" : "Open",
+            NewValue = $"MergedInto:{target.Id}",
+            UserEmail = actor,
+            Timestamp = DateTime.UtcNow
+        });
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = target.Id,
+            Action = "CaseMergeTarget",
+            OldValue = "Independent",
+            NewValue = $"MergedSource:{source.Id}",
+            UserEmail = actor,
+            Timestamp = DateTime.UtcNow
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(source);
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<JsonObject>>> GetRequests(
+        [FromQuery] string? filter,
+        CancellationToken cancellationToken)
+    {
+        var thresholdHours = _configuration.GetValue("CaseMonitoring:OverdueThresholdHours", 2);
+        if (thresholdHours < 1) thresholdHours = 2;
+        var overdueCutoff = DateTime.UtcNow.AddHours(-thresholdHours);
+
+        var query = _context.AssistanceRequests.AsQueryable();
+        query = (filter?.Trim().ToLowerInvariant()) switch
+        {
+            "open" => query.Where(request =>
+                request.Status != RequestStatus.Resolved &&
+                request.Status != RequestStatus.Closed),
+            "overdue" => query.Where(request =>
+                request.Status != RequestStatus.Resolved &&
+                request.Status != RequestStatus.Closed &&
+                request.CreatedAt < overdueCutoff),
+            "escalated" => query.Where(request => request.IsEscalated),
+            "unresolved" => query.Where(request =>
+                request.Status != RequestStatus.Resolved &&
+                request.Status != RequestStatus.Closed),
+            _ => query
+        };
+
+        var requests = await query
+            .OrderByDescending(request => request.CreatedAt)
             .ToListAsync(cancellationToken);
+
         var requestIds = requests.Select(request => request.Id).ToArray();
         var latestAiLogs = await _context.AiDecisionAuditLogs
             .AsNoTracking()
@@ -986,6 +1100,10 @@ public record CreateAssistanceRequestDto(
     string? EvidenceContentType = null,
     string PreferredLanguage = "en"
 );
+
+public sealed record EscalateAssistanceRequestDto(string Reason);
+
+public sealed record MergeAssistanceRequestDto(Guid TargetRequestId);
 
 /// <summary>Public-safe status information for an assistance request.</summary>
 public sealed record PublicAssistanceRequestTrackingDto(
