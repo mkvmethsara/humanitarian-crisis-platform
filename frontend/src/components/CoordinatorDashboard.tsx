@@ -18,6 +18,9 @@ interface AssistanceRequest {
   crisisType: string;
   latitude: number;
   longitude: number;
+  priorityScore?: number;
+  isSuspicious?: boolean;
+  anomalyReason?: string | null;
   contactNumber?: string;
   status: number | string;
   volunteerId?: string | null;
@@ -77,6 +80,7 @@ export default function CoordinatorDashboard() {
   const token = localStorage.getItem('jwt');
   const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [sortByPriority, setSortByPriority] = useState(false);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [operationalSummary, setOperationalSummary] = useState<CoordinatorOperationalSummary | null>(null);
   const [isLoading, setIsLoading] = useState(token !== null);
@@ -207,6 +211,9 @@ export default function CoordinatorDashboard() {
   const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
   const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
   const hasCritical = criticalRequestsCount > 0;
+  const sortedRequests = sortByPriority
+    ? [...requests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
+    : requests;
 
   return (
     <div className="relative flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
@@ -509,7 +516,20 @@ export default function CoordinatorDashboard() {
                 )}
 
                 <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-                  <h3 className="font-bold text-slate-900 mb-4 text-lg">Active Emergency Requests</h3>
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <h3 className="font-bold text-slate-900 text-lg">Active Emergency Requests</h3>
+                    <label className="text-xs text-slate-600">
+                      <span className="mr-2">Sort</span>
+                      <select
+                        value={sortByPriority ? 'priority' : 'default'}
+                        onChange={(event) => setSortByPriority(event.target.value === 'priority')}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                      >
+                        <option value="default">Default</option>
+                        <option value="priority">Highest priority score</option>
+                      </select>
+                    </label>
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm border-collapse">
                       <thead>
@@ -518,6 +538,7 @@ export default function CoordinatorDashboard() {
                           <th className="p-3">Title</th>
                           <th className="p-3">Crisis Type</th>
                           <th className="p-3">Severity</th>
+                          <th className="p-3">Priority</th>
                           <th className="p-3">Assigned Volunteer</th>
                           <th className="p-3 text-right">Action</th>
                         </tr>
@@ -525,10 +546,10 @@ export default function CoordinatorDashboard() {
                       <tbody>
                         {requests.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="p-4 text-center text-slate-500">No requests available.</td>
+                            <td colSpan={7} className="p-4 text-center text-slate-500">No requests available.</td>
                           </tr>
                         ) : (
-                          requests.map((req) => (
+                          sortedRequests.map((req) => (
                             <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                               <td className="p-3 font-medium">#{req.id}</td>
                               <td className="p-3 font-semibold text-slate-900">{req.title}</td>
@@ -541,6 +562,19 @@ export default function CoordinatorDashboard() {
                                 }`}>
                                   {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
                                 </span>
+                              </td>
+                              <td className="p-3">
+                                <div className="flex flex-col items-start gap-1">
+                                  <span className="font-mono text-xs font-semibold text-slate-800">Score: {req.priorityScore ?? 0}/100</span>
+                                  {req.isSuspicious && (
+                                    <span
+                                      title={req.anomalyReason ?? 'Coordinator review required'}
+                                      className="rounded-full bg-red-100 px-2 py-1 text-[11px] font-semibold text-red-700"
+                                    >
+                                      Suspicious / Review Required
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="p-3">
                                 {req.volunteerId ? (

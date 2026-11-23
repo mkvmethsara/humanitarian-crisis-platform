@@ -25,17 +25,20 @@ public class AssistanceRequestsController : ControllerBase
 
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
+    private readonly IAnomalyDetectionService _anomalyDetectionService;
     private readonly IEmailNotificationService _emailNotificationService;
     private readonly IWebHostEnvironment _environment;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
         ICrisisClassificationService classificationService,
+        IAnomalyDetectionService anomalyDetectionService,
         IEmailNotificationService emailNotificationService,
         IWebHostEnvironment environment)
     {
         _context = context;
         _classificationService = classificationService;
+        _anomalyDetectionService = anomalyDetectionService;
         _emailNotificationService = emailNotificationService;
         _environment = environment;
     }
@@ -169,6 +172,8 @@ public class AssistanceRequestsController : ControllerBase
         request.Severity = await _classificationService.ClassifySeverityAsync(request);
 
         _context.AssistanceRequests.Add(request);
+        var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _anomalyDetectionService.DetectAsync(request, ipAddress, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
         if (requesterId.HasValue)
