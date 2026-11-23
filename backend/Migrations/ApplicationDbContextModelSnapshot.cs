@@ -41,6 +41,24 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecidedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DecisionNotes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FinalDecisionValue")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("HumanDecision")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("Pending");
+
                     b.Property<bool>("HumanOverrideApplied")
                         .HasColumnType("bit");
 

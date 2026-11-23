@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import { RequestStatusBadge } from './RequestStatus';
+import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
 import { normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
@@ -100,15 +101,6 @@ const availableShifts = [
   'Night (22:00-06:00)',
   '24/7 On-Call',
 ];
-
-interface AiDecisionAuditLog {
-  id: string;
-  assistanceRequestId: string;
-  aiRecommendation: string;
-  confidenceScore: number;
-  humanOverrideApplied: boolean;
-  createdAt: string;
-}
 
 interface ResourceMatchResult {
   assistanceRequestId: string;
@@ -369,10 +361,10 @@ export default function RequestsDashboard() {
     }
 
     try {
-      const response = await axiosClient.get<AiDecisionAuditLog[]>('/AiDecisionAuditLogs', {
+      const response = await axiosClient.get<{ auditLogs: AiDecisionAuditLog[] }>('/AiDecisionAuditLogs', {
         signal,
       });
-      setAiDecisionAuditLogs(response.data);
+      setAiDecisionAuditLogs(response.data.auditLogs);
       setAiDecisionAuditError(null);
     } catch (error: unknown) {
       if (axios.isCancel(error)) {
@@ -822,6 +814,32 @@ export default function RequestsDashboard() {
       }
     }
   };
+
+  const handleAiDecisionReviewed = (updatedLog: AiDecisionAuditLog) => {
+    setAiDecisionAuditLogs((currentLogs) =>
+      currentLogs.map((log) => log.id === updatedLog.id ? updatedLog : log),
+    );
+    if (updatedLog.humanDecision === 'Modified' && updatedLog.finalDecisionValue) {
+      const severity = severityValues[updatedLog.finalDecisionValue];
+      if (severity !== undefined) {
+        setRequests((currentRequests) =>
+          currentRequests.map((request) =>
+            request.id === updatedLog.assistanceRequestId ? { ...request, severity } : request,
+          ),
+        );
+      }
+    }
+  };
+
+  const pendingAiLogByRequest = useMemo(() => {
+    const pendingLogs = new Map<string, AiDecisionAuditLog>();
+    for (const log of aiDecisionAuditLogs) {
+      if (log.humanDecision === 'Pending' && !pendingLogs.has(log.assistanceRequestId)) {
+        pendingLogs.set(log.assistanceRequestId, log);
+      }
+    }
+    return pendingLogs;
+  }, [aiDecisionAuditLogs]);
 
   const activeRequests = useMemo(
     () =>
@@ -1509,6 +1527,11 @@ export default function RequestsDashboard() {
                               </span>
                               <span className="flex flex-col items-end gap-1">
                                 <SeverityBadge severity={request.severity} />
+                                {pendingAiLogByRequest.has(request.id) && (
+                                  <span className="ha-pill pill-amber rounded-full px-2 py-0.5 text-[9px] font-semibold">
+                                    AI Suggested Pending Review
+                                  </span>
+                                )}
                                 {request.isSuspicious && (
                                   <span title={request.anomalyReason ?? 'Coordinator review required'} className="ha-pill pill-red rounded-full px-2 py-0.5 text-[9px] font-semibold">
                                     Suspicious / Review Required
@@ -1685,6 +1708,7 @@ export default function RequestsDashboard() {
                       {displayedRequests.map((request) => {
                         const isSelected = request.id === selectedRequestId;
                         const aiDecision = latestAiDecisionByRequest.get(request.id);
+                        const pendingAiLog = pendingAiLogByRequest.get(request.id);
                         const requestStatus = normalizeRequestStatus(request.status);
                         const requestRouteKey = assignedRouteKey(request.id);
                         const assignedVolunteer = volunteers.find((volunteer) =>
@@ -1757,6 +1781,12 @@ export default function RequestsDashboard() {
                             </td>
                             <td className="px-6 py-4">
                               <SeverityBadge severity={request.severity} />
+                              {isCoordinator && pendingAiLog && (
+                                <AiDecisionReviewControl
+                                  auditLog={pendingAiLog}
+                                  onReviewed={handleAiDecisionReviewed}
+                                />
+                              )}
                             </td>
                             <td className="px-6 py-4">
                               <div className="flex flex-col items-start gap-1.5">
