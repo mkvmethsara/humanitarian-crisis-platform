@@ -10,6 +10,8 @@ import StatPanel from './StatPanel';
 import ThemeToggle from './ThemeToggle';
 import { Link } from 'react-router-dom';
 import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
+import AiRationalePopover from './AiRationalePopover';
+import CaseTimelineModal, { type CaseTimelineRequest } from './CaseTimelineModal';
 
 interface AssistanceRequest {
   id: string;
@@ -23,6 +25,9 @@ interface AssistanceRequest {
   isSuspicious?: boolean;
   anomalyReason?: string | null;
   contactNumber?: string;
+  aiRecommendation?: string | null;
+  aiConfidence?: number | null;
+  aiRationale?: string | null;
   status: number | string;
   volunteerId?: string | null;
   isEscalated?: boolean;
@@ -98,6 +103,7 @@ export default function CoordinatorDashboard() {
   );
 
   const [selectedRequest, setSelectedRequest] = useState<AssistanceRequest | null>(null);
+  const [timelineRequest, setTimelineRequest] = useState<CaseTimelineRequest | null>(null);
   const [selectedVolunteerId, setSelectedVolunteerId] = useState<string>('');
   const [isDispatching, setIsDispatching] = useState(false);
   const [dispatchSuccess, setDispatchSuccess] = useState<string | null>(null);
@@ -706,6 +712,11 @@ export default function CoordinatorDashboard() {
                                 }`}>
                                   {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
                                 </span>
+                                <AiRationalePopover
+                                  recommendation={req.aiRecommendation ?? pendingAiLog?.aiRecommendation}
+                                  confidence={req.aiConfidence ?? pendingAiLog?.confidenceScore}
+                                  rationale={req.aiRationale}
+                                />
                                 {pendingAiLog && (
                                   <AiDecisionReviewControl
                                     auditLog={pendingAiLog}
@@ -735,8 +746,15 @@ export default function CoordinatorDashboard() {
                                   <span className="text-xs font-medium text-slate-400">Unassigned</span>
                                 )}
                               </td>
-                              <td className="p-3 text-right">
-                                <div className="flex justify-end gap-1">
+<td className="p-3 text-right">
+                                <div className="flex flex-wrap justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setTimelineRequest({ id: req.id, title: req.title })}
+                                    className="rounded-lg border border-cyan-700 px-3 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-50"
+                                  >
+                                    View Timeline
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => { setCaseActionError(null); setEscalationReason(req.escalationReason ?? ''); setEscalateRequest(req); }}
@@ -910,6 +928,7 @@ export default function CoordinatorDashboard() {
           </div>
         </div>
       )}
+      <CaseTimelineModal request={timelineRequest} onClose={() => setTimelineRequest(null)} />
     </div>
   );
 }

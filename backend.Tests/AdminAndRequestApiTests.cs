@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HumanitarianPlatform.API.Data;
+using HumanitarianPlatform.API.Enums;
+using HumanitarianPlatform.API.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -74,6 +76,40 @@ public class AdminAndRequestApiTests
         var requestId = createdJson.RootElement.GetProperty("id").GetGuid();
 
         using var coordinatorClient = CreateAuthenticatedClient(factory, "Coordinator");
+        var volunteerUserId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            context.Users.Add(new User
+            {
+                Id = volunteerUserId,
+                UserName = "volunteer@example.com",
+                Email = "volunteer@example.com",
+                Role = UserRole.FieldVolunteer,
+                IsAvailable = true
+            });
+            context.Volunteers.Add(new Volunteer
+            {
+                UserId = volunteerUserId,
+                FullName = "Test Volunteer",
+                ContactNumber = "555-0101",
+                Skills = "Rescue",
+                IsVerified = true,
+                IsAvailable = true
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var overrideResponse = await coordinatorClient.PutAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/override-severity",
+            "Critical");
+        Assert.Equal(HttpStatusCode.OK, overrideResponse.StatusCode);
+
+        var dispatchResponse = await coordinatorClient.PutAsJsonAsync(
+            $"/api/AssistanceRequests/{requestId}/dispatch",
+            new { volunteerId = volunteerUserId.ToString() });
+        Assert.Equal(HttpStatusCode.OK, dispatchResponse.StatusCode);
+
         var acknowledgedResponse = await coordinatorClient.PutAsJsonAsync(
             $"/api/Requests/{requestId}/status",
             "Acknowledged");
@@ -88,6 +124,102 @@ public class AdminAndRequestApiTests
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
         using var requestJson = JsonDocument.Parse(await getResponse.Content.ReadAsStringAsync());
         Assert.Equal("Resolved", requestJson.RootElement.GetProperty("status").GetString());
+        Assert.True(requestJson.RootElement.GetProperty("aiConfidence").GetDouble() > 0);
+        Assert.False(string.IsNullOrWhiteSpace(requestJson.RootElement.GetProperty("aiRationale").GetString()));
+
+        var listResponse = await coordinatorClient.GetAsync("/api/AssistanceRequests");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        using var listJson = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        var listedRequest = listJson.RootElement.EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == requestId);
+        Assert.Equal(requestJson.RootElement.GetProperty("aiRecommendation").GetString(),
+            listedRequest.GetProperty("aiRecommendation").GetString());
+        Assert.Equal(requestJson.RootElement.GetProperty("aiRationale").GetString(),
+            listedRequest.GetProperty("aiRationale").GetString());
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var auditActions = await context.AuditLogs
+                .Where(entry => entry.AssistanceRequestId == requestId)
+                .Select(entry => entry.Action)
+                .ToListAsync();
+            Assert.Contains("Created", auditActions);
+            Assert.Contains("SeverityOverride", auditActions);
+            Assert.Contains("VolunteerDispatched", auditActions);
+            Assert.Contains("StatusChanged", auditActions);
+            Assert.Contains("Resolved", auditActions);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task AssistanceRequestTimeline_ReturnsAuditAndAiEventsChronologically()
+    {
+        using var factory = new TestApiFactory();
+        var requestId = Guid.NewGuid();
+        var start = new DateTime(2026, 11, 24, 1, 0, 0, DateTimeKind.Utc);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            context.AssistanceRequests.Add(new AssistanceRequest
+            {
+                Id = requestId,
+                Title = "Timeline test",
+                Description = "A test request",
+                CrisisType = "Flood",
+                Severity = CrisisSeverity.High
+            });
+            context.AuditLogs.AddRange(
+                new AuditLog
+                {
+                    AssistanceRequestId = requestId,
+                    Action = "Created",
+                    NewValue = "Pending",
+                    UserEmail = "requester@example.com",
+                    Timestamp = start
+                },
+                new AuditLog
+                {
+                    AssistanceRequestId = requestId,
+                    Action = "Resolved",
+                    OldValue = "EnRoute",
+                    NewValue = "Resolved",
+                    UserEmail = "coordinator@example.com",
+                    Timestamp = start.AddMinutes(2)
+                });
+            context.AiDecisionAuditLogs.Add(new AiDecisionAuditLog
+            {
+                AssistanceRequestId = requestId,
+                AiRecommendation = "High",
+                ConfidenceScore = 0.9,
+                Rationale = "Floodwater is rising.",
+                CreatedAt = start.AddMinutes(1),
+                HumanDecision = "Approved",
+                FinalDecisionValue = "High",
+                DecisionNotes = "Confirmed by coordinator.",
+                DecidedAt = start.AddMinutes(1.5),
+                DecidedBy = "reviewer@example.com"
+            });
+            await context.SaveChangesAsync();
+        }
+
+        using var coordinatorClient = CreateAuthenticatedClient(factory, "Coordinator");
+        var response = await coordinatorClient.GetAsync($"/api/AssistanceRequests/{requestId}/timeline");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var timelineJson = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var events = timelineJson.RootElement.EnumerateArray().ToArray();
+        Assert.Equal(new[] { "Created", "AiClassification", "AiDecisionReviewed", "Resolved" },
+            events.Select(item => item.GetProperty("eventType").GetString()).ToArray());
+        var timestamps = events
+            .Select(item => item.GetProperty("timestamp").GetDateTime())
+            .ToArray();
+        Assert.Equal(timestamps.OrderBy(timestamp => timestamp), timestamps);
+        Assert.Equal("reviewer@example.com", events[2].GetProperty("actorEmail").GetString());
+        Assert.Equal("coordinator@example.com", events[3].GetProperty("actorEmail").GetString());
+        Assert.Equal(0.9, events[1].GetProperty("confidence").GetDouble());
+        Assert.Equal("Floodwater is rising.", events[1].GetProperty("rationale").GetString());
     }
 
     [Fact]

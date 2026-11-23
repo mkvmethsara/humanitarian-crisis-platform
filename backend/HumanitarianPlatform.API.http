@@ -42,6 +42,10 @@ Content-Type: application/json
 GET {{HumanitarianPlatform.API_HostAddress}}/api/AiDecisionAuditLogs/11111111-1111-1111-1111-111111111111
 Authorization: Bearer {{CoordinatorToken}}
 
+### Get the unified assistance request timeline
+GET {{HumanitarianPlatform.API_HostAddress}}/api/AssistanceRequests/11111111-1111-1111-1111-111111111111/timeline
+Authorization: Bearer {{CoordinatorToken}}
+
 ### List users
 GET {{HumanitarianPlatform.API_HostAddress}}/api/admin/users
 Authorization: Bearer {{CoordinatorToken}}

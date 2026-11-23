@@ -10,6 +10,8 @@ public class AiDecisionAuditLog
 
     public double ConfidenceScore { get; set; }
 
+    public string? Rationale { get; set; }
+
     public bool HumanOverrideApplied { get; set; }
 
     public string HumanDecision { get; set; } = "Pending";

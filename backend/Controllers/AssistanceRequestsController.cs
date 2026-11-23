@@ -4,6 +4,8 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Models;
@@ -22,6 +24,7 @@ public class AssistanceRequestsController : ControllerBase
     private const long MaxEvidenceFileSize = 5 * 1024 * 1024;
     private static readonly HashSet<string> AllowedEvidenceExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp", ".pdf" };
+    private static readonly JsonSerializerOptions RequestResponseJsonOptions = CreateRequestResponseJsonOptions();
 
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
@@ -177,6 +180,15 @@ public class AssistanceRequestsController : ControllerBase
         request.Severity = await _classificationService.ClassifySeverityAsync(request);
 
         _context.AssistanceRequests.Add(request);
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "Created",
+            OldValue = string.Empty,
+            NewValue = RequestStatus.Pending.ToString(),
+            UserEmail = CurrentActorEmail() is { Length: > 0 } actorEmail ? actorEmail : "Anonymous",
+            Timestamp = DateTime.UtcNow
+        });
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         await _anomalyDetectionService.DetectAsync(request, ipAddress, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
@@ -378,6 +390,15 @@ public class AssistanceRequestsController : ControllerBase
             request.HoursLogged = null;
             volunteer.IsAvailable = false;
             volunteerUser.IsAvailable = false;
+            _context.AuditLogs.Add(new AuditLog
+            {
+                AssistanceRequestId = request.Id,
+                Action = "VolunteerDispatched",
+                OldValue = string.Empty,
+                NewValue = volunteerUser.Email ?? volunteerUserId.ToString(),
+                UserEmail = CurrentActorEmail(),
+                Timestamp = DateTime.UtcNow
+            });
 
             await _context.SaveChangesAsync(cancellationToken);
             if (transaction is not null)
@@ -449,6 +470,15 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         request.AssignedPartnerId = partner.Id;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "PartnerAssigned",
+            OldValue = string.Empty,
+            NewValue = partner.Name,
+            UserEmail = CurrentActorEmail(),
+            Timestamp = DateTime.UtcNow
+        });
         await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(new PartnerAssignmentResponse(request.Id, partner.Id, partner.Name));
@@ -484,6 +514,7 @@ public class AssistanceRequestsController : ControllerBase
         }
 
         var acceptedAt = DateTime.UtcNow;
+        var previousStatus = request.Status;
         request.AssignmentStatus = "Accepted";
         request.AcceptedAt = acceptedAt;
         request.Status = RequestStatus.Acknowledged;
@@ -493,6 +524,15 @@ public class AssistanceRequestsController : ControllerBase
             Action = "VolunteerTaskAccepted",
             OldValue = "PendingAcceptance",
             NewValue = "Accepted",
+            UserEmail = CurrentActorEmail(),
+            Timestamp = acceptedAt
+        });
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "StatusChanged",
+            OldValue = previousStatus.ToString(),
+            NewValue = request.Status.ToString(),
             UserEmail = CurrentActorEmail(),
             Timestamp = acceptedAt
         });
@@ -542,6 +582,7 @@ public class AssistanceRequestsController : ControllerBase
 
         var reason = declineRequest.Reason.Trim();
         var declinedAt = DateTime.UtcNow;
+        var previousStatus = request.Status;
         request.VolunteerId = null;
         request.AssignmentStatus = "Declined";
         request.AcceptedAt = null;
@@ -554,6 +595,15 @@ public class AssistanceRequestsController : ControllerBase
             Action = "VolunteerTaskDeclined",
             OldValue = "PendingAcceptance",
             NewValue = $"Declined: {reason}",
+            UserEmail = CurrentActorEmail(),
+            Timestamp = declinedAt
+        });
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = "StatusChanged",
+            OldValue = previousStatus.ToString(),
+            NewValue = request.Status.ToString(),
             UserEmail = CurrentActorEmail(),
             Timestamp = declinedAt
         });
@@ -646,6 +696,7 @@ public class AssistanceRequestsController : ControllerBase
                 .FirstOrDefaultAsync(user => user.Id == requesterId, cancellationToken);
         }
 
+        var previousStatus = request.Status;
         request.Status = parsedStatus;
 
         if (parsedStatus is RequestStatus.Resolved)
@@ -677,6 +728,21 @@ public class AssistanceRequestsController : ControllerBase
                 assignedVolunteerUser.IsAvailable = true;
             }
         }
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            AssistanceRequestId = request.Id,
+            Action = parsedStatus switch
+            {
+                RequestStatus.Resolved => "Resolved",
+                RequestStatus.Closed => "Closed",
+                _ => "StatusChanged"
+            },
+            OldValue = previousStatus.ToString(),
+            NewValue = parsedStatus.ToString(),
+            UserEmail = CurrentActorEmail(),
+            Timestamp = DateTime.UtcNow
+        });
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -858,7 +924,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<AssistanceRequest>>> GetRequests(
+    public async Task<ActionResult<IEnumerable<JsonObject>>> GetRequests(
         [FromQuery] string? filter,
         CancellationToken cancellationToken)
     {
@@ -887,20 +953,129 @@ public class AssistanceRequestsController : ControllerBase
             .OrderByDescending(request => request.CreatedAt)
             .ToListAsync(cancellationToken);
 
-        return Ok(requests);
+        var requestIds = requests.Select(request => request.Id).ToArray();
+        var latestAiLogs = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .Where(log => requestIds.Contains(log.AssistanceRequestId))
+            .OrderBy(log => log.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var latestAiLogByRequest = latestAiLogs
+            .GroupBy(log => log.AssistanceRequestId)
+            .ToDictionary(group => group.Key, group => group.Last());
+
+        return Ok(requests.Select(request =>
+            ToRequestResponse(request, latestAiLogByRequest.GetValueOrDefault(request.Id))).ToArray());
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult> GetRequestById(Guid id)
+    public async Task<ActionResult> GetRequestById(Guid id, CancellationToken cancellationToken)
     {
-        var request = await _context.AssistanceRequests.FindAsync(id);
+        var request = await _context.AssistanceRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (request == null)
         {
             return NotFound();
         }
 
-        return Ok(request);
+        var latestAiLog = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .Where(log => log.AssistanceRequestId == id)
+            .OrderByDescending(log => log.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return Ok(ToRequestResponse(request, latestAiLog));
+    }
+
+    [HttpGet("{id:guid}/timeline")]
+    [Authorize(Roles = "Coordinator,FieldVolunteer,ShelterManager")]
+    public async Task<ActionResult<IReadOnlyList<AssistanceRequestTimelineEvent>>> GetTimeline(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var requestExists = await _context.AssistanceRequests
+            .AnyAsync(request => request.Id == id, cancellationToken);
+        if (!requestExists)
+        {
+            return NotFound();
+        }
+
+        var auditEvents = await _context.AuditLogs
+            .AsNoTracking()
+            .Where(log => log.AssistanceRequestId == id)
+            .Select(log => new AssistanceRequestTimelineEvent(
+                log.Timestamp,
+                log.Action,
+                log.Action,
+                $"{log.OldValue} -> {log.NewValue}",
+                log.UserEmail,
+                null,
+                null))
+            .ToListAsync(cancellationToken);
+        var aiLogs = await _context.AiDecisionAuditLogs
+            .AsNoTracking()
+            .Where(log => log.AssistanceRequestId == id)
+            .ToListAsync(cancellationToken);
+        var aiEvents = aiLogs.SelectMany(log =>
+        {
+            var events = new List<AssistanceRequestTimelineEvent>
+            {
+                new(
+                    log.CreatedAt,
+                    "AiClassification",
+                    $"AI recommended {log.AiRecommendation}",
+                    null,
+                    null,
+                    log.ConfidenceScore,
+                    log.Rationale)
+            };
+            if (log.HumanDecision != "Pending" && log.DecidedAt.HasValue)
+            {
+                var details = new List<string>();
+                if (!string.IsNullOrWhiteSpace(log.FinalDecisionValue))
+                {
+                    details.Add($"Final decision: {log.FinalDecisionValue}");
+                }
+                if (!string.IsNullOrWhiteSpace(log.DecisionNotes))
+                {
+                    details.Add(log.DecisionNotes);
+                }
+                events.Add(new AssistanceRequestTimelineEvent(
+                    log.DecidedAt.Value,
+                    "AiDecisionReviewed",
+                    $"AI recommendation {log.HumanDecision.ToLowerInvariant()}",
+                    details.Count > 0 ? string.Join(" · ", details) : null,
+                    log.DecidedBy,
+                    log.ConfidenceScore,
+                    log.Rationale));
+            }
+
+            return events;
+        });
+
+        return Ok(auditEvents
+            .Concat(aiEvents)
+            .OrderBy(item => item.Timestamp)
+            .ThenBy(item => item.EventType, StringComparer.Ordinal)
+            .ToArray());
+    }
+
+    private static JsonObject ToRequestResponse(AssistanceRequest request, AiDecisionAuditLog? aiLog)
+    {
+        var response = JsonSerializer.SerializeToNode(request, RequestResponseJsonOptions)!
+            .AsObject();
+        response["aiRecommendation"] = aiLog?.AiRecommendation ?? request.Severity.ToString();
+        response["aiConfidence"] = aiLog?.ConfidenceScore ?? request.Confidence;
+        response["aiRationale"] = aiLog?.Rationale ?? request.Rationale;
+        return response;
+    }
+
+    private static JsonSerializerOptions CreateRequestResponseJsonOptions()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        options.Converters.Add(new JsonStringEnumConverter());
+        return options;
     }
 
     private static string NormalizePreferredLanguage(string? language) =>

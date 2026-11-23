@@ -62,6 +62,9 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<bool>("HumanOverrideApplied")
                         .HasColumnType("bit");
 
+                    b.Property<string>("Rationale")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.ToTable("AiDecisionAuditLogs");

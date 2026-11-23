@@ -68,7 +68,8 @@ public class Ticket104Tests
         Assert.Equal(RequestStatus.Closed, source.Status);
         Assert.Contains("Merged case", target.CompletionNotes);
         Assert.Equal(2, (await context.AuditLogs.ToListAsync()).Count(log =>
-            log.AssistanceRequestId == sourceId || log.AssistanceRequestId == targetId));
+                (log.AssistanceRequestId == sourceId || log.AssistanceRequestId == targetId) &&
+                (log.Action == "CaseMerged" || log.Action == "CaseMergeTarget")));
     }
 
     [Fact]
