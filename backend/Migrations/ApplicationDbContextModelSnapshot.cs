@@ -79,12 +79,21 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<string>("ContactNumber")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("CrisisType")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Description")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("EscalatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EscalationReason")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("EvidenceContentType")
@@ -109,6 +118,9 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<bool>("IsEscalated")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSuspicious")
                         .HasColumnType("bit");
 
@@ -117,6 +129,9 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.Property<double>("Longitude")
                         .HasColumnType("float");
+
+                    b.Property<Guid?>("MergedIntoRequestId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("PredictedCategory")
                         .HasColumnType("nvarchar(max)");

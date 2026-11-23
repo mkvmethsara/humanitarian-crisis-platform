@@ -51,6 +51,11 @@ interface AssistanceRequest {
   completedAt?: string | null;
   completionNotes?: string | null;
   hoursLogged?: number | null;
+  isEscalated?: boolean;
+  escalationReason?: string | null;
+  escalatedAt?: string | null;
+  mergedIntoRequestId?: string | null;
+  createdAt?: string;
 }
 
 const resolveEvidenceUrl = (fileUrl: string) =>
@@ -220,6 +225,8 @@ const severityColors: Record<number, string> = {
   3: '#ef4444',
 };
 
+const OVERDUE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
+
 const panelClass = 'ha-card rounded-2xl';
 const metricValueClass = 'mt-3 font-sans text-[28px] font-bold leading-none tracking-tight tabular-nums tx-head';
 //const metricTagClass = 'tx-faint font-mono text-[9px] tracking-[0.15em]';
@@ -287,6 +294,13 @@ export default function RequestsDashboard() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [sortByPriority, setSortByPriority] = useState(false);
+  type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
+  const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('all');
+  const [escalateRequest, setEscalateRequest] = useState<AssistanceRequest | null>(null);
+  const [escalationReason, setEscalationReason] = useState('');
+  const [mergeRequest, setMergeRequest] = useState<AssistanceRequest | null>(null);
+  const [mergeTargetId, setMergeTargetId] = useState('');
+  const [caseActionError, setCaseActionError] = useState<string | null>(null);
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
   const [taskTab, setTaskTab] = useState<TaskTab>('assignments');
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile | null>(null);
@@ -823,6 +837,52 @@ export default function RequestsDashboard() {
     }
   };
 
+  const handleEscalateCase = async () => {
+    if (!escalateRequest || !escalationReason.trim()) {
+      setCaseActionError('Escalation reason is required.');
+      return;
+    }
+    try {
+      await axiosClient.post(`/assistancerequests/${escalateRequest.id}/escalate`, {
+        reason: escalationReason.trim(),
+      });
+      setRequests((current) => current.map((request) =>
+        request.id === escalateRequest.id
+          ? { ...request, isEscalated: true, escalationReason: escalationReason.trim(), severity: 3 }
+          : request));
+      setEscalateRequest(null);
+      setEscalationReason('');
+      setCaseActionError(null);
+    } catch (error: unknown) {
+      setCaseActionError(axios.isAxiosError(error)
+        ? String(error.response?.data?.message ?? 'Unable to escalate case.')
+        : 'Unable to escalate case.');
+    }
+  };
+
+  const handleMergeCase = async () => {
+    if (!mergeRequest || !mergeTargetId) {
+      setCaseActionError('Select an active target request.');
+      return;
+    }
+    try {
+      await axiosClient.post(`/assistancerequests/${mergeRequest.id}/merge`, {
+        targetRequestId: mergeTargetId,
+      });
+      setRequests((current) => current.map((request) =>
+        request.id === mergeRequest.id
+          ? { ...request, status: 'Closed', mergedIntoRequestId: mergeTargetId }
+          : request));
+      setMergeRequest(null);
+      setMergeTargetId('');
+      setCaseActionError(null);
+    } catch (error: unknown) {
+      setCaseActionError(axios.isAxiosError(error)
+        ? String(error.response?.data?.message ?? 'Unable to merge case.')
+        : 'Unable to merge case.');
+    }
+  };
+
   const activeRequests = useMemo(
     () =>
       requests.filter((request) => {
@@ -851,6 +911,18 @@ export default function RequestsDashboard() {
   const filteredRequests =
     severityFilter === 'all' ? requests : requests.filter((request) => getNumericSeverity(request.severity) === severityFilter);
 
+  const isUnresolvedCase = (request: AssistanceRequest) =>
+    !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status));
+  const caseFilteredRequests = filteredRequests.filter((request) => {
+    if (caseFilter === 'open' || caseFilter === 'unresolved') return isUnresolvedCase(request);
+    if (caseFilter === 'escalated') return Boolean(request.isEscalated);
+    if (caseFilter === 'overdue') {
+      if (!isUnresolvedCase(request) || !request.createdAt) return false;
+      return Date.now() - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS;
+    }
+    return true;
+  });
+
   const isAssignedTask = (request: AssistanceRequest) =>
     Boolean(request.volunteerId) ||
     ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE', 'RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status)) ||
@@ -864,11 +936,11 @@ export default function RequestsDashboard() {
   const baseDisplayedRequests = isFieldVolunteer
     ? taskTab === 'completed'
       ? []
-      : filteredRequests.filter((request) => taskTab === 'assignments'
+      : caseFilteredRequests.filter((request) => taskTab === 'assignments'
           ? isOwnAssignment(request) &&
             !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status))
           : !isAssignedTask(request))
-    : filteredRequests;
+    : caseFilteredRequests;
   const displayedRequests = sortByPriority
     ? [...baseDisplayedRequests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
     : baseDisplayedRequests;
@@ -1503,6 +1575,11 @@ export default function RequestsDashboard() {
                                 <span className="mt-1 block font-mono text-[10px] uppercase tracking-wider tx-muted">
                                   {formatRequestId(request.id)} · {request.crisisType}
                                 </span>
+                                <span className="mt-1 flex flex-wrap gap-1">
+                                  {request.isEscalated && <span title={request.escalationReason ?? 'Escalated case'} className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold">ESCALATED</span>}
+                                  {request.createdAt && isUnresolvedCase(request) && Date.now() - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS && <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold">OVERDUE</span>}
+                                  {request.mergedIntoRequestId && <span title={`Target request ID: ${request.mergedIntoRequestId}`} className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold">MERGED</span>}
+                                </span>
                                 <span className="mt-1 block font-mono text-[10px] font-semibold tx-head">
                                   Score: {request.priorityScore ?? 0}/100
                                 </span>
@@ -1564,6 +1641,22 @@ export default function RequestsDashboard() {
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
+                      {isCoordinator && (
+                        <div role="group" aria-label="Case quick filters" className="flex flex-wrap gap-1 rounded-full bg-[var(--tab-track)] p-1">
+                          {(['all', 'open', 'overdue', 'escalated', 'unresolved'] as CaseQuickFilter[]).map((filter) => (
+                            <button
+                              key={filter}
+                              type="button"
+                              onClick={() => setCaseFilter(filter)}
+                              className={`rounded-full px-2.5 py-1.5 text-xs font-medium ${
+                                caseFilter === filter ? 'bg-[var(--primary)] text-white' : 'tx-body'
+                              }`}
+                            >
+                              {filter[0].toUpperCase() + filter.slice(1)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <label className="text-xs tx-muted">
                         <span className="mr-2">Sort</span>
                         <select
@@ -1787,6 +1880,31 @@ export default function RequestsDashboard() {
                               {isFieldVolunteer ? (
                                 <div className="flex flex-col items-start gap-2">
                                   <RequestStatusBadge status={request.status} />
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {request.isEscalated && (
+                                      <span
+                                        title={request.escalationReason ?? 'Escalated case'}
+                                        className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                      >
+                                        ESCALATED
+                                      </span>
+                                    )}
+                                    {request.createdAt &&
+                                      isUnresolvedCase(request) &&
+                                      Date.now() - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS && (
+                                        <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold">
+                                          OVERDUE
+                                        </span>
+                                      )}
+                                    {request.mergedIntoRequestId && (
+                                      <span
+                                        title={`Target request ID: ${request.mergedIntoRequestId}`}
+                                        className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                      >
+                                        MERGED
+                                      </span>
+                                    )}
+                                  </div>
                                   {isPendingAcceptance && (
                                     <span className="ha-pill pill-amber rounded-full px-2.5 py-1 text-[11px] font-medium">
                                       Awaiting your response
@@ -1808,6 +1926,31 @@ export default function RequestsDashboard() {
                                   <label className="sr-only" htmlFor={`severity-${request.id}`}>Override severity for {request.title}</label>
                                   <div className="flex flex-col items-start gap-2">
                                     <RequestStatusBadge status={request.status} />
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {request.isEscalated && (
+                                        <span
+                                          title={request.escalationReason ?? 'Escalated case'}
+                                          className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                        >
+                                          ESCALATED
+                                        </span>
+                                      )}
+                                      {request.createdAt &&
+                                        isUnresolvedCase(request) &&
+                                        Date.now() - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS && (
+                                          <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold">
+                                            OVERDUE
+                                          </span>
+                                        )}
+                                      {request.mergedIntoRequestId && (
+                                        <span
+                                          title={`Target request ID: ${request.mergedIntoRequestId}`}
+                                          className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                        >
+                                          MERGED
+                                        </span>
+                                      )}
+                                    </div>
                                     <select
                                       id={`severity-${request.id}`}
                                       value={severityLabels[getNumericSeverity(request.severity)] ?? ''}
@@ -1878,6 +2021,20 @@ export default function RequestsDashboard() {
                               <td className="px-6 py-4" aria-busy={isUpdatingStatus}>
                                 {!isClosed && (
                                   <div className="flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => { setCaseActionError(null); setEscalationReason(request.escalationReason ?? ''); setEscalateRequest(request); }}
+                                      className="rounded-lg border border-red-300 px-2.5 py-1.5 text-xs font-medium text-red-600"
+                                    >
+                                      Escalate
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => { setCaseActionError(null); setMergeTargetId(''); setMergeRequest(request); }}
+                                      className="rounded-lg border border-violet-300 px-2.5 py-1.5 text-xs font-medium text-violet-600"
+                                    >
+                                      Merge Case
+                                    </button>
                                     {!isResolved && (
                                       <button
                                         type="button"
@@ -1999,6 +2156,53 @@ export default function RequestsDashboard() {
                   )}
                 </div>
               </section>
+            )}
+
+            {isCoordinator && escalateRequest && (
+              <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+                <div role="dialog" aria-modal="true" className={`${panelClass} w-full max-w-md space-y-4 p-6 shadow-2xl`}>
+                  <h2 className="text-lg font-semibold tx-head">Escalate Case</h2>
+                  <p className="text-sm tx-muted">{escalateRequest.title}</p>
+                  <textarea
+                    value={escalationReason}
+                    onChange={(event) => setEscalationReason(event.target.value)}
+                    placeholder="Reason for escalation"
+                    className="min-h-24 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-sm tx-head"
+                  />
+                  {caseActionError && <p className="text-xs text-red-500">{caseActionError}</p>}
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setEscalateRequest(null)} className="btn-ghost rounded-lg px-4 py-2 text-xs">Cancel</button>
+                    <button type="button" onClick={() => void handleEscalateCase()} className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">Confirm Escalation</button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isCoordinator && mergeRequest && (
+              <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+                <div role="dialog" aria-modal="true" className={`${panelClass} w-full max-w-md space-y-4 p-6 shadow-2xl`}>
+                  <h2 className="text-lg font-semibold tx-head">Merge Case</h2>
+                  <p className="text-sm tx-muted">Merge <strong>{mergeRequest.title}</strong> into an active request.</p>
+                  <select
+                    value={mergeTargetId}
+                    onChange={(event) => setMergeTargetId(event.target.value)}
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2.5 text-sm tx-head"
+                  >
+                    <option value="">Select active target request</option>
+                    {requests.filter((request) =>
+                      request.id !== mergeRequest.id &&
+                      !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status)))
+                      .map((request) => (
+                        <option key={request.id} value={request.id}>#{formatRequestId(request.id)} - {request.title}</option>
+                      ))}
+                  </select>
+                  {caseActionError && <p className="text-xs text-red-500">{caseActionError}</p>}
+                  <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => setMergeRequest(null)} className="btn-ghost rounded-lg px-4 py-2 text-xs">Cancel</button>
+                    <button type="button" onClick={() => void handleMergeCase()} className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white">Merge Case</button>
+                  </div>
+                </div>
+              </div>
             )}
             
             {isFieldVolunteer && isOpen && selectedMission && (

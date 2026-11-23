@@ -36,6 +36,11 @@ public class AssistanceRequest
     public string CrisisType { get; set; } = string.Empty;
 
     public CrisisSeverity Severity { get; set; }
+    public bool IsEscalated { get; set; } = false;
+    public string? EscalationReason { get; set; }
+    public DateTime? EscalatedAt { get; set; }
+    public Guid? MergedIntoRequestId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public string? PredictedCategory { get; set; }
     public int PriorityScore { get; set; }
     public bool IsSuspicious { get; set; } = false;
