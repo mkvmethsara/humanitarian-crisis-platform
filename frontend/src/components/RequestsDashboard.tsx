@@ -28,6 +28,12 @@ interface AssistanceRequest {
   id: string;
   title: string;
   crisisType: string;
+  predictedCategory?: string | null;
+  priorityScore?: number;
+  isSuspicious?: boolean;
+  anomalyReason?: string | null;
+  confidence?: number;
+  rationale?: string | null;
   severity: number | string;
   Location?: string;
   location?: string;
@@ -280,6 +286,7 @@ export default function RequestsDashboard() {
   );
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+  const [sortByPriority, setSortByPriority] = useState(false);
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
   const [taskTab, setTaskTab] = useState<TaskTab>('assignments');
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerProfile | null>(null);
@@ -854,7 +861,7 @@ export default function RequestsDashboard() {
     Boolean(request.volunteerId) &&
     request.volunteerId?.toLowerCase() === userId.toLowerCase();
 
-  const displayedRequests = isFieldVolunteer
+  const baseDisplayedRequests = isFieldVolunteer
     ? taskTab === 'completed'
       ? []
       : filteredRequests.filter((request) => taskTab === 'assignments'
@@ -862,6 +869,9 @@ export default function RequestsDashboard() {
             !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status))
           : !isAssignedTask(request))
     : filteredRequests;
+  const displayedRequests = sortByPriority
+    ? [...baseDisplayedRequests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
+    : baseDisplayedRequests;
 
   const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
   const selectedAssignedVolunteer = selectedRequest
@@ -1493,8 +1503,18 @@ export default function RequestsDashboard() {
                                 <span className="mt-1 block font-mono text-[10px] uppercase tracking-wider tx-muted">
                                   {formatRequestId(request.id)} · {request.crisisType}
                                 </span>
+                                <span className="mt-1 block font-mono text-[10px] font-semibold tx-head">
+                                  Score: {request.priorityScore ?? 0}/100
+                                </span>
                               </span>
-                              <SeverityBadge severity={request.severity} />
+                              <span className="flex flex-col items-end gap-1">
+                                <SeverityBadge severity={request.severity} />
+                                {request.isSuspicious && (
+                                  <span title={request.anomalyReason ?? 'Coordinator review required'} className="ha-pill pill-red rounded-full px-2 py-0.5 text-[9px] font-semibold">
+                                    Suspicious / Review Required
+                                  </span>
+                                )}
+                              </span>
                             </button>
                           </li>
                         );
@@ -1543,6 +1563,18 @@ export default function RequestsDashboard() {
                         })}
                       </div>
                     ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                      <label className="text-xs tx-muted">
+                        <span className="mr-2">Sort</span>
+                        <select
+                          value={sortByPriority ? 'priority' : 'default'}
+                          onChange={(event) => setSortByPriority(event.target.value === 'priority')}
+                          className="btn-ghost rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none"
+                        >
+                          <option value="default">Default</option>
+                          <option value="priority">Highest priority score</option>
+                        </select>
+                      </label>
                       <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-full bg-[var(--tab-track)] p-1">
                         {(['all', 3, 2, 1, 0] as SeverityFilter[]).map((filter) => {
                           const isActive = severityFilter === filter;
@@ -1560,6 +1592,7 @@ export default function RequestsDashboard() {
                             </button>
                           );
                         })}
+                      </div>
                       </div>
                     )}
                   </div>
@@ -1628,6 +1661,7 @@ export default function RequestsDashboard() {
                       <tr>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Request</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Severity</th>
+                        <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Priority</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Location</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Contact</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">
@@ -1723,6 +1757,19 @@ export default function RequestsDashboard() {
                             </td>
                             <td className="px-6 py-4">
                               <SeverityBadge severity={request.severity} />
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex flex-col items-start gap-1.5">
+                                <span className="font-mono text-xs font-semibold tx-head">Score: {request.priorityScore ?? 0}/100</span>
+                                {request.isSuspicious && (
+                                  <span
+                                    title={request.anomalyReason ?? 'Coordinator review required'}
+                                    className="ha-pill pill-red rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                                  >
+                                    Suspicious / Review Required
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="whitespace-nowrap px-6 py-4 font-mono text-xs tx-muted">
                               {formatCoordinates(getRequestPosition(request))}

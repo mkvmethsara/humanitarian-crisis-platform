@@ -36,6 +36,12 @@ public class AssistanceRequest
     public string CrisisType { get; set; } = string.Empty;
 
     public CrisisSeverity Severity { get; set; }
+    public string? PredictedCategory { get; set; }
+    public int PriorityScore { get; set; }
+    public bool IsSuspicious { get; set; } = false;
+    public string? AnomalyReason { get; set; }
+    public double Confidence { get; set; }
+    public string? Rationale { get; set; }
 
     public double Latitude { get; set; }
     public double Longitude { get; set; }
