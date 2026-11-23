@@ -25,18 +25,18 @@ public class AssistanceRequestsController : ControllerBase
 
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
-    private readonly IEmailNotificationService _emailNotificationService;
+    private readonly INotificationQueueService _notificationQueue;
     private readonly IWebHostEnvironment _environment;
 
     public AssistanceRequestsController(
         ApplicationDbContext context,
         ICrisisClassificationService classificationService,
-        IEmailNotificationService emailNotificationService,
+        INotificationQueueService notificationQueue,
         IWebHostEnvironment environment)
     {
         _context = context;
         _classificationService = classificationService;
-        _emailNotificationService = emailNotificationService;
+        _notificationQueue = notificationQueue;
         _environment = environment;
     }
 
@@ -178,14 +178,15 @@ public class AssistanceRequestsController : ControllerBase
                 .FirstOrDefaultAsync(user => user.Id == requesterId.Value, cancellationToken);
             if (!string.IsNullOrWhiteSpace(requester?.Email))
             {
-                await _emailNotificationService.SendAsync(
-                    $"received:{request.Id}",
-                    requester.Email,
-                    "Assistance request received",
-                    "RequestReceived",
-                    $"Your assistance request \"{request.Title}\" ({request.Id}) has been received.",
-                    cancellationToken,
-                    request.PreferredLanguage);
+                await _notificationQueue.EnqueueAsync(
+                    new NotificationEvent(
+                        $"received:{request.Id}",
+                        requester.Email,
+                        "Assistance request received",
+                        "RequestReceived",
+                        $"Your assistance request \"{request.Title}\" ({request.Id}) has been received.",
+                        request.PreferredLanguage),
+                    cancellationToken);
             }
         }
 
@@ -393,12 +394,13 @@ public class AssistanceRequestsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(volunteerUser.Email))
         {
-            await _emailNotificationService.SendAsync(
-                $"dispatch:{request.Id}:{volunteerUserId}",
-                volunteerUser.Email,
-                "You have been assigned to an assistance request",
-                "VolunteerDispatch",
-                $"You have been assigned to the request \"{request.Title}\" ({request.Id}).",
+            await _notificationQueue.EnqueueAsync(
+                new NotificationEvent(
+                    $"dispatch:{request.Id}:{volunteerUserId}",
+                    volunteerUser.Email,
+                    "You have been assigned to an assistance request",
+                    "VolunteerDispatch",
+                    $"You have been assigned to the request \"{request.Title}\" ({request.Id})."),
                 cancellationToken);
         }
 
@@ -671,14 +673,15 @@ public class AssistanceRequestsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(requester?.Email))
         {
             var newStatus = parsedStatus.ToString();
-            await _emailNotificationService.SendAsync(
-                $"status:{request.Id}:{newStatus}",
-                requester.Email,
-                $"Assistance request status updated: {newStatus}",
-                "RequestStatusChanged",
-                $"The status of your request \"{request.Title}\" ({request.Id}) is now {newStatus}.",
-                cancellationToken,
-                request.PreferredLanguage);
+            await _notificationQueue.EnqueueAsync(
+                new NotificationEvent(
+                    $"status:{request.Id}:{newStatus}",
+                    requester.Email,
+                    $"Assistance request status updated: {newStatus}",
+                    "RequestStatusChanged",
+                    $"The status of your request \"{request.Title}\" ({request.Id}) is now {newStatus}.",
+                    request.PreferredLanguage),
+                cancellationToken);
         }
 
         return Ok(request);

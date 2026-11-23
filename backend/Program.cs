@@ -119,7 +119,13 @@ builder.Services.AddHttpClient<IRoutingService, OsrmRoutingService>(client =>
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddTransient<ISmtpMailSender, SmtpMailSender>();
 builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateService>();
-builder.Services.AddScoped<IEmailNotificationService, SmtpEmailNotificationService>();
+builder.Services.AddScoped<SmtpEmailNotificationService>();
+builder.Services.AddScoped<IEmailNotificationService>(serviceProvider =>
+    serviceProvider.GetRequiredService<SmtpEmailNotificationService>());
+builder.Services.AddScoped<INotificationDeliveryService>(serviceProvider =>
+    serviceProvider.GetRequiredService<SmtpEmailNotificationService>());
+builder.Services.AddSingleton<INotificationQueueService, NotificationQueueService>();
+builder.Services.AddHostedService<NotificationBackgroundWorker>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {

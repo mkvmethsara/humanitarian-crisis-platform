@@ -50,6 +50,14 @@ interface AnalyticsData {
   inventory: InventoryItem[];
 }
 
+interface OperationalKpis {
+  unresolvedCasesCount: number;
+  averageResponseTimeMinutes: number;
+  resourceUtilisationPercent: number;
+  shelterOccupancyPercent: number;
+  aiOverrideFrequencyPercent: number;
+}
+
 type ForecastCategory = 'Food' | 'Water' | 'Medical' | 'Shelter';
 
 interface DemandForecast {
@@ -237,6 +245,9 @@ export default function AnalyticsDashboard() {
     volunteers: [],
     inventory: [],
   });
+  const [operationalKpis, setOperationalKpis] = useState<OperationalKpis | null>(null);
+  const [isOperationalKpisLoading, setIsOperationalKpisLoading] = useState(true);
+  const [operationalKpisError, setOperationalKpisError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
@@ -254,6 +265,30 @@ export default function AnalyticsDashboard() {
     ...initialMapLayerVisibility,
     coverageRings: true,
   });
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const fetchOperationalKpis = async () => {
+      setIsOperationalKpisLoading(true);
+      setOperationalKpisError(null);
+      try {
+        const response = await axiosClient.get<OperationalKpis>('/analytics/operational-kpis', {
+          signal: controller.signal,
+        });
+        setOperationalKpis(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load operational KPIs:', error);
+        setOperationalKpisError('Unable to load operational KPIs. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setIsOperationalKpisLoading(false);
+      }
+    };
+
+    void fetchOperationalKpis();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -495,6 +530,64 @@ export default function AnalyticsDashboard() {
                 {errorMessage}
               </div>
             )}
+
+            <section aria-label="Operational KPI strip" className="space-y-3">
+              <div>
+                <h2 className="tx-head text-base font-semibold">Operational KPIs</h2>
+                <p className="tx-muted mt-1 text-xs">Live executive indicators across response, resources, shelters, and AI decisions.</p>
+              </div>
+              {operationalKpisError && (
+                <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                  {operationalKpisError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                {[
+                  {
+                    label: 'Unresolved cases',
+                    value: operationalKpis?.unresolvedCasesCount.toLocaleString() ?? '—',
+                    detail: 'Awaiting resolution',
+                    tile: 'tile-red',
+                  },
+                  {
+                    label: 'Average response time',
+                    value: operationalKpis ? `${operationalKpis.averageResponseTimeMinutes.toFixed(1)} min` : '—',
+                    detail: 'Request creation to volunteer acceptance',
+                    tile: 'tile-blue',
+                  },
+                  {
+                    label: 'Resource utilisation',
+                    value: operationalKpis ? `${operationalKpis.resourceUtilisationPercent.toFixed(1)}%` : '—',
+                    detail: 'Allocated inventory quantity',
+                    tile: 'tile-amber',
+                  },
+                  {
+                    label: 'Shelter occupancy',
+                    value: operationalKpis ? `${operationalKpis.shelterOccupancyPercent.toFixed(1)}%` : '—',
+                    detail: 'Occupied capacity',
+                    tile: 'tile-green',
+                  },
+                  {
+                    label: 'AI override frequency',
+                    value: operationalKpis ? `${operationalKpis.aiOverrideFrequencyPercent.toFixed(1)}%` : '—',
+                    detail: 'Human overrides of AI decisions',
+                    tile: 'tile-violet',
+                  },
+                ].map((metric) => (
+                  <div key={metric.label} className="ha-card min-w-0 rounded-2xl p-4">
+                    <span className={`${metric.tile} mb-3 block h-1.5 w-10 rounded-full`} aria-hidden="true" />
+                    <p className="tx-muted truncate text-xs uppercase tracking-wide">{metric.label}</p>
+                    <p className="tx-head mt-2 text-2xl font-semibold tracking-tight tabular-nums">
+                      {metric.value}
+                    </p>
+                    <p className="tx-muted mt-1 truncate text-xs">{metric.detail}</p>
+                  </div>
+                ))}
+              </div>
+              {isOperationalKpisLoading && (
+                <p role="status" className="tx-muted text-xs">Refreshing live operational KPIs...</p>
+              )}
+            </section>
 
             <section aria-label="Operational KPI summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {metrics.map((metric) => (
