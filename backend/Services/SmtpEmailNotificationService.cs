@@ -39,7 +39,7 @@ public sealed class SmtpMailSender : ISmtpMailSender
     }
 }
 
-public sealed class SmtpEmailNotificationService : IEmailNotificationService
+public sealed class SmtpEmailNotificationService : IEmailNotificationService, INotificationDeliveryService
 {
     private readonly ApplicationDbContext _context;
     private readonly SmtpSettings _settings;
@@ -180,6 +180,53 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeliverQueuedAsync(
+        NotificationEvent notification,
+        CancellationToken cancellationToken)
+    {
+        var subject = notification.Subject;
+        var body = notification.Body;
+        if (_templateService is not null)
+        {
+            var requestId = Guid.Empty;
+            foreach (var segment in notification.IdempotencyKey.Split(':'))
+            {
+                if (Guid.TryParse(segment, out var parsedId))
+                {
+                    requestId = parsedId;
+                    break;
+                }
+            }
+
+            var status = notification.EventType.Contains("Status", StringComparison.OrdinalIgnoreCase)
+                ? notification.IdempotencyKey.Split(':').LastOrDefault()
+                : null;
+            var template = _templateService.Generate(
+                notification.PreferredLanguage,
+                notification.EventType,
+                "assistance request",
+                requestId,
+                status);
+            subject = template.Subject;
+            body = template.Body;
+        }
+
+        if (!HasSmtpCredentials())
+        {
+            return false;
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        await _mailSender.SendAsync(
+            _settings,
+            notification.RecipientEmail,
+            subject,
+            body,
+            timeout.Token);
+        return true;
     }
 
     private bool HasSmtpCredentials() =>
