@@ -10,6 +10,8 @@ using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Identity;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -69,6 +71,27 @@ builder.Services.AddAuthentication(options =>
     };
 });
 builder.Services.AddAuthorization();
+var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 10);
+var windowSeconds = builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60);
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("FixedWindowPerIp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = permitLimit,
+                Window = TimeSpan.FromSeconds(windowSeconds),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsync("Too many requests.", cancellationToken);
+    };
+});
 builder.Services.AddSignalR();
 builder.Services.AddCors();
 
@@ -79,7 +102,11 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
-builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificationService>();
+builder.Services.AddTransient<TransientHttpRetryHandler>();
+builder.Services.AddHttpClient("Gemini")
+    .AddHttpMessageHandler<TransientHttpRetryHandler>();
+builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificationService>()
+    .AddHttpMessageHandler<TransientHttpRetryHandler>();
 builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
 builder.Services.AddScoped<IDemandForecastingService, DemandForecastingService>();
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
@@ -184,6 +211,7 @@ app.UseCors(policy =>
           .AllowAnyMethod()
           .AllowCredentials();
 });
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

@@ -87,6 +87,29 @@ public class CrisisClassificationServiceTests
         Assert.Equal("High", (await context.AiDecisionAuditLogs.SingleAsync()).AiRecommendation);
     }
 
+    [Fact]
+    public async Task ClassifySeverityAsync_RetriesTransient503ThenFallsBack()
+    {
+        await using var context = CreateContext();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Gemini:ApiKey"] = "test-key" })
+            .Build();
+        var handler = new CountingFailingHttpMessageHandler();
+        using var httpClient = new HttpClient(handler);
+        var service = CreateService(context, configuration, httpClient);
+        var request = new AssistanceRequest
+        {
+            Title = "Fire report",
+            Description = "A fire has trapped residents",
+            CrisisType = "Fire"
+        };
+
+        var severity = await service.ClassifySeverityAsync(request);
+
+        Assert.Equal(CrisisSeverity.Critical, severity);
+        Assert.Equal(3, handler.AttemptCount);
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"CrisisClassification-{Guid.NewGuid():N}")
@@ -125,6 +148,19 @@ public class CrisisClassificationServiceTests
             }
 
             throw new InvalidOperationException("The delay should only complete through cancellation.");
+        }
+    }
+
+    private sealed class CountingFailingHttpMessageHandler : HttpMessageHandler
+    {
+        public int AttemptCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            AttemptCount++;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         }
     }
 }

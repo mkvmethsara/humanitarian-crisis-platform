@@ -78,6 +78,19 @@ public class SmtpEmailNotificationServiceTests
         Assert.Equal("SMTP timed out", log.ErrorMessage);
     }
 
+    [Fact]
+    public async Task SendAsync_RetriesTransientFailureThenSucceeds()
+    {
+        await using var context = CreateContext();
+        var mailSender = new FailThenSucceedMailSender();
+        var service = CreateService(context, CreateEnabledSettings(), mailSender);
+
+        await service.SendAsync("dispatch:req-retry:vol-retry", "volunteer@example.com", "Dispatch", "Dispatch", "Assigned");
+
+        Assert.Equal(3, mailSender.SendCount);
+        Assert.Equal("Sent", (await context.NotificationLogs.SingleAsync()).Status);
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"Notifications-{Guid.NewGuid():N}")
@@ -121,6 +134,24 @@ public class SmtpEmailNotificationServiceTests
             return ExceptionToThrow is null
                 ? Task.CompletedTask
                 : Task.FromException(ExceptionToThrow);
+        }
+    }
+
+    private sealed class FailThenSucceedMailSender : ISmtpMailSender
+    {
+        public int SendCount { get; private set; }
+
+        public Task SendAsync(
+            SmtpSettings settings,
+            string recipientEmail,
+            string subject,
+            string body,
+            CancellationToken cancellationToken)
+        {
+            SendCount++;
+            return SendCount < 3
+                ? Task.FromException(new SmtpException("Transient SMTP failure"))
+                : Task.CompletedTask;
         }
     }
 }

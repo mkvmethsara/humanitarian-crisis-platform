@@ -142,7 +142,31 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService
 
         try
         {
-            await _mailSender.SendAsync(_settings, recipientEmail, subject, body, cancellationToken);
+            var maxAttempts = 3;
+            var attempt = 0;
+            while (true)
+            {
+                attempt++;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                try
+                {
+                    await _mailSender.SendAsync(_settings, recipientEmail, subject, body, timeout.Token);
+                    break;
+                }
+                catch (Exception exception) when (
+                    exception is SmtpException or TimeoutException or IOException or
+                        SocketException or AuthenticationException ||
+                    (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                {
+                    if (attempt >= maxAttempts)
+                    {
+                        throw;
+                    }
+
+                    await Task.Delay(200 * (1 << (attempt - 1)), cancellationToken);
+                }
+            }
             log.Status = "Sent";
         }
         catch (Exception exception) when (

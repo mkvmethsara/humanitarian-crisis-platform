@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel.DataAnnotations;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
@@ -89,6 +90,7 @@ public class AssistanceRequestsController : ControllerBase
 
     [HttpPost]
     [AllowAnonymous]
+    [EnableRateLimiting("FixedWindowPerIp")]
     public async Task<ActionResult> CreateRequest(
         [FromBody] CreateAssistanceRequestDto dto,
         CancellationToken cancellationToken)
@@ -348,17 +350,46 @@ public class AssistanceRequestsController : ControllerBase
             return BadRequest("Target volunteer is unavailable.");
         }
 
-        request.VolunteerId = volunteerUserId;
-        request.Status = RequestStatus.Assigned;
-        request.AssignmentStatus = "PendingAcceptance";
-        request.AcceptedAt = null;
-        request.CompletedAt = null;
-        request.CompletionNotes = null;
-        request.HoursLogged = null;
-        volunteer.IsAvailable = false;
-        volunteerUser.IsAvailable = false;
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        if (_context.Database.IsRelational())
+        {
+            transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            request.VolunteerId = volunteerUserId;
+            request.Status = RequestStatus.Assigned;
+            request.AssignmentStatus = "PendingAcceptance";
+            request.AcceptedAt = null;
+            request.CompletedAt = null;
+            request.CompletionNotes = null;
+            request.HoursLogged = null;
+            volunteer.IsAvailable = false;
+            volunteerUser.IsAvailable = false;
+
+            await _context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(volunteerUser.Email))
         {

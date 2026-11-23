@@ -227,13 +227,41 @@ public class SheltersController : ControllerBase
             return BadRequest("Household name is required.");
         }
 
-        var strategy = _context.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync<ActionResult<ShelterAllocation>>(async () =>
+        if (_context.Database.IsRelational())
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-            try
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync<ActionResult<ShelterAllocation>>(async () =>
             {
-            var shelter = await _context.Shelters.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
+                await using var relationalTransaction =
+                    await _context.Database.BeginTransactionAsync(cancellationToken);
+                try
+                {
+                    var result = await AllocateHouseholdInTransactionAsync(
+                        id, request, cancellationToken, relationalTransaction);
+                    if (result.Result is not OkObjectResult)
+                    {
+                        await relationalTransaction.RollbackAsync(cancellationToken);
+                    }
+                    return result;
+                }
+                catch
+                {
+                    await relationalTransaction.RollbackAsync(cancellationToken);
+                    throw;
+                }
+            });
+        }
+
+        return await AllocateHouseholdInTransactionAsync(id, request, cancellationToken, null);
+    }
+
+    private async Task<ActionResult<ShelterAllocation>> AllocateHouseholdInTransactionAsync(
+        int id,
+        AllocateShelterHouseholdRequest request,
+        CancellationToken cancellationToken,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction)
+    {
+        var shelter = await _context.Shelters.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
             if (shelter == null)
             {
                 return NotFound();
@@ -298,16 +326,12 @@ public class SheltersController : ControllerBase
             });
 
             await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
             await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterAllocationUpdated");
             return Ok(allocation);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                throw;
-            }
-        });
     }
 
     [HttpPost("{id:int}/checkout/{allocationId:int}")]

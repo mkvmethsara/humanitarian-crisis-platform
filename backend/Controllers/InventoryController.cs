@@ -133,16 +133,45 @@ public class InventoryController : ControllerBase
                 return Conflict("A vehicle is already allocated or unavailable.");
         }
 
-        item.AllocatedQuantity += request.Quantity;
-        UpdateStatus(item);
-        _context.ResourceTransactions.Add(CreateTransaction(item, ResourceTransactionType.Allocated,
-            request.Quantity, request.Notes));
-        _context.AuditLogs.Add(CreateAuditLog(
-            $"Inventory allocated: {item.Name}",
-            item.Quantity.ToString(),
-            $"{item.AllocatedQuantity}; available: {item.Available}; quantity changed: {request.Quantity}"));
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+        if (_context.Database.IsRelational())
+        {
+            transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            item.AllocatedQuantity += request.Quantity;
+            UpdateStatus(item);
+            _context.ResourceTransactions.Add(CreateTransaction(item, ResourceTransactionType.Allocated,
+                request.Quantity, request.Notes));
+            _context.AuditLogs.Add(CreateAuditLog(
+                $"Inventory allocated: {item.Name}",
+                item.Quantity.ToString(),
+                $"{item.AllocatedQuantity}; available: {item.Available}; quantity changed: {request.Quantity}"));
+
+            await _context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
         return Ok(item);
     }
 

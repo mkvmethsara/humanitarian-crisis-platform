@@ -3,9 +3,11 @@ using System.Text;
 using System.Text.Json;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace HumanitarianPlatform.API.Controllers;
 
@@ -96,6 +98,7 @@ public class AiSupportController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("FixedWindowPerIp")]
     [HttpPost]
     public async Task<ActionResult<AiSupportResponse>> Post(
         [FromBody] AiSupportRequest request,
@@ -161,9 +164,15 @@ public class AiSupportController : ControllerBase
             });
             var endpoint =
                 $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
-            var client = _httpClientFactory.CreateClient();
+            var client = _httpClientFactory.CreateClient("Gemini");
             using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(endpoint, content, timeout.Token);
+            using var response = await TransientRetry.ExecuteHttpAsync(
+                attemptToken =>
+                {
+                    var attemptContent = new StringContent(payload, Encoding.UTF8, "application/json");
+                    return client.PostAsync(endpoint, attemptContent, attemptToken);
+                },
+                timeout.Token);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             using var json = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token);
@@ -283,9 +292,15 @@ public class AiSupportController : ControllerBase
 
             var endpoint =
                 $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
-            var client = _httpClientFactory.CreateClient();
+            var client = _httpClientFactory.CreateClient("Gemini");
             using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(endpoint, content, timeout.Token);
+            using var response = await TransientRetry.ExecuteHttpAsync(
+                attemptToken =>
+                {
+                    var attemptContent = new StringContent(payload, Encoding.UTF8, "application/json");
+                    return client.PostAsync(endpoint, attemptContent, attemptToken);
+                },
+                timeout.Token);
             response.EnsureSuccessStatusCode();
 
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
