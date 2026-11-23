@@ -83,7 +83,11 @@ public class VolunteerTaskApiTests
         Assert.Equal("Accepted", request.AssignmentStatus);
         Assert.Equal(RequestStatus.Acknowledged, request.Status);
         Assert.NotNull(request.AcceptedAt);
-        Assert.Single(await context.AuditLogs.ToListAsync());
+        var auditLogs = await context.AuditLogs.ToListAsync();
+        Assert.Contains(auditLogs, log => log.Action == "VolunteerTaskAccepted");
+        Assert.Contains(auditLogs, log => log.Action == "StatusChanged" &&
+            log.OldValue == RequestStatus.Assigned.ToString() &&
+            log.NewValue == RequestStatus.Acknowledged.ToString());
     }
 
     [Fact]
@@ -109,7 +113,12 @@ public class VolunteerTaskApiTests
         Assert.Equal("Declined", request.AssignmentStatus);
         Assert.True(volunteer.IsAvailable);
         Assert.True(user.IsAvailable);
-        Assert.Contains("Unavailable during this shift.", (await context.AuditLogs.SingleAsync()).NewValue);
+        var auditLogs = await context.AuditLogs.ToListAsync();
+        Assert.Contains("Unavailable during this shift.",
+            auditLogs.Single(log => log.Action == "VolunteerTaskDeclined").NewValue);
+        Assert.Contains(auditLogs, log => log.Action == "StatusChanged" &&
+            log.OldValue == RequestStatus.Assigned.ToString() &&
+            log.NewValue == RequestStatus.Pending.ToString());
     }
 
     [Fact]

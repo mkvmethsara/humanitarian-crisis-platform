@@ -48,6 +48,7 @@ public class CrisisClassificationService : ICrisisClassificationService
             AssistanceRequestId = request.Id,
             AiRecommendation = result.Severity.ToString(),
             ConfidenceScore = result.Confidence,
+            Rationale = result.Rationale,
             HumanOverrideApplied = false
         });
 
@@ -74,8 +75,9 @@ public class CrisisClassificationService : ICrisisClassificationService
             var prompt = $$"""
                 Classify the crisis request. Severity must be Low, Medium, High, or Critical.
                 PredictedCategory must be exactly one of: Medical, Food/Water, Shelter, Evacuation, Accessibility.
-                Return strict JSON only:
-                {"severity":"<Low|Medium|High|Critical>","confidenceScore":<0.0-1.0>,"predictedCategory":"<category>","rationale":"<brief reason>"}
+                Return strict JSON only. The rationale must be concise (1-2 sentences), explain the supporting evidence
+                in the request, and state the selected severity and confidence as a percentage.
+                {"severity":"<Low|Medium|High|Critical>","confidenceScore":<0.0-1.0>,"predictedCategory":"<category>","rationale":"<1-2 sentence supporting rationale>"}
 
                 Title: {{request.Title}}
                 Description: {{request.Description}}
@@ -110,7 +112,7 @@ public class CrisisClassificationService : ICrisisClassificationService
             var severityText = root.TryGetProperty("severity", out var severityElement) ? severityElement.GetString() : null;
             var categoryText = root.TryGetProperty("predictedCategory", out var categoryElement) ? categoryElement.GetString() : null;
             var confidence = root.TryGetProperty("confidenceScore", out var confidenceElement) ? confidenceElement.GetDouble() : DefaultConfidence;
-            var rationale = root.TryGetProperty("rationale", out var rationaleElement) ? rationaleElement.GetString() : "Gemini classification";
+            var rationale = root.TryGetProperty("rationale", out var rationaleElement) ? rationaleElement.GetString() : null;
 
             if (!Enum.TryParse<CrisisSeverity>(severityText, true, out var severity) ||
                 !Enum.IsDefined(severity) ||
@@ -120,7 +122,11 @@ public class CrisisClassificationService : ICrisisClassificationService
                 throw new JsonException("Gemini returned invalid classification data.");
             }
 
-            return (severity, Math.Clamp(confidence, 0, 1), NormalizeCategory(categoryText!), string.IsNullOrWhiteSpace(rationale) ? "Gemini classification" : rationale);
+            confidence = Math.Clamp(confidence, 0, 1);
+            rationale = string.IsNullOrWhiteSpace(rationale)
+                ? $"Classified as {severity} ({confidence:P0}) based on the reported crisis details."
+                : rationale.Trim();
+            return (severity, confidence, NormalizeCategory(categoryText!), rationale);
         }
         catch (Exception exception)
         {
@@ -146,7 +152,20 @@ public class CrisisClassificationService : ICrisisClassificationService
                     : ContainsAny(text, ["wheelchair", "disabled", "accessibility", "mobility"])
                         ? "Accessibility"
                         : "Food/Water";
-        var rationale = $"Keyword fallback classified this as {category} with {severity} severity.";
+        var severityKeywords = severity switch
+        {
+            CrisisSeverity.Critical => CriticalKeywords,
+            CrisisSeverity.High => HighKeywords,
+            CrisisSeverity.Medium => MediumKeywords,
+            _ => Array.Empty<string>()
+        };
+        var matchedKeywords = severityKeywords
+            .Where(keyword => text.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var evidence = matchedKeywords.Length > 0
+            ? $"the description mentions {string.Join(" and ", matchedKeywords.Take(2))}"
+            : "no urgent danger keywords were detected in the description";
+        var rationale = $"Classified as {severity} ({DefaultConfidence:P0}) because {evidence}.";
         return (severity, DefaultConfidence, category, rationale);
     }
 

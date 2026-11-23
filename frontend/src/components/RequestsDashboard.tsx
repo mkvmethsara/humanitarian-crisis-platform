@@ -7,6 +7,8 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import { RequestStatusBadge } from './RequestStatus';
 import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
+import AiRationalePopover from './AiRationalePopover';
+import CaseTimelineModal from './CaseTimelineModal';
 import { normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
@@ -35,6 +37,9 @@ interface AssistanceRequest {
   anomalyReason?: string | null;
   confidence?: number;
   rationale?: string | null;
+  aiRecommendation?: string | null;
+  aiConfidence?: number | null;
+  aiRationale?: string | null;
   severity: number | string;
   Location?: string;
   location?: string;
@@ -277,6 +282,7 @@ export default function RequestsDashboard() {
     token ? null : 'Your session has expired. Please log in to view requests.',
   );
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
+  const [timelineRequest, setTimelineRequest] = useState<{ id: string; title: string } | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [sortByPriority, setSortByPriority] = useState(false);
   const [assignmentStatuses, setAssignmentStatuses] = useState<Record<string, AssignmentStatus>>({});
@@ -1702,6 +1708,7 @@ export default function RequestsDashboard() {
                         {isCoordinator && (
                           <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Recommendations</th>
                         )}
+                        <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Timeline</th>
                       </tr>
                     </thead>
                     <tbody className="ha-divide">
@@ -1781,6 +1788,11 @@ export default function RequestsDashboard() {
                             </td>
                             <td className="px-6 py-4">
                               <SeverityBadge severity={request.severity} />
+                              <AiRationalePopover
+                                recommendation={aiDecision?.aiRecommendation ?? request.aiRecommendation}
+                                confidence={aiDecision?.confidenceScore ?? request.aiConfidence ?? request.confidence}
+                                rationale={request.aiRationale ?? request.rationale}
+                              />
                               {isCoordinator && pendingAiLog && (
                                 <AiDecisionReviewControl
                                   auditLog={pendingAiLog}
@@ -2009,6 +2021,15 @@ export default function RequestsDashboard() {
                                 </button>
                               </td>
                             )}
+                            <td className="whitespace-nowrap px-6 py-4">
+                              <button
+                                type="button"
+                                onClick={() => setTimelineRequest({ id: request.id, title: request.title })}
+                                className="rounded-lg border border-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition-colors hover:bg-[var(--surface-2)]"
+                              >
+                                View Timeline
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -2522,6 +2543,7 @@ export default function RequestsDashboard() {
           </button>
         </div>
       )}
+      <CaseTimelineModal request={timelineRequest} onClose={() => setTimelineRequest(null)} />
     </div>
   );
 }

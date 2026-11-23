@@ -38,6 +38,9 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<double>("ConfidenceScore")
                         .HasColumnType("float");
 
+                    b.Property<string>("Rationale")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
