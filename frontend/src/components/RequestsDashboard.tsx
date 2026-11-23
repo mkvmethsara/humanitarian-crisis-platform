@@ -11,6 +11,18 @@ import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
+import {
+  initialMapLayerVisibility,
+  MapLayerToggles,
+  OperationalMapOverlays,
+  RoutePolyline,
+  type CalculatedRoute,
+  type MapLayerKey,
+  type MapLayerVisibility,
+  type MapOperationalZone,
+  type MapServiceCentre,
+  type MapShelter,
+} from './OperationalMapLayers';
 
 interface AssistanceRequest {
   id: string;
@@ -44,6 +56,8 @@ interface Volunteer {
   fullName: string;
   isAvailable: boolean;
   isVerified: boolean;
+  latitude: number;
+  longitude: number;
 }
 
 interface VolunteerProfile {
@@ -237,6 +251,20 @@ const formatCoordinates = ([lat, lng]: [number, number]) =>
   `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
 
 const formatRequestId = (id: string) => `REQ-${id}`;
+const assignedRouteKey = (requestId: string) => `assigned:${requestId}`;
+const recommendedVolunteerRouteKey = (requestId: string, volunteerId: number) =>
+  `recommended-volunteer:${requestId}:${volunteerId}`;
+const recommendedShelterRouteKey = (requestId: string, shelterId: number) =>
+  `recommended-shelter:${requestId}:${shelterId}`;
+
+function RouteSummary({ route }: { route: CalculatedRoute }) {
+  return (
+    <p className="mt-2 text-[11px] tx-body">
+      Road distance: {route.distanceKm.toFixed(1)} km · ETA: {route.durationMinutes.toFixed(0)} mins
+      {' · Source: '}{route.source}
+    </p>
+  );
+}
 
 export default function RequestsDashboard() {
   const { userRole, userId } = useAuth();
@@ -280,6 +308,17 @@ export default function RequestsDashboard() {
   const [hoursLoggedDraft, setHoursLoggedDraft] = useState('');
   const [completionFormError, setCompletionFormError] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
+  const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
+  const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
+  const [operationalZones, setOperationalZones] = useState<MapOperationalZone[]>([]);
+  const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(initialMapLayerVisibility);
+  const [mapDataError, setMapDataError] = useState<string | null>(null);
+  const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
+  const [routeResultsByTarget, setRouteResultsByTarget] = useState<Record<string, CalculatedRoute>>({});
+  const [routeErrorsByTarget, setRouteErrorsByTarget] = useState<Record<string, string>>({});
+  const [activeRouteTarget, setActiveRouteTarget] = useState<string | null>(null);
+  const [calculatingRouteTarget, setCalculatingRouteTarget] = useState<string | null>(null);
+  const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
 
   const fetchRequests = useCallback(async (signal?: AbortSignal) => {
     if (!token) {
@@ -349,6 +388,30 @@ export default function RequestsDashboard() {
     void fetchAiDecisionAuditLogs(controller.signal);
     return () => controller.abort();
   }, [fetchAiDecisionAuditLogs]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchOperationalLayers = async () => {
+      try {
+        const [sheltersResponse, centresResponse, zonesResponse] = await Promise.all([
+          axiosClient.get<MapShelter[]>('/shelters', { signal: controller.signal }),
+          axiosClient.get<MapServiceCentre[]>('/servicecentres', { signal: controller.signal }),
+          axiosClient.get<MapOperationalZone[]>('/admin/crisis-events/map', { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted) return;
+        setMapShelters(sheltersResponse.data);
+        setMapServiceCentres(centresResponse.data);
+        setOperationalZones(zonesResponse.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load operational map layers:', error);
+        setMapDataError('Some operational map layers could not be loaded.');
+      }
+    };
+
+    void fetchOperationalLayers();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!isFieldVolunteer || !token) {
@@ -475,7 +538,7 @@ export default function RequestsDashboard() {
 
         setVolunteers(
           Array.isArray(response.data)
-            ? response.data.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId)
+            ? response.data.filter((volunteer) => Boolean(volunteer.userId))
             : [],
         );
       } catch (error: unknown) {
@@ -801,6 +864,14 @@ export default function RequestsDashboard() {
     : filteredRequests;
 
   const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
+  const selectedAssignedVolunteer = selectedRequest
+    ? volunteers.find((volunteer) =>
+        volunteer.userId?.toLowerCase() === selectedRequest.volunteerId?.toLowerCase())
+    : undefined;
+  const availableVolunteers = useMemo(
+    () => volunteers.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId),
+    [volunteers],
+  );
   const latestAiDecisionByRequest = useMemo(() => {
     const logsByRequest = new Map<string, AiDecisionAuditLog>();
     for (const log of aiDecisionAuditLogs) {
@@ -813,12 +884,86 @@ export default function RequestsDashboard() {
 
   const focusRequest = (request: AssistanceRequest) => {
     setSelectedRequestId(request.id);
+    setCalculatedRoute(null);
+    setActiveRouteTarget(null);
     map?.flyTo(getRequestPosition(request), Math.max(map.getZoom(), 11), { duration: 0.8 });
   };
 
   const resetMapView = () => {
     setSelectedRequestId(null);
+    setCalculatedRoute(null);
+    setActiveRouteTarget(null);
     map?.flyTo(mapCenter, 7, { duration: 0.8 });
+  };
+
+  const toggleMapLayer = (key: MapLayerKey) =>
+    setMapLayers((current) => ({ ...current, [key]: !current[key] }));
+
+  const calculateRouteForTarget = async (
+    targetKey: string,
+    from: [number, number],
+    to: [number, number],
+  ) => {
+    const coordinates = [...from, ...to];
+    if (coordinates.some((coordinate) => !Number.isFinite(coordinate)) ||
+        from[0] < -90 || from[0] > 90 || to[0] < -90 || to[0] > 90 ||
+        from[1] < -180 || from[1] > 180 || to[1] < -180 || to[1] > 180) {
+      const message = 'Valid locations are required to calculate this route.';
+      setRouteErrorsByTarget((current) => ({ ...current, [targetKey]: message }));
+      return;
+    }
+
+    setCalculatingRouteTarget(targetKey);
+    setIsCalculatingRoute(true);
+    setActiveRouteTarget(targetKey);
+    setRouteErrorsByTarget((current) => {
+      const next = { ...current };
+      delete next[targetKey];
+      return next;
+    });
+    try {
+      const response = await axiosClient.get<CalculatedRoute>('/routing/route', {
+        params: {
+          fromLat: from[0],
+          fromLng: from[1],
+          toLat: to[0],
+          toLng: to[1],
+        },
+      });
+      setCalculatedRoute(response.data);
+      setRouteResultsByTarget((current) => ({ ...current, [targetKey]: response.data }));
+      if (map && response.data.polyline.length > 0) {
+        map.fitBounds(
+          L.latLngBounds(response.data.polyline.map(([latitude, longitude]) => L.latLng(latitude, longitude))),
+          { padding: [40, 40], maxZoom: 12 },
+        );
+      }
+    } catch (error: unknown) {
+      console.error(`Unable to calculate route for ${targetKey}:`, error);
+      const message = 'Unable to calculate this route. Please try again.';
+      setRouteErrorsByTarget((current) => ({ ...current, [targetKey]: message }));
+    } finally {
+      setCalculatingRouteTarget(null);
+      setIsCalculatingRoute(false);
+    }
+  };
+
+  const calculateVolunteerRoute = async (request: AssistanceRequest) => {
+    const volunteer = volunteers.find((candidate) =>
+      candidate.userId?.toLowerCase() === request.volunteerId?.toLowerCase());
+    if (!volunteer) {
+      setRouteErrorsByTarget((current) => ({
+        ...current,
+        [assignedRouteKey(request.id)]: 'The assigned volunteer location is not available.',
+      }));
+      return;
+    }
+
+    await calculateRouteForTarget(
+      assignedRouteKey(request.id),
+      [volunteer.latitude, volunteer.longitude],
+      [request.latitude, request.longitude],
+    );
   };
 
   const handleStatusChange = async (
@@ -1184,8 +1329,11 @@ export default function RequestsDashboard() {
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
                 {!isFieldVolunteer && (
                 <section aria-labelledby="map-heading" className={`${panelClass} flex flex-col overflow-hidden`}>
-                  <div className="flex items-center justify-between ha-bb px-6 py-4">
-                    <h2 id="map-heading" className="tx-head text-[15px] font-semibold">Live map</h2>
+                  <div className="flex flex-wrap items-center justify-between gap-3 ha-bb px-6 py-4">
+                    <div>
+                      <h2 id="map-heading" className="tx-head text-[15px] font-semibold">Live map</h2>
+                      <MapLayerToggles layers={mapLayers} onToggle={toggleMapLayer} />
+                    </div>
                     <span className="flex items-center gap-1.5 text-[11px] font-medium tx-muted">
                       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
                       Live
@@ -1205,12 +1353,12 @@ export default function RequestsDashboard() {
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                         maxZoom={19}
                       />
-                      {activeRequests.map((request) => (
+                      {mapLayers.requests && activeRequests.map((request) => (
                         <Marker
                           icon={getMarkerIcon(request.severity)}
                           key={request.id}
                           position={[request.latitude, request.longitude]}
-                          eventHandlers={{ click: () => setSelectedRequestId(request.id) }}
+                          eventHandlers={{ click: () => focusRequest(request) }}
                         >
                           <Popup>
                             <div className="font-semibold">{request.title}</div>
@@ -1218,7 +1366,21 @@ export default function RequestsDashboard() {
                           </Popup>
                         </Marker>
                       ))}
+                      {calculatedRoute && (
+                        <RoutePolyline route={calculatedRoute} />
+                      )}
+                      <OperationalMapOverlays
+                        layers={mapLayers}
+                        shelters={mapShelters}
+                        serviceCentres={mapServiceCentres}
+                        zones={operationalZones}
+                      />
                     </MapContainer>
+                    {mapDataError && (
+                      <div role="status" className="absolute left-4 top-4 z-[500] rounded-lg ha-card px-3 py-2 text-[11px] tx-muted">
+                        {mapDataError}
+                      </div>
+                    )}
 
                     <div className="pointer-events-none absolute inset-0 z-[500] p-4">
                       
@@ -1263,6 +1425,32 @@ export default function RequestsDashboard() {
                             <DetailRow label="Contact" value={selectedRequest.contactNumber || 'Not provided'} />
                             <DetailRow label="Position" value={formatCoordinates(getRequestPosition(selectedRequest))} mono />
                           </dl>
+                          {selectedRequest.volunteerId && (
+                            <div className="mt-4 border-t border-[var(--line)] pt-3">
+                              <button
+                                type="button"
+                                disabled={isCalculatingRoute || !selectedAssignedVolunteer}
+                                onClick={() => void calculateVolunteerRoute(selectedRequest)}
+                                className="w-full rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {calculatingRouteTarget === assignedRouteKey(selectedRequest.id)
+                                  ? 'Calculating route...'
+                                  : 'Calculate Route'}
+                              </button>
+                              {!selectedAssignedVolunteer && (
+                                <p className="mt-2 text-[11px] tx-muted">Assigned volunteer coordinates are unavailable.</p>
+                              )}
+                              {activeRouteTarget === assignedRouteKey(selectedRequest.id) &&
+                                routeResultsByTarget[assignedRouteKey(selectedRequest.id)] && (
+                                <RouteSummary route={routeResultsByTarget[assignedRouteKey(selectedRequest.id)]} />
+                              )}
+                              {routeErrorsByTarget[assignedRouteKey(selectedRequest.id)] && (
+                                <p role="alert" className="mt-2 text-[11px] text-red-500">
+                                  {routeErrorsByTarget[assignedRouteKey(selectedRequest.id)]}
+                                </p>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1464,6 +1652,9 @@ export default function RequestsDashboard() {
                         const isSelected = request.id === selectedRequestId;
                         const aiDecision = latestAiDecisionByRequest.get(request.id);
                         const requestStatus = normalizeRequestStatus(request.status);
+                        const requestRouteKey = assignedRouteKey(request.id);
+                        const assignedVolunteer = volunteers.find((volunteer) =>
+                          volunteer.userId?.toLowerCase() === request.volunteerId?.toLowerCase());
                         const isResolved = requestStatus === 'RESOLVED';
                         const isClosed = requestStatus === 'CLOSED';
                         const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
@@ -1665,10 +1856,35 @@ export default function RequestsDashboard() {
                             {isCoordinator && (
                               <td className="px-6 py-4">
                                 {request.volunteerId || normalizeRequestStatus(request.status) === 'ASSIGNED' ? (
-                                  <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                                    Assigned
-                                  </span>
+                                  <div className="flex flex-col items-start gap-2">
+                                    <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                      Assigned
+                                    </span>
+                                    {request.volunteerId && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={isCalculatingRoute || !assignedVolunteer}
+                                          onClick={() => void calculateVolunteerRoute(request)}
+                                          className="rounded-lg border border-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                          {calculatingRouteTarget === requestRouteKey ? 'Calculating...' : 'Calculate Route'}
+                                        </button>
+                                        {!assignedVolunteer && (
+                                          <span className="max-w-40 text-[10px] tx-muted">Volunteer location unavailable.</span>
+                                        )}
+                                        {routeResultsByTarget[requestRouteKey] && (
+                                          <RouteSummary route={routeResultsByTarget[requestRouteKey]} />
+                                        )}
+                                        {routeErrorsByTarget[requestRouteKey] && (
+                                          <p role="alert" className="max-w-40 text-[10px] text-red-500">
+                                            {routeErrorsByTarget[requestRouteKey]}
+                                          </p>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
                                 ) : (
                                   <div className="flex items-center gap-2">
                                     <label className="sr-only" htmlFor={`volunteer-${request.id}`}>
@@ -1687,7 +1903,7 @@ export default function RequestsDashboard() {
                                       className="btn-ghost max-w-40 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
                                     >
                                       <option value="">Select volunteer</option>
-                                      {volunteers.map((volunteer) => (
+                                      {availableVolunteers.map((volunteer) => (
                                         <option key={volunteer.id} value={volunteer.userId ?? ''}>
                                           {volunteer.fullName}
                                         </option>
@@ -1848,7 +2064,11 @@ export default function RequestsDashboard() {
                           </p>
                         ) : (
                           <ol className="mt-3 space-y-3">
-                            {resourceMatchResult.recommendedVolunteers.map((volunteer, index) => (
+                            {resourceMatchResult.recommendedVolunteers.map((volunteer, index) => {
+                              const routeKey = recommendedVolunteerRouteKey(resourceMatchResult.assistanceRequestId, volunteer.id);
+                              const volunteerLocation = volunteers.find((candidate) => candidate.id === volunteer.id);
+                              const route = routeResultsByTarget[routeKey];
+                              return (
                               <li key={volunteer.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
                                 <div className="flex items-start justify-between gap-3">
                                   <div>
@@ -1881,8 +2101,33 @@ export default function RequestsDashboard() {
                                     </span>
                                   </div>
                                 )}
+                                <button
+                                  type="button"
+                                  disabled={isCalculatingRoute || !volunteerLocation}
+                                  onClick={() => volunteerLocation && void calculateRouteForTarget(
+                                    routeKey,
+                                    [volunteerLocation.latitude, volunteerLocation.longitude],
+                                    [
+                                      resourceMatchResult.requestSummary.latitude,
+                                      resourceMatchResult.requestSummary.longitude,
+                                    ],
+                                  )}
+                                  className="mt-3 rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  {calculatingRouteTarget === routeKey ? 'Calculating...' : 'Calculate Route'}
+                                </button>
+                                {!volunteerLocation && (
+                                  <p className="mt-2 text-[11px] tx-muted">Volunteer location is unavailable.</p>
+                                )}
+                                {route && <RouteSummary route={route} />}
+                                {routeErrorsByTarget[routeKey] && (
+                                  <p role="alert" className="mt-2 text-[11px] text-red-500">
+                                    {routeErrorsByTarget[routeKey]}
+                                  </p>
+                                )}
                               </li>
-                            ))}
+                              );
+                            })}
                           </ol>
                         )}
                       </section>
@@ -1946,7 +2191,11 @@ export default function RequestsDashboard() {
                         </p>
                       ) : (
                         <ol className="mt-3 grid gap-3 md:grid-cols-2">
-                          {resourceMatchResult.recommendedShelters.map((shelter, index) => (
+                          {resourceMatchResult.recommendedShelters.map((shelter, index) => {
+                            const routeKey = recommendedShelterRouteKey(resourceMatchResult.assistanceRequestId, shelter.id);
+                            const shelterLocation = mapShelters.find((candidate) => candidate.id === shelter.id);
+                            const route = routeResultsByTarget[routeKey];
+                            return (
                             <li key={shelter.id} className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
                               <div className="flex items-start justify-between gap-3">
                                 <div>
@@ -1985,8 +2234,33 @@ export default function RequestsDashboard() {
                                     ? 'Recommended'
                                     : 'Recommend for request'}
                               </button>
+                              <button
+                                type="button"
+                                disabled={isCalculatingRoute || !shelterLocation}
+                                onClick={() => shelterLocation && void calculateRouteForTarget(
+                                  routeKey,
+                                  [
+                                    resourceMatchResult.requestSummary.latitude,
+                                    resourceMatchResult.requestSummary.longitude,
+                                  ],
+                                  [shelterLocation.latitude, shelterLocation.longitude],
+                                )}
+                                className="ml-2 mt-3 rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {calculatingRouteTarget === routeKey ? 'Calculating...' : 'Calculate Route'}
+                              </button>
+                              {!shelterLocation && (
+                                <p className="mt-2 text-[11px] tx-muted">Shelter location is unavailable.</p>
+                              )}
+                              {route && <RouteSummary route={route} />}
+                              {routeErrorsByTarget[routeKey] && (
+                                <p role="alert" className="mt-2 text-[11px] text-red-500">
+                                  {routeErrorsByTarget[routeKey]}
+                                </p>
+                              )}
                             </li>
-                          ))}
+                            );
+                          })}
                         </ol>
                       )}
                     </section>

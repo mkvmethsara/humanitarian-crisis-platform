@@ -82,6 +82,13 @@ builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
 builder.Services.AddHttpClient<ICrisisClassificationService, CrisisClassificationService>();
 builder.Services.AddScoped<IResourceMatchingService, ResourceMatchingService>();
 builder.Services.AddScoped<IDemandForecastingService, DemandForecastingService>();
+builder.Services.AddScoped<IGeographicalCoverageService, GeographicalCoverageService>();
+builder.Services.AddHttpClient<IRoutingService, OsrmRoutingService>(client =>
+{
+    client.BaseAddress = new Uri("https://router.project-osrm.org/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("HumanitarianCrisisPlatform/1.0");
+});
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
 builder.Services.AddTransient<ISmtpMailSender, SmtpMailSender>();
 builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateService>();

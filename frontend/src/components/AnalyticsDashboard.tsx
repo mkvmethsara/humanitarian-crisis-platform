@@ -1,10 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import axiosClient from '../api/axiosClient';
 import '../context/useTheme';
 import './AnalyticsDashboard.css';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
+import {
+  initialMapLayerVisibility,
+  MapLayerToggles,
+  OperationalMapOverlays,
+  type MapLayerKey,
+  type MapLayerVisibility,
+  type MapOperationalZone,
+  type MapServiceCentre,
+  type MapShelter,
+} from './OperationalMapLayers';
+import 'leaflet/dist/leaflet.css';
 
 interface AssistanceRequest {
   id: number | string;
@@ -54,6 +66,42 @@ interface DemandForecast {
   estimatedDaysUntilStockOut: number | null;
   stockOutRisk: 'Critical' | 'High' | 'Moderate' | 'Low' | 'Unknown';
   recommendedRestockQuantity: number;
+}
+
+interface CoverageRequest {
+  assistanceRequestId: string;
+  title: string;
+  operationalArea: string;
+  severity: string;
+  latitude: number;
+  longitude: number;
+  nearestShelterName: string | null;
+  distanceToNearestShelterKm: number | null;
+  nearestServiceCentreName: string | null;
+  distanceToNearestServiceCentreKm: number | null;
+  isUnderserved: boolean;
+}
+
+interface GeographicalCoverage {
+  coverageRadiusKm: number;
+  requestDensityClusters: {
+    operationalArea: string;
+    severity: string;
+    latitude: number;
+    longitude: number;
+    requestCount: number;
+  }[];
+  serviceCoverageAnalysis: {
+    totalOpenRequests: number;
+    requestsWithinCoverageRadius: number;
+    percentWithinCoverageRadius: number;
+    averageDistanceToNearestShelterKm: number | null;
+    requests: CoverageRequest[];
+    underservedAreas: CoverageRequest[];
+  };
+  openShelters: MapShelter[];
+  openServiceCentres: MapServiceCentre[];
+  activeOperationalZones: MapOperationalZone[];
 }
 
 interface CrisisBriefing {
@@ -198,6 +246,14 @@ export default function AnalyticsDashboard() {
   const [demandForecast, setDemandForecast] = useState<DemandForecast | null>(null);
   const [isForecastLoading, setIsForecastLoading] = useState(true);
   const [forecastError, setForecastError] = useState<string | null>(null);
+  const [coverageRadiusKm, setCoverageRadiusKm] = useState(10);
+  const [geographicalCoverage, setGeographicalCoverage] = useState<GeographicalCoverage | null>(null);
+  const [isCoverageLoading, setIsCoverageLoading] = useState(true);
+  const [coverageError, setCoverageError] = useState<string | null>(null);
+  const [coverageMapLayers, setCoverageMapLayers] = useState<MapLayerVisibility>({
+    ...initialMapLayerVisibility,
+    coverageRings: true,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -256,6 +312,33 @@ export default function AnalyticsDashboard() {
     void fetchDemandForecast();
     return () => controller.abort();
   }, [forecastCategory]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchGeographicalCoverage = async () => {
+      setIsCoverageLoading(true);
+      setCoverageError(null);
+      try {
+        const response = await axiosClient.get<GeographicalCoverage>(
+          '/analytics/geographical-coverage',
+          {
+            params: { coverageRadiusKm },
+            signal: controller.signal,
+          },
+        );
+        setGeographicalCoverage(response.data);
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        console.error('Unable to load geographical coverage analysis:', error);
+        setCoverageError('Unable to load geographical and coverage analysis. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setIsCoverageLoading(false);
+      }
+    };
+
+    void fetchGeographicalCoverage();
+    return () => controller.abort();
+  }, [coverageRadiusKm]);
 
   const criticalRequests = data.requests.filter(
     (request) => normalizeSeverity(request.severity) === 'Critical',
@@ -327,6 +410,9 @@ export default function AnalyticsDashboard() {
       setIsBriefingLoading(false);
     }
   };
+
+  const toggleCoverageMapLayer = (key: MapLayerKey) =>
+    setCoverageMapLayers((current) => ({ ...current, [key]: !current[key] }));
 
   const metrics = [
     {
@@ -529,6 +615,182 @@ export default function AnalyticsDashboard() {
                   </div>
                 </>
               ) : null}
+            </section>
+
+            <section className="ha-card rounded-2xl p-6" aria-labelledby="geographical-coverage-heading">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h2 id="geographical-coverage-heading" className="tx-head text-[15px] font-semibold">
+                    Geographical &amp; Coverage Analysis
+                  </h2>
+                  <p className="tx-muted mt-1 text-xs">
+                    Open request density, operational zones, and distance to response facilities.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs tx-muted">
+                  Coverage radius
+                  <select
+                    value={coverageRadiusKm}
+                    onChange={(event) => setCoverageRadiusKm(Number(event.target.value))}
+                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm tx-head"
+                  >
+                    {[5, 10, 20, 50].map((radius) => (
+                      <option key={radius} value={radius}>{radius} km</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {isCoverageLoading && (
+                <p role="status" className="tx-muted py-5 text-center text-sm">Loading geographical coverage...</p>
+              )}
+              {coverageError && (
+                <p role="alert" className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                  {coverageError}
+                </p>
+              )}
+              {geographicalCoverage && (
+                <>
+                  <div className="mt-5 grid gap-3 md:grid-cols-3">
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Within {coverageRadiusKm} km coverage</p>
+                      <p className="tx-head mt-1 text-2xl font-semibold tabular-nums">
+                        {geographicalCoverage.serviceCoverageAnalysis.percentWithinCoverageRadius.toFixed(1)}%
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">
+                        {geographicalCoverage.serviceCoverageAnalysis.requestsWithinCoverageRadius} of {geographicalCoverage.serviceCoverageAnalysis.totalOpenRequests} open requests
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Average distance to nearest shelter</p>
+                      <p className="tx-head mt-1 text-2xl font-semibold tabular-nums">
+                        {geographicalCoverage.serviceCoverageAnalysis.averageDistanceToNearestShelterKm === null
+                          ? '—'
+                          : `${geographicalCoverage.serviceCoverageAnalysis.averageDistanceToNearestShelterKm.toFixed(1)} km`}
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">Available shelters with remaining capacity</p>
+                    </div>
+                    <div className="rounded-xl border border-[var(--border)] p-4">
+                      <p className="tx-muted text-xs">Underserved areas</p>
+                      <p className={`mt-1 text-2xl font-semibold tabular-nums ${geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length > 0 ? 'text-red-500' : 'text-emerald-500'}`}>
+                        {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length}
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">Requests beyond the nearest shelter radius</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]">
+                    <div className="overflow-hidden rounded-xl border border-[var(--border)]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+                        <h3 className="tx-head text-sm font-semibold">Request density &amp; coverage map</h3>
+                        <MapLayerToggles
+                          layers={coverageMapLayers}
+                          onToggle={toggleCoverageMapLayer}
+                          showCoverageRings
+                        />
+                      </div>
+                      <div className="h-[420px]">
+                        <MapContainer
+                          center={[7.8731, 80.7718]}
+                          zoom={7}
+                          scrollWheelZoom
+                          className="h-full w-full"
+                        >
+                          <TileLayer
+                            attribution="&copy; OpenStreetMap contributors"
+                            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                            maxZoom={19}
+                          />
+                          <OperationalMapOverlays
+                            layers={coverageMapLayers}
+                            shelters={geographicalCoverage.openShelters}
+                            serviceCentres={geographicalCoverage.openServiceCentres}
+                            zones={geographicalCoverage.activeOperationalZones}
+                            coverageRadiusKm={coverageRadiusKm}
+                          />
+                          {coverageMapLayers.requests && geographicalCoverage.requestDensityClusters.map((cluster, index) => {
+                            const clusterColor = cluster.severity.toLowerCase() === 'critical'
+                              ? '#dc2626'
+                              : cluster.severity.toLowerCase() === 'high'
+                                ? '#f97316'
+                                : cluster.severity.toLowerCase() === 'medium'
+                                  ? '#eab308'
+                                  : '#2563eb';
+                            return (
+                              <CircleMarker
+                                key={`cluster-${cluster.operationalArea}-${cluster.severity}-${index}`}
+                                center={[cluster.latitude, cluster.longitude]}
+                                radius={Math.min(24, 8 + Math.sqrt(cluster.requestCount) * 5)}
+                                pathOptions={{ color: clusterColor, fillColor: clusterColor, fillOpacity: 0.4, weight: 2 }}
+                              >
+                                <Popup>
+                                  <strong>{cluster.operationalArea}</strong>
+                                  <div>{cluster.severity} · {cluster.requestCount} request(s)</div>
+                                </Popup>
+                              </CircleMarker>
+                            );
+                          })}
+                          {coverageMapLayers.requests && geographicalCoverage.serviceCoverageAnalysis.requests.map((request) => (
+                            <CircleMarker
+                              key={`coverage-request-${request.assistanceRequestId}`}
+                              center={[request.latitude, request.longitude]}
+                              radius={request.isUnderserved ? 7 : 5}
+                              pathOptions={{
+                                color: request.isUnderserved ? '#b91c1c' : '#0f766e',
+                                fillColor: request.isUnderserved ? '#ef4444' : '#14b8a6',
+                                fillOpacity: 0.95,
+                                weight: 2,
+                              }}
+                            >
+                              <Popup>
+                                <strong>{request.title}</strong>
+                                <div>{request.operationalArea} · {request.severity}</div>
+                                <div>
+                                  Nearest shelter: {request.distanceToNearestShelterKm === null
+                                    ? 'Unavailable'
+                                    : `${request.distanceToNearestShelterKm.toFixed(1)} km`}
+                                </div>
+                                <div>{request.isUnderserved ? 'Underserved' : 'Within shelter coverage'}</div>
+                              </Popup>
+                            </CircleMarker>
+                          ))}
+                        </MapContainer>
+                      </div>
+                    </div>
+
+                    <aside className="rounded-xl border border-[var(--border)] p-4" aria-labelledby="underserved-list-heading">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 id="underserved-list-heading" className="tx-head text-sm font-semibold">Underserved Areas</h3>
+                        <span className="rounded-full bg-[var(--tile-red-bg)] px-2 py-0.5 text-[11px] font-semibold text-red-600">
+                          {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length}
+                        </span>
+                      </div>
+                      {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length === 0 ? (
+                        <p className="tx-muted mt-4 text-sm">All open requests are within shelter coverage.</p>
+                      ) : (
+                        <ul className="mt-3 max-h-[360px] space-y-2 overflow-y-auto">
+                          {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.map((request) => (
+                            <li key={request.assistanceRequestId} className="rounded-lg bg-[var(--surface-2)] p-3">
+                              <p className="tx-head text-xs font-semibold">{request.title}</p>
+                              <p className="tx-muted mt-1 text-[11px]">{request.operationalArea} · {request.severity}</p>
+                              <p className="mt-1 text-xs text-red-500">
+                                {request.distanceToNearestShelterKm === null
+                                  ? 'No open shelter available'
+                                  : `${request.distanceToNearestShelterKm.toFixed(1)} km to nearest shelter`}
+                              </p>
+                              <p className="tx-muted mt-1 text-[11px]">
+                                Nearest service centre: {request.distanceToNearestServiceCentreKm === null
+                                  ? 'Unavailable'
+                                  : `${request.distanceToNearestServiceCentreKm.toFixed(1)} km`}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </aside>
+                  </div>
+                </>
+              )}
             </section>
 
             <section aria-label="Assistance request breakdowns" className="grid grid-cols-1 gap-4 xl:grid-cols-3">

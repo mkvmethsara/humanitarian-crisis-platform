@@ -18,6 +18,9 @@ interface CrisisEvent {
   name: string;
   operationalArea: string;
   isActive: boolean;
+  centerLatitude: number | null;
+  centerLongitude: number | null;
+  radiusKm: number | null;
   createdAt: string;
 }
 
@@ -58,6 +61,9 @@ export default function AdminDashboard() {
   const [selectedRoles, setSelectedRoles] = useState<Record<string, string>>({});
   const [eventName, setEventName] = useState('');
   const [operationalArea, setOperationalArea] = useState('');
+  const [centerLatitude, setCenterLatitude] = useState('');
+  const [centerLongitude, setCenterLongitude] = useState('');
+  const [radiusKm, setRadiusKm] = useState('10');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -132,6 +138,13 @@ export default function AdminDashboard() {
 
   const createCrisisEvent = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const latitude = centerLatitude.trim() ? Number(centerLatitude) : null;
+    const longitude = centerLongitude.trim() ? Number(centerLongitude) : null;
+    if ((latitude === null) !== (longitude === null)) {
+      setErrorMessage('Provide both center coordinates or leave both empty.');
+      return;
+    }
+
     setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -139,10 +152,16 @@ export default function AdminDashboard() {
       await axiosClient.post('/admin/crisis-events', {
         name: eventName.trim(),
         operationalArea: operationalArea.trim(),
+        centerLatitude: latitude,
+        centerLongitude: longitude,
+        radiusKm: Number(radiusKm) || 10,
         isActive: true,
       });
       setEventName('');
       setOperationalArea('');
+      setCenterLatitude('');
+      setCenterLongitude('');
+      setRadiusKm('10');
       setSuccessMessage('Crisis event created.');
       await loadData();
     } catch (error: unknown) {
@@ -296,7 +315,7 @@ export default function AdminDashboard() {
               <div className="space-y-6">
                 <section className="ha-card rounded-2xl p-6">
                   <h2 className="tx-head text-[15px] font-semibold">Create crisis event</h2>
-                  <form onSubmit={(event) => void createCrisisEvent(event)} className="mt-4 grid gap-4 md:grid-cols-[1fr_1fr_auto]">
+                  <form onSubmit={(event) => void createCrisisEvent(event)} className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                     <div>
                       <label htmlFor="event-name" className="tx-muted mb-1.5 block text-xs font-medium">Event name</label>
                       <input
@@ -321,10 +340,52 @@ export default function AdminDashboard() {
                         placeholder="e.g. Western Province"
                       />
                     </div>
+                    <div>
+                      <label htmlFor="event-center-latitude" className="tx-muted mb-1.5 block text-xs font-medium">Center latitude (optional)</label>
+                      <input
+                        id="event-center-latitude"
+                        type="number"
+                        min="-90"
+                        max="90"
+                        step="any"
+                        value={centerLatitude}
+                        onChange={(event) => setCenterLatitude(event.target.value)}
+                        className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                        placeholder="6.9271"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="event-center-longitude" className="tx-muted mb-1.5 block text-xs font-medium">Center longitude (optional)</label>
+                      <input
+                        id="event-center-longitude"
+                        type="number"
+                        min="-180"
+                        max="180"
+                        step="any"
+                        value={centerLongitude}
+                        onChange={(event) => setCenterLongitude(event.target.value)}
+                        className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                        placeholder="79.8612"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="event-radius-km" className="tx-muted mb-1.5 block text-xs font-medium">Zone radius (km)</label>
+                      <input
+                        id="event-radius-km"
+                        type="number"
+                        min="0.1"
+                        max="1000"
+                        step="any"
+                        required
+                        value={radiusKm}
+                        onChange={(event) => setRadiusKm(event.target.value)}
+                        className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                      />
+                    </div>
                     <button
                       type="submit"
                       disabled={isSaving || !eventName.trim() || !operationalArea.trim()}
-                      className="self-end rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      className="self-end rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 sm:col-span-2 xl:col-span-5 xl:justify-self-start"
                     >
                       Create event
                     </button>
@@ -340,7 +401,12 @@ export default function AdminDashboard() {
                       <div key={event.id} className="ha-row flex flex-wrap items-center justify-between gap-4 px-6 py-4">
                         <div>
                           <p className="tx-head text-sm font-medium">{event.name}</p>
-                          <p className="tx-muted mt-1 text-xs">{event.operationalArea} · Created {new Date(event.createdAt).toLocaleString()}</p>
+                          <p className="tx-muted mt-1 text-xs">
+                            {event.operationalArea} · {event.centerLatitude !== null && event.centerLongitude !== null
+                              ? `${event.centerLatitude.toFixed(4)}, ${event.centerLongitude.toFixed(4)} · ${event.radiusKm ?? 10} km radius · `
+                              : 'No map center · '}
+                            Created {new Date(event.createdAt).toLocaleString()}
+                          </p>
                         </div>
                         <div className="flex items-center gap-3">
                           <span className={`ha-pill inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${event.isActive ? 'pill-green' : 'pill-red'}`}>
