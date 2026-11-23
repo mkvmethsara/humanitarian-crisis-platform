@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HumanitarianPlatform.API.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261123191735_AddNotificationRetryCount")]
-    partial class AddNotificationRetryCount
+    [Migration("20261123183128_AddAiRequestClassificationAndAnomalyFields")]
+    partial class AddAiRequestClassificationAndAnomalyFields
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -61,6 +61,9 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<DateTime?>("AcceptedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("AnomalyReason")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("AssignedPartnerId")
                         .HasColumnType("uniqueidentifier");
 
@@ -72,6 +75,9 @@ namespace HumanitarianPlatform.API.Migrations
 
                     b.Property<string>("CompletionNotes")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double>("Confidence")
+                        .HasColumnType("float");
 
                     b.Property<string>("ContactNumber")
                         .HasColumnType("nvarchar(max)");
@@ -106,14 +112,26 @@ namespace HumanitarianPlatform.API.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<bool>("IsSuspicious")
+                        .HasColumnType("bit");
+
                     b.Property<double>("Latitude")
                         .HasColumnType("float");
 
                     b.Property<double>("Longitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("PredictedCategory")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("PreferredLanguage")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PriorityScore")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Rationale")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid?>("RequesterId")
@@ -575,9 +593,6 @@ namespace HumanitarianPlatform.API.Migrations
                     b.Property<string>("RecipientEmail")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("RetryCount")
-                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()

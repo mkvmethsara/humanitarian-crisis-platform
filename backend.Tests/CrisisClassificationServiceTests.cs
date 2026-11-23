@@ -31,6 +31,8 @@ public class CrisisClassificationServiceTests
         var severity = await service.ClassifySeverityAsync(request);
 
         Assert.Equal(expectedSeverity, severity);
+        Assert.False(string.IsNullOrWhiteSpace(request.PredictedCategory));
+        Assert.InRange(request.PriorityScore, 0, 100);
         var auditLog = await context.AiDecisionAuditLogs.SingleAsync();
         Assert.Equal(expectedSeverity.ToString(), auditLog.AiRecommendation);
         Assert.Equal(0.85, auditLog.ConfidenceScore);
@@ -57,6 +59,8 @@ public class CrisisClassificationServiceTests
         var severity = await service.ClassifySeverityAsync(request);
 
         Assert.Equal(CrisisSeverity.High, severity);
+        Assert.Equal("Evacuation", request.PredictedCategory);
+        Assert.InRange(request.PriorityScore, 0, 100);
         Assert.Equal("High", (await context.AiDecisionAuditLogs.SingleAsync()).AiRecommendation);
     }
 

@@ -102,6 +102,7 @@ builder.Services
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 builder.Services.AddScoped<IAiDecisionService, AiDecisionService>();
+builder.Services.AddScoped<IAnomalyDetectionService, AnomalyDetectionService>();
 builder.Services.AddTransient<TransientHttpRetryHandler>();
 builder.Services.AddHttpClient("Gemini")
     .AddHttpMessageHandler<TransientHttpRetryHandler>();
