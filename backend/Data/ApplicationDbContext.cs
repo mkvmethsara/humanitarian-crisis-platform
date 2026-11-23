@@ -197,6 +197,10 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             .HasIndex(notification => notification.IdempotencyKey)
             .IsUnique();
 
+        modelBuilder.Entity<AiDecisionAuditLog>()
+            .Property(log => log.HumanDecision)
+            .HasDefaultValue("Pending");
+
         modelBuilder.Entity<Donation>()
             .Property(donation => donation.Amount)
             .HasPrecision(18, 2);

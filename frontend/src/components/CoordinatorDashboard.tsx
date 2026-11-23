@@ -9,6 +9,7 @@ import SeverityBar from './SeverityBar';
 import StatPanel from './StatPanel';
 import ThemeToggle from './ThemeToggle';
 import { Link } from 'react-router-dom';
+import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
 
 interface AssistanceRequest {
   id: string;
@@ -80,6 +81,7 @@ export default function CoordinatorDashboard() {
   const token = localStorage.getItem('jwt');
   const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
+  const [aiDecisionAuditLogs, setAiDecisionAuditLogs] = useState<AiDecisionAuditLog[]>([]);
   const [sortByPriority, setSortByPriority] = useState(false);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [operationalSummary, setOperationalSummary] = useState<CoordinatorOperationalSummary | null>(null);
@@ -106,7 +108,7 @@ export default function CoordinatorDashboard() {
 
     const fetchData = async () => {
       try {
-        const [requestsRes, volunteersRes, summaryRes] = await Promise.all([
+        const [requestsRes, volunteersRes, summaryRes, auditLogsRes] = await Promise.all([
           axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
             signal: controller.signal,
           }),
@@ -116,11 +118,15 @@ export default function CoordinatorDashboard() {
           axiosClient.get<CoordinatorOperationalSummary>('/coordinator/operational-summary', {
             signal: controller.signal,
           }),
+          axiosClient.get<{ auditLogs: AiDecisionAuditLog[] }>('/AiDecisionAuditLogs', {
+            signal: controller.signal,
+          }),
         ]);
 
         setRequests(requestsRes.data);
         setVolunteers(volunteersRes.data);
         setOperationalSummary(summaryRes.data);
+        setAiDecisionAuditLogs(auditLogsRes.data.auditLogs);
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;
@@ -192,6 +198,27 @@ export default function CoordinatorDashboard() {
       setIsDispatching(false);
     }
   };
+
+  const handleAiDecisionReviewed = (updatedLog: AiDecisionAuditLog) => {
+    setAiDecisionAuditLogs((currentLogs) =>
+      currentLogs.map((log) => log.id === updatedLog.id ? updatedLog : log),
+    );
+    if (updatedLog.humanDecision === 'Modified' && updatedLog.finalDecisionValue) {
+      const severity = normalizeSeverity(updatedLog.finalDecisionValue);
+      setRequests((currentRequests) =>
+        currentRequests.map((request) =>
+          request.id === updatedLog.assistanceRequestId ? { ...request, severity } : request,
+        ),
+      );
+    }
+  };
+
+  const pendingAiLogByRequest = new Map<string, AiDecisionAuditLog>();
+  for (const log of aiDecisionAuditLogs) {
+    if (log.humanDecision === 'Pending' && !pendingAiLogByRequest.has(log.assistanceRequestId)) {
+      pendingAiLogByRequest.set(log.assistanceRequestId, log);
+    }
+  }
 
   const generateBriefing = async () => {
     setIsBriefingLoading(true);
@@ -549,7 +576,9 @@ export default function CoordinatorDashboard() {
                             <td colSpan={7} className="p-4 text-center text-slate-500">No requests available.</td>
                           </tr>
                         ) : (
-                          sortedRequests.map((req) => (
+                          sortedRequests.map((req) => {
+                            const pendingAiLog = pendingAiLogByRequest.get(req.id);
+                            return (
                             <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
                               <td className="p-3 font-medium">#{req.id}</td>
                               <td className="p-3 font-semibold text-slate-900">{req.title}</td>
@@ -562,6 +591,12 @@ export default function CoordinatorDashboard() {
                                 }`}>
                                   {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
                                 </span>
+                                {pendingAiLog && (
+                                  <AiDecisionReviewControl
+                                    auditLog={pendingAiLog}
+                                    onReviewed={handleAiDecisionReviewed}
+                                  />
+                                )}
                               </td>
                               <td className="p-3">
                                 <div className="flex flex-col items-start gap-1">
@@ -594,7 +629,8 @@ export default function CoordinatorDashboard() {
                                 </button>
                               </td>
                             </tr>
-                          ))
+                            );
+                          })
                         )}
                       </tbody>
                     </table>

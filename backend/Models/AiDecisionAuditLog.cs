@@ -12,5 +12,15 @@ public class AiDecisionAuditLog
 
     public bool HumanOverrideApplied { get; set; }
 
+    public string HumanDecision { get; set; } = "Pending";
+
+    public string? FinalDecisionValue { get; set; }
+
+    public string? DecisionNotes { get; set; }
+
+    public DateTime? DecidedAt { get; set; }
+
+    public string? DecidedBy { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
