@@ -122,7 +122,13 @@ public class CrisisClassificationService : ICrisisClassificationService
                 $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
 
             using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var response = await _httpClient.PostAsync(endpoint, content, timeout.Token);
+            using var response = await TransientRetry.ExecuteHttpAsync(
+                attemptToken =>
+                {
+                    var attemptContent = new StringContent(payload, Encoding.UTF8, "application/json");
+                    return _httpClient.PostAsync(endpoint, attemptContent, attemptToken);
+                },
+                timeout.Token);
             response.EnsureSuccessStatusCode();
 
             await using var responseStream = await response.Content.ReadAsStreamAsync(timeout.Token);
