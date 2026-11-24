@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import axiosClient from '../api/axiosClient';
 import Sidebar from './Sidebar';
@@ -119,48 +119,50 @@ export default function CoordinatorDashboard() {
   const [mergeTargetId, setMergeTargetId] = useState('');
   const [caseActionError, setCaseActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     if (!token) {
-      return () => controller.abort();
+      return;
     }
 
-    const fetchData = async () => {
-      try {
-        const [requestsRes, volunteersRes, summaryRes, auditLogsRes] = await Promise.all([
-          axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
-            signal: controller.signal,
-          }),
-          axiosClient.get<Volunteer[]>('/volunteers', {
-            signal: controller.signal,
-          }).catch(() => ({ data: [] as Volunteer[] })),
-          axiosClient.get<CoordinatorOperationalSummary>('/coordinator/operational-summary', {
-            signal: controller.signal,
-          }),
-          axiosClient.get<{ auditLogs: AiDecisionAuditLog[] }>('/AiDecisionAuditLogs', {
-            signal: controller.signal,
-          }),
-        ]);
+    try {
+      const [requestsRes, volunteersRes, summaryRes, auditLogsRes] = await Promise.all([
+        axiosClient.get<AssistanceRequest[]>('/assistancerequests', { signal }),
+        axiosClient.get<Volunteer[]>('/volunteers', { signal })
+          .catch(() => ({ data: [] as Volunteer[] })),
+        axiosClient.get<CoordinatorOperationalSummary>('/coordinator/operational-summary', { signal }),
+        axiosClient.get<{ auditLogs: AiDecisionAuditLog[] }>('/AiDecisionAuditLogs', { signal }),
+      ]);
 
-        setRequests(requestsRes.data);
-        setVolunteers(volunteersRes.data);
-        setOperationalSummary(summaryRes.data);
-        setAiDecisionAuditLogs(auditLogsRes.data.auditLogs);
-      } catch (error: unknown) {
-        if (axios.isCancel(error)) {
-          return;
-        }
-
-        setErrorMessage('Unable to load coordinator operations. Please try again.');
-      } finally {
+      setRequests(requestsRes.data);
+      setVolunteers(volunteersRes.data);
+      setOperationalSummary(summaryRes.data);
+      setAiDecisionAuditLogs(auditLogsRes.data.auditLogs);
+      setErrorMessage(null);
+    } catch (error: unknown) {
+      if (axios.isCancel(error)) {
+        return;
+      }
+      setErrorMessage('Unable to load coordinator operations. Please try again.');
+    } finally {
+      if (!signal || !signal.aborted) {
         setIsLoading(false);
       }
-    };
-
-    void fetchData();
-    return () => controller.abort();
+    }
   }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchData(controller.signal);
+    return () => controller.abort();
+  }, [fetchData]);
+
+  useEffect(() => {
+    const handleRequestUpdate = () => {
+      void fetchData();
+    };
+    window.addEventListener('ha:request-updated', handleRequestUpdate);
+    return () => window.removeEventListener('ha:request-updated', handleRequestUpdate);
+  }, [fetchData]);
 
   const handleOpenDispatchModal = (request: AssistanceRequest) => {
     setSelectedRequest(request);

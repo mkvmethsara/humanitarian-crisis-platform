@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
 import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
@@ -7,6 +7,7 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import { normalizeRequestStatus } from '../utils/requestStatus';
 import axiosClient from '../api/axiosClient';
+import { useSignalR } from '../hooks/useSignalR';
 import {
   initialMapLayerVisibility,
   MapLayerToggles,
@@ -177,6 +178,7 @@ function FitToMarkers({ points }: { points: [number, number][] }) {
 
 export default function Overview() {
   const navigate = useNavigate();
+  useSignalR();
   const [activeTab, setActiveTab] = useState<'ALL' | Status>('ALL');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
@@ -187,32 +189,43 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    const fetchRequests = async () => {
-      try {
+  const fetchRequests = useCallback(async (signal?: AbortSignal, silent = false) => {
+    try {
+      if (!silent) {
         setLoading(true);
         setErrorMessage(null);
-        const response = await axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
-          signal: controller.signal,
-        });
-        setRequests(response.data);
-      } catch (error: unknown) {
-        if ((error as { code?: string }).code === 'ERR_CANCELED') {
-          return;
-        }
-        setErrorMessage('Unable to load live assistance requests. Please try again.');
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
       }
-    };
-
-    void fetchRequests();
-    return () => controller.abort();
+      const response = await axiosClient.get<AssistanceRequest[]>('/assistancerequests', {
+        signal,
+      });
+      setRequests(response.data);
+    } catch (error: unknown) {
+      if ((error as { code?: string }).code === 'ERR_CANCELED') {
+        return;
+      }
+      if (!silent) {
+        setErrorMessage('Unable to load live assistance requests. Please try again.');
+      }
+    } finally {
+      if (!silent && (!signal || !signal.aborted)) {
+        setLoading(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchRequests(controller.signal);
+    return () => controller.abort();
+  }, [fetchRequests]);
+
+  useEffect(() => {
+    const handleRequestUpdate = () => {
+      void fetchRequests(undefined, true);
+    };
+    window.addEventListener('ha:request-updated', handleRequestUpdate);
+    return () => window.removeEventListener('ha:request-updated', handleRequestUpdate);
+  }, [fetchRequests]);
 
   useEffect(() => {
     const controller = new AbortController();

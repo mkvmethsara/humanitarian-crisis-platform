@@ -13,6 +13,7 @@ import { normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { useSignalR } from '../hooks/useSignalR';
 import '../context/useTheme';
 import {
   initialMapLayerVisibility,
@@ -263,6 +264,46 @@ const formatCoordinates = ([lat, lng]: [number, number]) =>
 
 const formatRequestId = (id: string) => `REQ-${id}`;
 const assignedRouteKey = (requestId: string) => `assigned:${requestId}`;
+const parseUtcTimestamp = (timestamp?: string | null): Date | null => {
+  if (!timestamp) return null;
+  const trimmed = timestamp.trim();
+  if (!trimmed) return null;
+
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const normalized = /^\d{4}-\d{2}-\d{2}T/.test(trimmed) && !hasTimezone
+    ? `${trimmed}Z`
+    : trimmed;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const formatLocalTimestamp = (timestamp?: string | null) => {
+  const date = parseUtcTimestamp(timestamp);
+  if (!date) return 'Timestamp unavailable';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+};
+
+const formatRelativeTimestamp = (timestamp?: string | null) => {
+  const date = parseUtcTimestamp(timestamp);
+  if (!date) return 'Unknown';
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (elapsedSeconds < 60) return 'just now';
+  const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours}h ago`;
+  const elapsedDays = Math.floor(elapsedHours / 24);
+  if (elapsedDays < 30) return `${elapsedDays}d ago`;
+  const elapsedMonths = Math.floor(elapsedDays / 30);
+  if (elapsedMonths < 12) return `${elapsedMonths}mo ago`;
+  return `${Math.floor(elapsedMonths / 12)}y ago`;
+};
 const recommendedVolunteerRouteKey = (requestId: string, volunteerId: number) =>
   `recommended-volunteer:${requestId}:${volunteerId}`;
 const recommendedShelterRouteKey = (requestId: string, shelterId: number) =>
@@ -279,6 +320,7 @@ function RouteSummary({ route }: { route: CalculatedRoute }) {
 
 export default function RequestsDashboard() {
   const { userRole, userId } = useAuth();
+  useSignalR();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
@@ -292,7 +334,10 @@ export default function RequestsDashboard() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [timelineRequest, setTimelineRequest] = useState<{ id: string; title: string } | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
-  const [sortByPriority, setSortByPriority] = useState(false);
+  type PriorityQueueSort = 'priority' | 'latest' | 'oldest' | 'severity';
+  type RecentLogSort = 'default' | 'latest' | 'oldest' | 'priority' | 'severity';
+  const [priorityQueueSort, setPriorityQueueSort] = useState<PriorityQueueSort>('priority');
+  const [recentLogSort, setRecentLogSort] = useState<RecentLogSort>('default');
   type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
   const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('all');
   const [escalateRequest, setEscalateRequest] = useState<AssistanceRequest | null>(null);
@@ -401,6 +446,14 @@ export default function RequestsDashboard() {
     const controller = new AbortController();
     void fetchRequests(controller.signal);
     return () => controller.abort();
+  }, [fetchRequests]);
+
+  useEffect(() => {
+    const handleRequestUpdate = () => {
+      void fetchRequests();
+    };
+    window.addEventListener('ha:request-updated', handleRequestUpdate);
+    return () => window.removeEventListener('ha:request-updated', handleRequestUpdate);
   }, [fetchRequests]);
 
   useEffect(() => {
@@ -928,8 +981,23 @@ export default function RequestsDashboard() {
   );
 
   const priorityQueue = useMemo(
-    () => [...activeRequests].sort((a, b) => getNumericSeverity(b.severity) - getNumericSeverity(a.severity) || a.id.localeCompare(b.id)).slice(0, 6),
-    [activeRequests],
+    () => [...activeRequests].sort((a, b) => {
+      if (priorityQueueSort === 'latest') {
+        return (parseUtcTimestamp(b.createdAt)?.getTime() ?? 0) - (parseUtcTimestamp(a.createdAt)?.getTime() ?? 0);
+      }
+      if (priorityQueueSort === 'oldest') {
+        return (parseUtcTimestamp(a.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER) -
+          (parseUtcTimestamp(b.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER);
+      }
+      if (priorityQueueSort === 'severity') {
+        return getNumericSeverity(b.severity) - getNumericSeverity(a.severity) ||
+          (parseUtcTimestamp(b.createdAt)?.getTime() ?? 0) - (parseUtcTimestamp(a.createdAt)?.getTime() ?? 0);
+      }
+      return (b.priorityScore ?? 0) - (a.priorityScore ?? 0) ||
+        getNumericSeverity(b.severity) - getNumericSeverity(a.severity) ||
+        a.id.localeCompare(b.id);
+    }).slice(0, 6),
+    [activeRequests, priorityQueueSort],
   );
 
   const filteredRequests =
@@ -965,9 +1033,22 @@ export default function RequestsDashboard() {
             !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status))
           : !isAssignedTask(request))
     : caseFilteredRequests;
-  const displayedRequests = sortByPriority
-    ? [...baseDisplayedRequests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
-    : baseDisplayedRequests;
+  const displayedRequests = [...baseDisplayedRequests].sort((a, b) => {
+    if (recentLogSort === 'latest') {
+      return (parseUtcTimestamp(b.createdAt)?.getTime() ?? 0) - (parseUtcTimestamp(a.createdAt)?.getTime() ?? 0);
+    }
+    if (recentLogSort === 'oldest') {
+      return (parseUtcTimestamp(a.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER) -
+        (parseUtcTimestamp(b.createdAt)?.getTime() ?? Number.MAX_SAFE_INTEGER);
+    }
+    if (recentLogSort === 'priority') {
+      return (b.priorityScore ?? 0) - (a.priorityScore ?? 0);
+    }
+    if (recentLogSort === 'severity') {
+      return getNumericSeverity(b.severity) - getNumericSeverity(a.severity);
+    }
+    return 0;
+  });
 
   const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
   const selectedAssignedVolunteer = selectedRequest
@@ -1560,8 +1641,19 @@ export default function RequestsDashboard() {
 
                 {!isFieldVolunteer && (
                   <section aria-labelledby="queue-heading" className={`${panelClass} flex flex-col overflow-hidden`}>
-                    <div className="ha-bb px-6 py-4">
+                    <div className="ha-bb flex items-center justify-between gap-3 px-6 py-4">
                       <h2 id="queue-heading" className="tx-head text-[15px] font-semibold">Priority Queue</h2>
+                      <select
+                        aria-label="Sort priority queue"
+                        value={priorityQueueSort}
+                        onChange={(event) => setPriorityQueueSort(event.target.value as PriorityQueueSort)}
+                        className="btn-ghost max-w-[190px] rounded-lg px-2.5 py-1.5 text-[11px] font-medium outline-none"
+                      >
+                        <option value="priority">Priority Score (High → Low)</option>
+                        <option value="latest">Latest First</option>
+                        <option value="oldest">Oldest First</option>
+                        <option value="severity">Severity (Critical → Low)</option>
+                      </select>
                     </div>
                     <ul className="flex-1 ha-divide overflow-y-auto">
                       {priorityQueue.map((request) => {
@@ -1586,6 +1678,17 @@ export default function RequestsDashboard() {
                                 <span className="mt-1 block font-mono text-[10px] uppercase tracking-wider tx-muted">
                                   {formatRequestId(request.id)} · {request.crisisType}
                                 </span>
+                                {request.createdAt && (
+                                  <span
+                                    title={`Submitted ${formatLocalTimestamp(request.createdAt)}`}
+                                    className="mt-1 flex items-center gap-1 text-[10px] tx-muted"
+                                  >
+                                    <svg className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6l4 2m6-2a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z"/>
+                                    </svg>
+                                    <span>{formatRelativeTimestamp(request.createdAt)} · {formatLocalTimestamp(request.createdAt)}</span>
+                                  </span>
+                                )}
                                 <span className="mt-1 flex flex-wrap gap-1">
                                   {request.isEscalated && <span title={request.escalationReason ?? 'Escalated case'} className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold">ESCALATED</span>}
                                   {request.createdAt && isUnresolvedCase(request) && Date.now() - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS && <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[9px] font-bold">OVERDUE</span>}
@@ -1676,12 +1779,15 @@ export default function RequestsDashboard() {
                       <label className="text-xs tx-muted">
                         <span className="mr-2">Sort</span>
                         <select
-                          value={sortByPriority ? 'priority' : 'default'}
-                          onChange={(event) => setSortByPriority(event.target.value === 'priority')}
+                          value={recentLogSort}
+                          onChange={(event) => setRecentLogSort(event.target.value as RecentLogSort)}
                           className="btn-ghost rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none"
                         >
                           <option value="default">Default</option>
-                          <option value="priority">Highest priority score</option>
+                          <option value="latest">Latest First</option>
+                          <option value="oldest">Oldest First</option>
+                          <option value="priority">Highest Priority</option>
+                          <option value="severity">Severity</option>
                         </select>
                       </label>
                       <div role="group" aria-label="Filter by severity" className="flex flex-wrap gap-1 rounded-full bg-[var(--tab-track)] p-1">
@@ -1769,6 +1875,7 @@ export default function RequestsDashboard() {
                     <thead className="ha-bb ha-thead">
                       <tr>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Request</th>
+                        <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Submitted</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Severity</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Priority</th>
                         <th scope="col" className="px-6 py-3 text-xs font-medium tx-muted">Location</th>
@@ -1864,6 +1971,23 @@ export default function RequestsDashboard() {
                                   )}
                                   <span>View Evidence{request.evidenceFileName ? `: ${request.evidenceFileName}` : ''}</span>
                                 </a>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {request.createdAt ? (
+                                <span
+                                  title={`Submitted ${formatLocalTimestamp(request.createdAt)} (${parseUtcTimestamp(request.createdAt)?.toISOString() ?? 'Invalid timestamp'})`}
+                                  className="block"
+                                >
+                                  <span className="block text-xs font-medium tx-head">
+                                    {formatRelativeTimestamp(request.createdAt)}
+                                  </span>
+                                  <span className="mt-1 block text-[10px] tx-muted">
+                                    {formatLocalTimestamp(request.createdAt)}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] tx-faint">Unknown</span>
                               )}
                             </td>
                             <td className="px-6 py-4">

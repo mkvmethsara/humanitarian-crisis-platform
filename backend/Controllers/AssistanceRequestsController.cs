@@ -8,10 +8,12 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
+using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace HumanitarianPlatform.API.Controllers;
@@ -30,6 +32,7 @@ public class AssistanceRequestsController : ControllerBase
     private readonly ICrisisClassificationService _classificationService;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly IAnomalyDetectionService _anomalyDetectionService;
+    private readonly IHubContext<CrisisHub> _hubContext;
 
     private readonly IWebHostEnvironment _environment;
     private readonly IConfiguration _configuration;
@@ -39,6 +42,7 @@ public class AssistanceRequestsController : ControllerBase
         ICrisisClassificationService classificationService,
         INotificationDispatcher notificationDispatcher,
         IAnomalyDetectionService anomalyDetectionService,
+        IHubContext<CrisisHub> hubContext,
         IWebHostEnvironment environment,
         IConfiguration configuration)
     {
@@ -46,6 +50,7 @@ public class AssistanceRequestsController : ControllerBase
         _classificationService = classificationService;
         _notificationDispatcher = notificationDispatcher;
         _anomalyDetectionService = anomalyDetectionService;
+        _hubContext = hubContext;
 
         _environment = environment;
         _configuration = configuration;
@@ -209,6 +214,7 @@ public class AssistanceRequestsController : ControllerBase
                 string.Empty,
                 request.Id,
                 Language: request.PreferredLanguage,
+                TargetRole: "Coordinator",
                 Recipients:
                 [
                     new NotificationRecipient(
@@ -216,6 +222,26 @@ public class AssistanceRequestsController : ControllerBase
                         requester?.Email,
                         request.ContactNumber)
                 ]),
+            cancellationToken);
+
+        await BroadcastToCoordinatorsAsync("ReceiveNotification",
+            new
+            {
+            title = "New assistance request",
+            message = $"{request.Title} ({request.Severity})",
+            category = "StatusUpdate",
+            relatedEntityId = (int?)null,
+            isRead = false,
+            createdAt = DateTime.UtcNow
+            },
+            cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "Coordinator",
+            request.Id,
+            "Created",
+            request.Severity.ToString(),
+            request.Status.ToString(),
+            request.Title,
             cancellationToken);
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
@@ -451,6 +477,23 @@ public class AssistanceRequestsController : ControllerBase
                 SignalREventName: "ReceiveNotification"),
             cancellationToken);
 
+        await BroadcastRequestUpdateAsync(
+            "Coordinator",
+            request.Id,
+            "Dispatched",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "FieldVolunteer",
+            request.Id,
+            "Dispatched",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
 
@@ -554,6 +597,22 @@ public class AssistanceRequestsController : ControllerBase
         });
 
         await _context.SaveChangesAsync(cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "Coordinator",
+            request.Id,
+            "Accepted",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "FieldVolunteer",
+            request.Id,
+            "Accepted",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
         return Ok(request);
     }
 
@@ -625,6 +684,22 @@ public class AssistanceRequestsController : ControllerBase
         });
 
         await _context.SaveChangesAsync(cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "Coordinator",
+            request.Id,
+            "Declined",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "FieldVolunteer",
+            request.Id,
+            "Declined",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
         return Ok(request);
     }
 
@@ -762,6 +837,23 @@ public class AssistanceRequestsController : ControllerBase
 
         await _context.SaveChangesAsync(cancellationToken);
 
+        await BroadcastRequestUpdateAsync(
+            "Coordinator",
+            request.Id,
+            "StatusChanged",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+        await BroadcastRequestUpdateAsync(
+            "FieldVolunteer",
+            request.Id,
+            "StatusChanged",
+            null,
+            request.Status.ToString(),
+            null,
+            cancellationToken);
+
         await _notificationDispatcher.DispatchAsync(
             new NotificationDispatchRequest(
                 "RequestStatusChanged",
@@ -780,6 +872,39 @@ public class AssistanceRequestsController : ControllerBase
             cancellationToken);
 
         return Ok(request);
+    }
+
+    private async Task BroadcastRequestUpdateAsync(
+        string group,
+        Guid requestId,
+        string action,
+        string? severity,
+        string status,
+        string? title,
+        CancellationToken cancellationToken)
+    {
+        await _hubContext.Clients.Group(group).SendAsync(
+            "ReceiveRequestUpdate",
+            new
+            {
+                requestId,
+                action,
+                severity,
+                status,
+                title
+            },
+            cancellationToken);
+    }
+
+    private async Task BroadcastToCoordinatorsAsync(
+        string eventName,
+        object payload,
+        CancellationToken cancellationToken)
+    {
+        await _hubContext.Clients.Group("Coordinator").SendAsync(
+            eventName,
+            payload,
+            cancellationToken);
     }
 
     private bool TryReadStatusUpdate(
@@ -943,6 +1068,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Coordinator, FieldVolunteer, ShelterManager")]
     public async Task<ActionResult<IEnumerable<JsonObject>>> GetRequests(
         [FromQuery] string? filter,
         CancellationToken cancellationToken)
@@ -987,6 +1113,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Roles = "Coordinator, FieldVolunteer, ShelterManager")]
     public async Task<ActionResult> GetRequestById(Guid id, CancellationToken cancellationToken)
     {
         var request = await _context.AssistanceRequests
