@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import axios from 'axios';
+import { useCallback, useEffect, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
@@ -20,15 +19,6 @@ interface Volunteer {
   longitude: number;
 }
 
-interface VolunteerFormData {
-  FullName: string;
-  ContactNumber: string;
-  Skills: string;
-  IsAvailable: boolean;
-  Latitude: string;
-  Longitude: string;
-}
-
 interface CriticalRequest {
   severity: number;
 }
@@ -47,24 +37,12 @@ interface VolunteerActivity {
   }[];
 }
 
-const initialFormData: VolunteerFormData = {
-  FullName: '',
-  ContactNumber: '',
-  Skills: '',
-  IsAvailable: true,
-  Latitude: '',
-  Longitude: '',
-};
-
 const volunteersEndpoint = '/volunteers';
 
 export default function VolunteerDashboard() {
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
-  const [formData, setFormData] = useState<VolunteerFormData>(initialFormData);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
   const [isVerifyingId, setIsVerifyingId] = useState<number | null>(null);
@@ -106,14 +84,6 @@ export default function VolunteerDashboard() {
 
     void fetchCriticalRequests();
   }, []);
-
-  const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const { name, type, value, checked } = event.target;
-    setFormData((previous) => ({
-      ...previous,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
-  };
 
   const handleViewDetails = (volunteer: Volunteer) => {
     setSelectedVolunteer(volunteer);
@@ -166,51 +136,6 @@ export default function VolunteerDashboard() {
     }
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSubmitMessage(null);
-
-    const token = localStorage.getItem('jwt');
-    if (!token) {
-      setSubmitMessage('You must be logged in to register a volunteer.');
-      return;
-    }
-
-    setIsSubmitting(true);
-
-    try {
-      const response = await axiosClient.post<Volunteer>(
-        volunteersEndpoint,
-        {
-          FullName: formData.FullName.trim(),
-          ContactNumber: formData.ContactNumber.trim(),
-          Skills: formData.Skills.trim(),
-          IsAvailable: formData.IsAvailable,
-          Latitude: Number(formData.Latitude),
-          Longitude: Number(formData.Longitude),
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      setVolunteers((previous) => [...previous, response.data]);
-      setFormData(initialFormData);
-      setSubmitMessage('Volunteer registered successfully.');
-    } catch (error: unknown) {
-      console.error('Unable to register volunteer:', error);
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
-        setSubmitMessage('Your session has expired. Please log in again to register a volunteer.');
-      } else {
-        setSubmitMessage('Unable to register volunteer. Please check the form and try again.');
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const totalVolunteers = volunteers.length;
   const availableNow = volunteers.filter((v) => v.isAvailable).length;
   const currentlyAssigned = totalVolunteers - availableNow;
@@ -234,8 +159,76 @@ export default function VolunteerDashboard() {
   };
 
   return (
-    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+    <div className="ha-page volunteer-command-center flex h-screen overflow-hidden font-sans antialiased">
       <style>{`
+        .volunteer-command-center {
+          --primary: #10b981;
+          --primary-hover: #059669;
+          --primary-soft: rgba(16, 185, 129, 0.12);
+        }
+        :root[data-theme="light"] .volunteer-command-center {
+          --page: linear-gradient(135deg, #f8fafc 0%, #eefbf7 58%, #f1f5f9 100%);
+          --surface: rgba(255, 255, 255, 0.96);
+          --surface-2: #f1f7f5;
+          --line: rgba(13, 148, 136, 0.16);
+          --line-soft: rgba(148, 163, 184, 0.18);
+          --line-btn: rgba(148, 163, 184, 0.38);
+          --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+        }
+        :root[data-theme="dark"] .volunteer-command-center {
+          --page: #060d14;
+          --header-bg: rgba(6, 13, 20, 0.88);
+          --surface: #0b141e;
+          --surface-2: #101a25;
+          --line: rgba(52, 211, 153, 0.12);
+          --line-soft: rgba(148, 163, 184, 0.09);
+          --line-btn: rgba(52, 211, 153, 0.16);
+          --shadow: 0 18px 44px rgba(2, 44, 44, 0.2), 0 0 0 1px rgba(52, 211, 153, 0.025);
+        }
+        .volunteer-command-center {
+          background:
+            radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.075), transparent 26rem),
+            radial-gradient(circle at 8% 82%, rgba(20, 184, 166, 0.05), transparent 22rem),
+            var(--page);
+        }
+        .volunteer-command-center .ha-header {
+          border-bottom-color: var(--line);
+        }
+        .volunteer-command-center .ha-card {
+          background: var(--surface);
+          border-color: var(--line);
+          box-shadow: var(--shadow);
+        }
+        .volunteer-command-center .ha-row:hover {
+          background: rgba(16, 185, 129, 0.035);
+        }
+        .volunteer-command-center .ha-thead {
+          background: var(--surface-2);
+        }
+        .volunteer-command-center .btn-ghost,
+        .volunteer-command-center button[class*="rounded-lg"] {
+          transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+        }
+        .volunteer-command-center button.bg-\[var\(--primary\)\] {
+          border-radius: 9999px;
+          background: linear-gradient(90deg, #059669, #10b981);
+          color: #07111a;
+          box-shadow: 0 10px 24px rgba(16, 185, 129, 0.18);
+        }
+        .volunteer-command-center button.bg-\[var\(--primary\)\]:hover {
+          background: linear-gradient(90deg, #10b981, #34d399);
+          box-shadow: 0 12px 28px rgba(52, 211, 153, 0.25);
+        }
+        .volunteer-command-center input,
+        .volunteer-command-center select {
+          border-radius: 0.75rem;
+        }
+        .volunteer-command-center input:focus,
+        .volunteer-command-center select:focus {
+          border-color: rgba(52, 211, 153, 0.78) !important;
+          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+          outline: none;
+        }
         .volunteers-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
         .volunteers-map .leaflet-tile-pane { filter: grayscale(0.2) saturate(0.8); }
         :root[data-theme="dark"] .volunteers-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6); }
@@ -279,8 +272,6 @@ export default function VolunteerDashboard() {
       <Sidebar activeTab="volunteers" criticalRequestsCount={criticalRequestsCount} />
 
       <main className="relative flex flex-1 flex-col overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
-        
         {/* Identical Header Structure */}
         <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
           <div className="tx-muted text-[13px]">
@@ -318,15 +309,6 @@ export default function VolunteerDashboard() {
                     {availableNow} field ready
                   </div>
                 )}
-                <button
-                  onClick={() => document.getElementById('register-volunteer-form')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="flex items-center rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
-                >
-                  <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                  </svg>
-                  Register Volunteer
-                </button>
               </div>
             </div>
 
@@ -628,167 +610,6 @@ export default function VolunteerDashboard() {
                 </div>
               </div>
             )}
-
-            <div id="register-volunteer-form" className="ha-card rounded-2xl p-8 shadow-sm">
-              <div className="mb-6 flex items-start justify-between ha-bb pb-5">
-                <div>
-                  <h2 className="text-[15px] font-semibold tx-head">Register Personnel Profile</h2>
-                  <p className="text-xs tx-muted mt-1">
-                    Submit verified emergency response personnel into the central operations database.
-                  </p>
-                </div>
-              </div>
-
-              {submitMessage && (
-                <div
-                  className={`p-4 mb-6 rounded-xl border-l-4 text-sm font-medium tx-head ${
-                    submitMessage.includes('expired') || submitMessage.includes('Unable')
-                      ? 'border-l-red-500 bg-[var(--tile-red-bg)]'
-                      : 'border-l-emerald-500 bg-[var(--tile-green-bg)]'
-                  }`}
-                >
-                  {submitMessage}
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div>
-                    <label htmlFor="FullName" className="block text-xs font-medium tx-strong mb-1.5">
-                      Full Name <span className="text-[var(--primary)]">*</span>
-                    </label>
-                    <input
-                      id="FullName"
-                      name="FullName"
-                      type="text"
-                      required
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                      placeholder="e.g. Dinuka Perera"
-                      value={formData.FullName}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="ContactNumber" className="block text-xs font-medium tx-strong mb-1.5">
-                      Contact Number <span className="text-[var(--primary)]">*</span>
-                    </label>
-                    <input
-                      id="ContactNumber"
-                      name="ContactNumber"
-                      type="tel"
-                      required
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                      placeholder="e.g. 07X XXX XXXX"
-                      value={formData.ContactNumber}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label htmlFor="Skills" className="block text-xs font-medium tx-strong mb-1.5">
-                      Specialized Skills (Comma separated) <span className="text-[var(--primary)]">*</span>
-                    </label>
-                    <input
-                      id="Skills"
-                      name="Skills"
-                      type="text"
-                      required
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                      placeholder="e.g. Medical, Rescue, Logistics, Water Safety"
-                      value={formData.Skills}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="Latitude" className="block text-xs font-medium tx-strong mb-1.5">
-                      Operational Latitude <span className="text-[var(--primary)]">*</span>
-                    </label>
-                    <input
-                      id="Latitude"
-                      name="Latitude"
-                      type="number"
-                      step="any"
-                      required
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                      placeholder="6.9271"
-                      value={formData.Latitude}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="Longitude" className="block text-xs font-medium tx-strong mb-1.5">
-                      Operational Longitude <span className="text-[var(--primary)]">*</span>
-                    </label>
-                    <input
-                      id="Longitude"
-                      name="Longitude"
-                      type="number"
-                      step="any"
-                      required
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                      placeholder="79.8612"
-                      value={formData.Longitude}
-                      onChange={handleInputChange}
-                    />
-                  </div>
-
-                  <div className="flex items-center rounded-lg ha-card p-4 md:col-span-2">
-                    <label className="flex items-center cursor-pointer select-none">
-                      <div className="relative">
-                        <input
-                          name="IsAvailable"
-                          type="checkbox"
-                          className="sr-only"
-                          checked={formData.IsAvailable}
-                          onChange={handleInputChange}
-                        />
-                        <div
-                          className={`w-9 h-5 rounded-full transition-colors ${
-                            formData.IsAvailable ? 'bg-emerald-500' : 'bg-[var(--line-btn)]'
-                          }`}
-                        />
-                        <div
-                          className={`absolute left-0.5 top-0.5 bg-white w-4 h-4 rounded-full transition-transform shadow-sm ${
-                            formData.IsAvailable ? 'transform translate-x-4' : ''
-                          }`}
-                        />
-                      </div>
-                      <div className="ml-4">
-                        <span className="text-sm font-medium tx-head">
-                          Immediate Deployment Availability
-                        </span>
-                        <p className="text-xs tx-muted mt-0.5">
-                          Sets operational status to standby for field assignments.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end space-x-4 ha-bt pt-5">
-                  <button
-                    type="button"
-                    onClick={() => setFormData(initialFormData)}
-                    className="px-4 py-2 text-sm font-medium tx-muted hover:text-[var(--tx-head)] transition-colors"
-                  >
-                    Clear Fields
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="flex items-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50"
-                  >
-                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                    </svg>
-                    {isSubmitting ? 'Registering...' : 'Register Personnel'}
-                  </button>
-                </div>
-              </form>
-            </div>
 
           </div>
         </div>
