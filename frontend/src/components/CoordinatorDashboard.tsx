@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import SeverityBar from './SeverityBar';
 import StatPanel from './StatPanel';
 import ThemeToggle from './ThemeToggle';
+import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
 import { Link } from 'react-router-dom';
 import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
 import AiRationalePopover from './AiRationalePopover';
@@ -301,7 +302,7 @@ export default function CoordinatorDashboard() {
     }
   };
 
-  const criticalRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 3).length;
+  const criticalRequestsCount = countUnresolvedCriticalRequests(requests);
   const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
   const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
   const hasCritical = criticalRequestsCount > 0;

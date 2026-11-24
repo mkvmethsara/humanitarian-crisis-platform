@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
+import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 
 interface SidebarProps {
@@ -127,10 +128,11 @@ const baseLinkClass = 'ha-sb-link flex items-center px-3.5 py-2.5 rounded-xl tex
 const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200';
 const defaultWorkspaceName = 'Western Province Floods';
 
-export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: SidebarProps) {
+export default function Sidebar({ activeTab, criticalRequestsCount }: SidebarProps) {
   const { userRole } = useAuth();
   const [workspaceName, setWorkspaceName] = useState(defaultWorkspaceName);
   const [operationalArea, setOperationalArea] = useState('Coordination workspace');
+  const [fallbackCriticalRequestsCount, setFallbackCriticalRequestsCount] = useState(0);
   const getLinkClass = (tab: string) => (activeTab === tab ? activeLinkClass : baseLinkClass);
 
   useEffect(() => {
@@ -162,6 +164,51 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
     void fetchActiveCrisisEvent();
     return () => controller.abort();
   }, []);
+
+  const canViewRequests = ['Coordinator', 'EmergencyCoordinator', 'IncidentManager', 'FieldVolunteer', 'SystemAdministrator']
+    .some((role) => role.toLowerCase() === userRole.toLowerCase());
+
+  const fetchFallbackCriticalRequests = useCallback(async (signal?: AbortSignal) => {
+    if (criticalRequestsCount !== undefined || !canViewRequests) {
+      return;
+    }
+
+    try {
+      const response = await axiosClient.get<Array<{ severity: number | string; status?: number | string | null }>>(
+        '/assistancerequests',
+        { signal },
+      );
+      setFallbackCriticalRequestsCount(countUnresolvedCriticalRequests(response.data));
+    } catch (error: unknown) {
+      if (!signal?.aborted && !axios.isCancel(error)) {
+        setFallbackCriticalRequestsCount(0);
+      }
+    }
+  }, [canViewRequests, criticalRequestsCount]);
+
+  useEffect(() => {
+    if (criticalRequestsCount !== undefined) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void fetchFallbackCriticalRequests(controller.signal);
+    return () => controller.abort();
+  }, [criticalRequestsCount, fetchFallbackCriticalRequests]);
+
+  useEffect(() => {
+    if (criticalRequestsCount !== undefined) {
+      return;
+    }
+
+    const handleRequestUpdate = () => {
+      void fetchFallbackCriticalRequests();
+    };
+    window.addEventListener('ha:request-updated', handleRequestUpdate);
+    return () => window.removeEventListener('ha:request-updated', handleRequestUpdate);
+  }, [criticalRequestsCount, fetchFallbackCriticalRequests]);
+
+  const requestsBadgeCount = criticalRequestsCount ?? fallbackCriticalRequestsCount;
 
   return (
     <aside className="ha-sb relative w-64 flex flex-col justify-between flex-shrink-0 overflow-hidden z-20">
@@ -206,9 +253,9 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
                 </svg>
                 {item.label}
               </span>
-              {item.label === 'Requests' && criticalRequestsCount > 0 && (
+              {item.label === 'Requests' && requestsBadgeCount > 0 && (
                 <span className="bg-red-500/90 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full shadow-sm shadow-red-500/30">
-                  {criticalRequestsCount}
+                  {requestsBadgeCount}
                 </span>
               )}
             </Link>

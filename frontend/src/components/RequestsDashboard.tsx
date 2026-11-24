@@ -9,7 +9,7 @@ import { RequestStatusBadge } from './RequestStatus';
 import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
 import AiRationalePopover from './AiRationalePopover';
 import CaseTimelineModal from './CaseTimelineModal';
-import { normalizeRequestStatus } from '../utils/requestStatus';
+import { countUnresolvedCriticalRequests, normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
@@ -969,7 +969,7 @@ export default function RequestsDashboard() {
     [requests],
   );
 
-  const criticalRequestsCount = activeRequests.filter((request) => getNumericSeverity(request.severity) === 3).length;
+  const criticalRequestsCount = countUnresolvedCriticalRequests(requests);
 
   const severityCounts = useMemo(
     () =>
