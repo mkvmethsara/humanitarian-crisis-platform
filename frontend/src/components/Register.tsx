@@ -4,7 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 
 const inputClasses =
-  'w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 transition focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20';
+  'w-full rounded-full border border-slate-700/70 bg-slate-950/55 px-4 py-2.5 text-sm font-normal text-slate-100 placeholder-slate-500 transition-all duration-200 focus:border-teal-400/80 focus:bg-slate-950/80 focus:outline-none focus:ring-4 focus:ring-teal-500/15';
+
+const labelClasses = 'block text-xs font-normal text-slate-400 mb-1.5 ml-3';
 
 export default function Register() {
   const navigate = useNavigate();
@@ -75,61 +77,73 @@ export default function Register() {
   };
 
   return (
-    <main className='min-h-screen flex items-center justify-center bg-slate-950 p-4 sm:p-6 font-sans text-slate-100'>
-      <div className='w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl grid grid-cols-1 lg:grid-cols-12'>
-        {/* Left Brand Panel */}
-        <aside className='relative lg:col-span-4 flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-8 sm:p-10 border-b lg:border-b-0 lg:border-r border-slate-800/80'>
-          <div className='relative z-10'>
-            <div className='flex items-center gap-2.5 text-lg font-bold tracking-tight text-white'>
-              <div className='flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600/20 border border-teal-500/30 text-teal-400'>
-                <svg className='h-5 w-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>
-                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='2.2' d='M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' />
-                </svg>
-              </div>
-              Human Aid
-            </div>
+    <main className='relative min-h-screen w-full flex items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 p-0 md:p-6 lg:p-10 font-sans text-slate-100 antialiased selection:bg-teal-500/30 selection:text-teal-200'>
+      {/* Ambient blurred background orbs */}
+      <div aria-hidden='true' className='pointer-events-none fixed inset-0 overflow-hidden'>
+        <div className='absolute -top-20 left-[6%] h-[440px] w-[440px] rounded-full bg-teal-500/30 blur-[110px]' />
+        <div className='absolute top-[18%] right-[8%] h-[380px] w-[380px] rounded-full bg-cyan-500/15 blur-[110px]' />
+        <div className='absolute -bottom-24 right-[10%] h-[480px] w-[480px] rounded-full bg-teal-400/25 blur-[120px]' />
+      </div>
 
-            <div className='mt-8 lg:mt-14'>
-              <h2 className='text-2xl sm:text-3xl font-bold tracking-tight text-white'>
-                Join the response network.
-              </h2>
-              <p className='mt-3 text-sm leading-relaxed text-slate-400'>
-                Create an account to report crises, volunteer in the field, manage shelters, or support relief efforts.
-              </p>
-              <Link
-                to='/'
-                className='mt-6 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-teal-500/50 hover:text-white'
-              >
-                <span aria-hidden='true'>←</span> Back to Crisis Reporting
-              </Link>
+      <div className='relative z-10 w-full max-w-6xl min-h-screen md:min-h-[700px] grid grid-cols-1 lg:grid-cols-12 md:rounded-3xl overflow-hidden md:border md:border-slate-700/60 bg-slate-900/60 backdrop-blur-2xl shadow-2xl shadow-black/60'>
+        {/* Left Brand Panel */}
+        <aside className='relative lg:col-span-5 flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-900/90 via-teal-950/85 to-slate-950/90 px-8 py-10 sm:px-12 lg:px-14 lg:py-14'>
+          {/* Ambient luminous teal glow */}
+          <div className='pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-teal-500/20 blur-3xl' />
+          <div className='pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-teal-400/15 blur-3xl' />
+
+          <div className='relative z-10 flex items-center gap-2.5 text-base font-medium tracking-tight text-white/95'>
+            <div className='flex h-9 w-9 items-center justify-center rounded-full bg-teal-500/15 border border-teal-400/25 text-teal-300 shadow-sm shadow-teal-500/10'>
+              <svg className='h-4 w-4' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>
+                <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='2' d='M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' />
+              </svg>
             </div>
+            <span>Human Aid</span>
           </div>
 
+          <div className='relative z-10 my-12 lg:my-auto max-w-sm'>
+            <h2 className='text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-snug'>
+              Join the response network.
+            </h2>
+            <p className='mt-3 text-sm leading-relaxed text-slate-300/80 font-normal'>
+              Create an account to report crises, volunteer in the field, manage shelters, or support relief efforts.
+            </p>
+            <Link
+              to='/'
+              className='mt-7 inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-500/15 px-5 py-2 text-xs font-medium text-teal-100 backdrop-blur-sm transition-all duration-200 hover:border-teal-400/50 hover:bg-teal-500/25 hover:text-white'
+            >
+              <span aria-hidden='true'>←</span> Back to Crisis Reporting
+            </Link>
+          </div>
+
+          <div className='relative z-10 hidden lg:block h-4' />
+
+          {/* Luminous geometric arcs */}
           <svg
             aria-hidden='true'
-            className='pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 text-teal-500/15'
+            className='pointer-events-none absolute -bottom-32 -left-28 h-[400px] w-[400px] text-teal-400/20'
             viewBox='0 0 200 200'
             fill='none'
           >
-            <circle cx='100' cy='100' r='90' stroke='currentColor' strokeWidth='1.5' />
-            <circle cx='120' cy='120' r='70' stroke='currentColor' strokeWidth='1.5' />
+            <circle cx='100' cy='100' r='90' stroke='currentColor' strokeWidth='0.9' />
+            <circle cx='122' cy='118' r='72' stroke='currentColor' strokeWidth='0.9' />
           </svg>
         </aside>
 
         {/* Right Form Panel */}
-        <section aria-labelledby='register-title' className='lg:col-span-8 p-8 sm:p-10'>
-          <div className='mx-auto w-full max-w-xl'>
-            <h1 id='register-title' className='text-2xl font-bold tracking-tight text-white'>
+        <section aria-labelledby='register-title' className='lg:col-span-7 flex flex-col justify-center bg-slate-900/60 px-7 py-10 sm:px-12 lg:px-16 lg:py-12'>
+          <div className='mx-auto w-full max-w-lg'>
+            <h1 id='register-title' className='text-2xl font-semibold tracking-tight text-slate-100'>
               Create an account
             </h1>
-            <p className='mt-1.5 text-sm text-slate-400'>
+            <p className='mt-1.5 text-sm font-normal text-slate-400'>
               Select your role and enter your details to get started.
             </p>
 
-            <form onSubmit={handleSubmit} className='mt-6 space-y-4'>
+            <form onSubmit={handleSubmit} className='mt-7 space-y-4'>
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                 <div>
-                  <label htmlFor='register-full-name' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                  <label htmlFor='register-full-name' className={labelClasses}>
                     Full Name
                   </label>
                   <input
@@ -144,7 +158,7 @@ export default function Register() {
                 </div>
 
                 <div>
-                  <label htmlFor='register-contact-number' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                  <label htmlFor='register-contact-number' className={labelClasses}>
                     Contact Number
                   </label>
                   <input
@@ -161,7 +175,7 @@ export default function Register() {
 
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                 <div>
-                  <label htmlFor='register-email' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                  <label htmlFor='register-email' className={labelClasses}>
                     Email address
                   </label>
                   <input
@@ -177,7 +191,7 @@ export default function Register() {
                 </div>
 
                 <div>
-                  <label htmlFor='register-password' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                  <label htmlFor='register-password' className={labelClasses}>
                     Password
                   </label>
                   <input
@@ -194,7 +208,7 @@ export default function Register() {
               </div>
 
               <div>
-                <label htmlFor='register-role' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                <label htmlFor='register-role' className={labelClasses}>
                   Role
                 </label>
                 <select
@@ -216,14 +230,14 @@ export default function Register() {
               </div>
 
               {role === 'FieldVolunteer' && (
-                <div className='space-y-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4'>
-                  <p className='text-xs font-semibold uppercase tracking-wider text-teal-400'>
+                <div className='space-y-4 rounded-3xl border border-teal-500/20 bg-slate-950/45 p-5'>
+                  <p className='ml-1 text-xs font-medium uppercase tracking-wider text-teal-400'>
                     Field Volunteer Details
                   </p>
 
                   <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                     <div>
-                      <label htmlFor='register-skills' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                      <label htmlFor='register-skills' className={labelClasses}>
                         Skills
                       </label>
                       <input
@@ -237,7 +251,7 @@ export default function Register() {
                     </div>
 
                     <div>
-                      <label htmlFor='register-certifications' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                      <label htmlFor='register-certifications' className={labelClasses}>
                         Certifications
                       </label>
                       <input
@@ -253,8 +267,8 @@ export default function Register() {
 
                   <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
                     <div>
-                      <label htmlFor='register-latitude' className='block text-xs font-semibold text-slate-300 mb-1.5'>
-                        Base Latitude <span className='font-normal text-slate-500'>(opt.)</span>
+                      <label htmlFor='register-latitude' className={labelClasses}>
+                        Base Latitude <span className='text-slate-500'>(opt.)</span>
                       </label>
                       <input
                         id='register-latitude'
@@ -268,8 +282,8 @@ export default function Register() {
                     </div>
 
                     <div>
-                      <label htmlFor='register-longitude' className='block text-xs font-semibold text-slate-300 mb-1.5'>
-                        Base Longitude <span className='font-normal text-slate-500'>(opt.)</span>
+                      <label htmlFor='register-longitude' className={labelClasses}>
+                        Base Longitude <span className='text-slate-500'>(opt.)</span>
                       </label>
                       <input
                         id='register-longitude'
@@ -283,7 +297,7 @@ export default function Register() {
                     </div>
 
                     <div>
-                      <label htmlFor='register-shift' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                      <label htmlFor='register-shift' className={labelClasses}>
                         Preferred Shift
                       </label>
                       <select
@@ -306,7 +320,7 @@ export default function Register() {
               {errorMessage && (
                 <div
                   role='alert'
-                  className='rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-300'
+                  className='rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-xs font-normal text-red-300'
                 >
                   {errorMessage}
                 </div>
@@ -315,15 +329,15 @@ export default function Register() {
               <button
                 type='submit'
                 disabled={isSubmitting}
-                className='mt-2 w-full rounded-xl bg-teal-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40 disabled:cursor-not-allowed disabled:opacity-60'
+                className='mt-2 w-full rounded-full bg-gradient-to-r from-teal-600 to-teal-500 py-3 text-sm font-medium text-white shadow-lg shadow-teal-500/25 transition-all duration-200 hover:from-teal-500 hover:to-teal-400 hover:shadow-teal-400/30 focus:outline-none focus:ring-2 focus:ring-teal-400/50 disabled:cursor-not-allowed disabled:opacity-60'
               >
                 {isSubmitting ? 'Creating account...' : 'Create account'}
               </button>
             </form>
 
-            <p className='mt-6 text-center text-sm text-slate-400'>
+            <p className='mt-6 text-center text-xs text-slate-400'>
               Already have an account?{' '}
-              <Link to='/login' className='font-semibold text-teal-400 transition hover:text-teal-300'>
+              <Link to='/login' className='font-medium text-teal-400 transition-colors hover:text-teal-300'>
                 Sign in
               </Link>
             </p>
