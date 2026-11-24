@@ -22,7 +22,7 @@ public class CoordinatorController : ControllerBase
     [HttpPut("requests/{id:guid}/dispatch")]
     public async Task<IActionResult> DispatchVolunteer(Guid id, [FromBody] DispatchVolunteerDto dto)
     {
-        if (!Guid.TryParse(dto.VolunteerId.ToString(), out Guid volunteerId))
+        if (!Guid.TryParse(dto.VolunteerId, out var volunteerId) || volunteerId == Guid.Empty)
         {
             return BadRequest("VolunteerId must be a valid GUID.");
         }
@@ -32,6 +32,11 @@ public class CoordinatorController : ControllerBase
         if (request == null)
         {
             return NotFound();
+        }
+
+        if (request.Status is RequestStatus.Resolved or RequestStatus.Closed)
+        {
+            return BadRequest("Resolved or closed requests cannot be dispatched.");
         }
 
         var user = await _context.Users
@@ -53,6 +58,23 @@ public class CoordinatorController : ControllerBase
         if (!isAvailable)
         {
             return BadRequest("Target volunteer is unavailable.");
+        }
+
+        if (request.VolunteerId is Guid previousVolunteerId && previousVolunteerId != volunteerId)
+        {
+            var previousVolunteer = await _context.Volunteers
+                .FirstOrDefaultAsync(candidate => candidate.UserId == previousVolunteerId);
+            var previousUser = await _context.Users
+                .FirstOrDefaultAsync(candidate => candidate.Id == previousVolunteerId);
+            if (previousVolunteer is not null)
+            {
+                previousVolunteer.IsAvailable = true;
+            }
+
+            if (previousUser is not null)
+            {
+                previousUser.IsAvailable = true;
+            }
         }
 
         request.VolunteerId = volunteerId;
@@ -99,13 +121,9 @@ public class CoordinatorController : ControllerBase
                 request.Severity is CrisisSeverity.High or CrisisSeverity.Critical),
             requests.Count(request => request.Status is RequestStatus.Resolved or RequestStatus.Closed));
 
-        var assignments = await _context.AssistanceRequests
-            .AsNoTracking()
+        var assignmentsByVolunteer = requests
             .Where(request => request.VolunteerId.HasValue)
-            .Select(request => new { VolunteerId = request.VolunteerId!.Value, request.Status })
-            .ToListAsync(cancellationToken);
-        var assignmentsByVolunteer = assignments
-            .GroupBy(assignment => assignment.VolunteerId)
+            .GroupBy(request => request.VolunteerId!.Value)
             .ToDictionary(group => group.Key, group => group.ToList());
         var volunteers = await _context.Volunteers
             .AsNoTracking()
