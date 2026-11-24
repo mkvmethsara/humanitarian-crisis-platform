@@ -252,6 +252,22 @@ const parseLocation = (location: string | undefined): [number, number] | null =>
 const getRequestPosition = (request: AssistanceRequest): [number, number] =>
   parseLocation(request.Location ?? request.location) ?? [request.latitude, request.longitude];
 
+const getGoogleMapsDirectionsUrl = (request: AssistanceRequest): string | null => {
+  const [latitude, longitude] = getRequestPosition(request);
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return null;
+  }
+
+  return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}&travelmode=driving`;
+};
+
 const formatCoordinates = ([lat, lng]: [number, number]) =>
   `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
 
@@ -1249,6 +1265,9 @@ export default function RequestsDashboard() {
   };
 
   const getMarkerIcon = (severityNumber: number | string) => getRequestMarkerIcon(severityNumber);
+  const selectedMissionDirectionsUrl = selectedMission
+    ? getGoogleMapsDirectionsUrl(selectedMission)
+    : null;
 
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
@@ -1964,6 +1983,9 @@ export default function RequestsDashboard() {
                             const evidenceUrl = request.evidenceFileUrl
                               ? resolveEvidenceUrl(request.evidenceFileUrl)
                               : null;
+                            const directionsUrl = isFieldVolunteer
+                              ? getGoogleMapsDirectionsUrl(request)
+                              : null;
 
                             return (
                               <tr
@@ -2087,6 +2109,16 @@ export default function RequestsDashboard() {
                                   <div className="font-mono text-xs tx-muted">
                                     {formatCoordinates(getRequestPosition(request))}
                                   </div>
+                                  {directionsUrl && (
+                                    <a
+                                      href={directionsUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="ha-link mt-1.5 inline-flex text-xs font-medium"
+                                    >
+                                      Get Directions
+                                    </a>
+                                  )}
                                   <div className="mt-1.5 text-xs font-medium tx-body">
                                     {request.contactNumber ? (
                                       <a href={`tel:${request.contactNumber}`} className="ha-link transition-colors">
@@ -2486,6 +2518,18 @@ export default function RequestsDashboard() {
                     />
                     <DetailRow label="Latitude" value={getRequestPosition(selectedMission)[0].toFixed(6)} mono />
                     <DetailRow label="Longitude" value={getRequestPosition(selectedMission)[1].toFixed(6)} mono />
+                    {selectedMissionDirectionsUrl && (
+                      <div className="sm:col-span-2">
+                        <a
+                          href={selectedMissionDirectionsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ha-link inline-flex text-xs font-medium"
+                        >
+                          Get Directions
+                        </a>
+                      </div>
+                    )}
                     <DetailRow label="Caller / victim contact" value={selectedMission.contactNumber || 'Not provided'} mono />
                   </dl>
                   <div className="mt-5">
