@@ -112,6 +112,8 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
             Subject = subject,
             EventType = eventType,
             Status = "Pending",
+            Channel = "Email",
+            Language = preferredLanguage,
             CreatedAt = DateTime.UtcNow
         };
         _context.NotificationLogs.Add(log);
@@ -188,7 +190,7 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
     {
         var subject = notification.Subject;
         var body = notification.Body;
-        if (_templateService is not null)
+        if (_templateService is not null && !notification.IsTemplated)
         {
             var requestId = Guid.Empty;
             foreach (var segment in notification.IdempotencyKey.Split(':'))

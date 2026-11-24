@@ -16,6 +16,10 @@ public class NotificationLog
 
     public string? ErrorMessage { get; set; }
 
+    public string Channel { get; set; } = "Email";
+
+    public string Language { get; set; } = "en";
+
     public int RetryCount { get; set; } = 0;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -6,6 +6,21 @@ import {
 import { AuthContext } from '../context/AuthContext';
 
 const signalRUrl = 'http://localhost:5129/crisishub';
+const liveNotificationEvents = [
+  'ReceiveNotification',
+  'ReceiveEmergencyAlert',
+  'ReceiveShelterUpdate',
+] as const;
+
+export interface LiveNotification {
+  id?: number | null;
+  title: string;
+  message: string;
+  category: string;
+  relatedEntityId?: number | null;
+  isRead?: boolean;
+  createdAt?: string;
+}
 
 export function useSignalR(): HubConnection | null {
   const auth = useContext(AuthContext);
@@ -21,7 +36,17 @@ export function useSignalR(): HubConnection | null {
       .withUrl(signalRUrl, {
         accessTokenFactory: () => token,
       })
+      .withAutomaticReconnect()
       .build();
+
+    const forwardNotification = (notification: LiveNotification) => {
+      window.dispatchEvent(
+        new CustomEvent<LiveNotification>('ha:notification', { detail: notification }),
+      );
+    };
+    for (const eventName of liveNotificationEvents) {
+      newConnection.on(eventName, forwardNotification);
+    }
 
     let disposed = false;
 
@@ -40,6 +65,9 @@ export function useSignalR(): HubConnection | null {
 
     return () => {
       disposed = true;
+      for (const eventName of liveNotificationEvents) {
+        newConnection.off(eventName, forwardNotification);
+      }
       setConnection((activeConnection) =>
         activeConnection === newConnection ? null : activeConnection,
       );

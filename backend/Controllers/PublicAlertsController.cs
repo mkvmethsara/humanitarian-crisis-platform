@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,10 +13,14 @@ namespace HumanitarianPlatform.API.Controllers;
 public class PublicAlertsController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly INotificationDispatcher _notificationDispatcher;
 
-    public PublicAlertsController(ApplicationDbContext context)
+    public PublicAlertsController(
+        ApplicationDbContext context,
+        INotificationDispatcher notificationDispatcher)
     {
         _context = context;
+        _notificationDispatcher = notificationDispatcher;
     }
 
     [HttpGet("active")]
@@ -68,6 +73,30 @@ public class PublicAlertsController : ControllerBase
             string.Empty,
             $"{alert.Id}; {alert.Region}; {alert.Severity}"));
         await _context.SaveChangesAsync(cancellationToken);
+
+        var users = await _context.Users
+            .AsNoTracking()
+            .Where(user => user.IsActive)
+            .ToListAsync(cancellationToken);
+        var recipients = users
+            .Select(user => new NotificationRecipient(
+                user.Id,
+                user.Email,
+                user.PhoneNumber,
+                user.Role.ToString()))
+            .ToArray();
+        await _notificationDispatcher.DispatchAsync(
+            new NotificationDispatchRequest(
+                "EmergencyAlert",
+                "Emergency",
+                alert.Title,
+                $"{alert.Region}: {alert.Message} {alert.SafetyGuidance}".Trim(),
+                alert.Id,
+                Language: "en",
+                Recipients: recipients,
+                SignalREventName: "ReceiveEmergencyAlert",
+                Broadcast: true),
+            cancellationToken);
 
         return CreatedAtAction(nameof(GetActive), new { id = alert.Id }, alert);
     }

@@ -118,7 +118,9 @@ builder.Services.AddHttpClient<IRoutingService, OsrmRoutingService>(client =>
     client.DefaultRequestHeaders.UserAgent.ParseAdd("HumanitarianCrisisPlatform/1.0");
 });
 builder.Services.Configure<SmtpSettings>(builder.Configuration.GetSection("Smtp"));
+builder.Services.Configure<SmsSettings>(builder.Configuration.GetSection("Sms"));
 builder.Services.AddTransient<ISmtpMailSender, SmtpMailSender>();
+builder.Services.AddHttpClient<ISmsNotificationService, SmsNotificationService>();
 builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateService>();
 builder.Services.AddScoped<SmtpEmailNotificationService>();
 builder.Services.AddScoped<IEmailNotificationService>(serviceProvider =>
@@ -126,6 +128,7 @@ builder.Services.AddScoped<IEmailNotificationService>(serviceProvider =>
 builder.Services.AddScoped<INotificationDeliveryService>(serviceProvider =>
     serviceProvider.GetRequiredService<SmtpEmailNotificationService>());
 builder.Services.AddSingleton<INotificationQueueService, NotificationQueueService>();
+builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
 builder.Services.AddHostedService<NotificationBackgroundWorker>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

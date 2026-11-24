@@ -8,7 +8,8 @@ public sealed record NotificationEvent(
     string Subject,
     string EventType,
     string Body,
-    string PreferredLanguage = "en");
+    string PreferredLanguage = "en",
+    bool IsTemplated = false);
 
 public interface INotificationQueueService
 {
