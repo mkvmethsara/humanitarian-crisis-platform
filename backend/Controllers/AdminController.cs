@@ -51,7 +51,7 @@ public class AdminController : ControllerBase
     {
         if (!Enum.TryParse<UserRole>(request.Role, true, out var role) || !Enum.IsDefined(role))
         {
-            return BadRequest("Role must be Coordinator, ShelterManager, or FieldVolunteer.");
+            return BadRequest("Role must be Coordinator, ShelterManager, FieldVolunteer, Citizen, or Donor.");
         }
 
         var user = await _userManager.FindByIdAsync(id.ToString());
