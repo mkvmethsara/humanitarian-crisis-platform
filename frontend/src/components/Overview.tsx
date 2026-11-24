@@ -65,6 +65,7 @@ interface AssistanceRequest {
   longitude: number;
   status: number | string;
   volunteerId?: string | null;
+  createdAt?: string;
 }
 
 interface Issue {
@@ -131,6 +132,22 @@ const normalizeStatus = (status: number | string): Status => {
   if (normalized === 'PENDING' || normalized === 'VERIFIED') return 'OPEN';
   if (normalized === 'RESOLVED' || normalized === 'CLOSED') return 'RESOLVED';
   return 'IN PROGRESS';
+};
+
+const formatReportedDate = (createdAt?: string) => {
+  if (!createdAt || !Number.isFinite(Date.parse(createdAt))) return 'Unknown';
+  return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(createdAt));
+};
+
+const formatAge = (createdAt: string | undefined, status: Status) => {
+  if (status === 'RESOLVED') return 'Resolved';
+  if (!createdAt || !Number.isFinite(Date.parse(createdAt))) return 'Unknown';
+
+  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - Date.parse(createdAt)) / 60000));
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours}h`;
+  return `${Math.floor(elapsedHours / 24)}d`;
 };
 
 /** Re-measures the container and fits all markers (fixes the zoomed-out map). */
@@ -237,7 +254,7 @@ export default function Overview() {
           title: request.title,
           coordinates: `${request.latitude.toFixed(4)}, ${request.longitude.toFixed(4)}`,
           priority,
-          time: 'Live',
+          time: formatAge(request.createdAt, normalizeStatus(request.status)),
           status: normalizeStatus(request.status),
           latitude: request.latitude,
           longitude: request.longitude,
@@ -248,14 +265,14 @@ export default function Overview() {
 
   const reportRows = useMemo<ReportRow[]>(
     () => requests.map((request) => ({
-      id: `REQ-${request.id.slice(-4).toUpperCase()}`,
+      id: request.id,
       issue: request.title,
       location: `${request.latitude.toFixed(4)}, ${request.longitude.toFixed(4)}`,
       category: request.crisisType,
       status: normalizeStatus(request.status),
       priority: normalizePriority(request.severity),
-      reported: 'Live request',
-      age: 'Active',
+      reported: formatReportedDate(request.createdAt),
+      age: formatAge(request.createdAt, normalizeStatus(request.status)),
     })),
     [requests],
   );
@@ -265,12 +282,16 @@ export default function Overview() {
     [activeTab, reportRows],
   );
 
-  const openIssues = requests.filter((request) => normalizeStatus(request.status) !== 'RESOLVED').length;
-  const overdue = requests.filter((request) =>
-    normalizeStatus(request.status) !== 'RESOLVED' && normalizePriority(request.severity) === 'High'
-  ).length;
-  const unassigned = requests.filter((request) =>
-    normalizeStatus(request.status) !== 'RESOLVED' && !request.volunteerId
+  const activeRequests = requests.filter((request) => normalizeStatus(request.status) !== 'RESOLVED');
+  const openIssues = activeRequests.length;
+  const highPriorityRequests = activeRequests.filter((request) =>
+    normalizePriority(request.severity) === 'High'
+  );
+  const highPriorityCount = highPriorityRequests.length;
+  const unassignedRequests = activeRequests.filter((request) => !request.volunteerId);
+  const unassigned = unassignedRequests.length;
+  const needsAttentionCount = activeRequests.filter((request) =>
+    normalizePriority(request.severity) === 'High' || !request.volunteerId
   ).length;
 
   const tabs = [
@@ -281,9 +302,9 @@ export default function Overview() {
   ];
 
   const metrics = [
-    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Live', up: true, tile: 'tile-blue', trend: 'fg-blue', icon: Icons.Inbox },
-    { label: 'Overdue', value: overdue.toLocaleString(), delta: 'Live', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Clock },
-    { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Live', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
+    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Current', up: true, tile: 'tile-blue', trend: 'fg-blue', icon: Icons.Inbox },
+    { label: 'High priority', value: highPriorityCount.toLocaleString(), delta: 'Current', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Alert },
+    { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Current', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
   ];
 
   const toggleMapLayer = (key: MapLayerKey) =>
@@ -311,6 +332,7 @@ export default function Overview() {
       <Sidebar
         activeTab="dashboard"
         criticalRequestsCount={requests.filter((request) =>
+          normalizeStatus(request.status) !== 'RESOLVED' &&
           normalizePriority(request.severity) === 'High'
         ).length}
       />
@@ -368,15 +390,48 @@ export default function Overview() {
                     <h2 className="tx-head text-[15px] font-semibold">Needs attention</h2>
                     <span className="badge-orange rounded-full px-2.5 py-0.5 text-[11px] font-medium">Action required</span>
                   </div>
-                  <p className="tx-muted text-xs">{overdue + unassigned} items need action right now</p>
+                  <p className="tx-muted text-xs">{needsAttentionCount} items need action right now</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 {[
-                  { icon: Icons.Alert, tile: 'tile-red', title: `${overdue} unresolved high-priority`, body: 'Live requests that require priority response.', cta: 'Resolve now', btn: 'btn-red' },
-                  { icon: Icons.Users, tile: 'tile-orange', title: `${unassigned} unassigned requests`, body: 'Active requests without an assigned volunteer.', cta: 'Assign now', btn: 'btn-orange' },
-                  { icon: Icons.Clock, tile: 'tile-amber', title: `${openIssues} open requests`, body: 'Requests that are not resolved or closed.', cta: 'Review now', btn: 'btn-amber' },
+                  {
+                    icon: Icons.Alert,
+                    tile: 'tile-red',
+                    title: `${highPriorityCount} unresolved high-priority`,
+                    body: 'Live requests that require priority response.',
+                    cta: 'Resolve now',
+                    btn: 'btn-red',
+                    navigationState: {
+                      filter: 'high-priority',
+                      requestIds: highPriorityRequests.map((request) => request.id),
+                    },
+                  },
+                  {
+                    icon: Icons.Users,
+                    tile: 'tile-orange',
+                    title: `${unassigned} unassigned requests`,
+                    body: 'Active requests without an assigned volunteer.',
+                    cta: 'Assign now',
+                    btn: 'btn-orange',
+                    navigationState: {
+                      filter: 'unassigned',
+                      requestIds: unassignedRequests.map((request) => request.id),
+                    },
+                  },
+                  {
+                    icon: Icons.Clock,
+                    tile: 'tile-amber',
+                    title: `${openIssues} open requests`,
+                    body: 'Requests that are not resolved or closed.',
+                    cta: 'Review now',
+                    btn: 'btn-amber',
+                    navigationState: {
+                      filter: 'unresolved',
+                      requestIds: activeRequests.map((request) => request.id),
+                    },
+                  },
                 ].map((item) => (
                   <div key={item.title} className="ha-card flex items-start gap-3.5 rounded-xl p-4">
                     <span className={`${item.tile} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl`}>{item.icon}</span>
@@ -385,7 +440,7 @@ export default function Overview() {
                       <p className="tx-muted mt-0.5 text-xs leading-relaxed">{item.body}</p>
                       <button
                         type="button"
-                        onClick={() => navigate('/requests')}
+                        onClick={() => navigate('/requests', { state: item.navigationState })}
                         className={`${item.btn} mt-3 rounded-lg px-3.5 py-1.5 text-xs font-medium transition`}
                       >
                         {item.cta}
@@ -440,7 +495,9 @@ export default function Overview() {
                       <div className="hidden w-[96px] shrink-0 md:block"><StatusPill status={issue.status} /></div>
                       <button
                         type="button"
-                        onClick={() => navigate('/requests')}
+                        onClick={() => navigate('/requests', {
+                          state: { filter: 'request', selectedRequestId: issue.id, action: 'assign' },
+                        })}
                         className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
                       >
                         Assign {Icons.Chevron}
@@ -458,7 +515,7 @@ export default function Overview() {
                 </div>
 
                 <div className="ha-bt tx-muted px-6 py-3 text-xs">
-                  Showing {issues.length} of {overdue} unresolved high-priority requests
+                  Showing {issues.length} of {highPriorityCount} unresolved high-priority requests
                 </div>
               </div>
 
@@ -509,7 +566,7 @@ export default function Overview() {
                 )}
                 <div className="tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3.5 text-xs">
                   {[
-                    ['bg-red-500', `${overdue} High-priority incidents`],
+                    ['bg-red-500', `${highPriorityCount} High-priority incidents`],
                     ['bg-emerald-500', `${requests.filter((request) => normalizeStatus(request.status) === 'IN PROGRESS').length} In progress`],
                     ['bg-blue-500', `${openIssues} Open requests`],
                   ].map(([color, text]) => (
