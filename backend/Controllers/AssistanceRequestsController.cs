@@ -379,55 +379,59 @@ public class AssistanceRequestsController : ControllerBase
             return BadRequest("Target volunteer is unavailable.");
         }
 
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
-        if (_context.Database.IsRelational())
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-        }
-
-        try
-        {
-            request.VolunteerId = volunteerUserId;
-            request.Status = RequestStatus.Assigned;
-            request.AssignmentStatus = "PendingAcceptance";
-            request.AcceptedAt = null;
-            request.CompletedAt = null;
-            request.CompletionNotes = null;
-            request.HoursLogged = null;
-            volunteer.IsAvailable = false;
-            volunteerUser.IsAvailable = false;
-            _context.AuditLogs.Add(new AuditLog
+            Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+            if (_context.Database.IsRelational())
             {
-                AssistanceRequestId = request.Id,
-                Action = "VolunteerDispatched",
-                OldValue = string.Empty,
-                NewValue = volunteerUser.Email ?? volunteerUserId.ToString(),
-                UserEmail = CurrentActorEmail(),
-                Timestamp = DateTime.UtcNow
-            });
-
-            await _context.SaveChangesAsync(cancellationToken);
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-        }
-        catch
-        {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
+                transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             }
 
-            throw;
-        }
-        finally
-        {
-            if (transaction is not null)
+            try
             {
-                await transaction.DisposeAsync();
+                request.VolunteerId = volunteerUserId;
+                request.Status = RequestStatus.Assigned;
+                request.AssignmentStatus = "PendingAcceptance";
+                request.AcceptedAt = null;
+                request.CompletedAt = null;
+                request.CompletionNotes = null;
+                request.HoursLogged = null;
+                volunteer.IsAvailable = false;
+                volunteerUser.IsAvailable = false;
+                _context.AuditLogs.Add(new AuditLog
+                {
+                    AssistanceRequestId = request.Id,
+                    Action = "VolunteerDispatched",
+                    OldValue = string.Empty,
+                    NewValue = volunteerUser.Email ?? volunteerUserId.ToString(),
+                    UserEmail = CurrentActorEmail(),
+                    Timestamp = DateTime.UtcNow
+                });
+
+                await _context.SaveChangesAsync(cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
             }
-        }
+            catch
+            {
+                if (transaction is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                }
+
+                throw;
+            }
+            finally
+            {
+                if (transaction is not null)
+                {
+                    await transaction.DisposeAsync();
+                }
+            }
+        });
 
         await _notificationDispatcher.DispatchAsync(
             new NotificationDispatchRequest(
