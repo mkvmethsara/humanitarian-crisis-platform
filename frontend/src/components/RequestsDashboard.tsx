@@ -19,6 +19,7 @@ import {
   MapLayerToggles,
   OperationalMapOverlays,
   RoutePolyline,
+  getRequestMarkerIcon,
   type CalculatedRoute,
   type MapLayerKey,
   type MapLayerVisibility,
@@ -1169,20 +1170,7 @@ export default function RequestsDashboard() {
   };
 
   const getMarkerIcon = (severityNumber: number | string) => {
-    const severityLabel = severityLabels[severityNumber as number] ?? severityNumber;
-    let pinColor = '#8b5cf6'; // Low
-
-    if (severityLabel === 'Critical') pinColor = '#dc2626';
-    else if (severityLabel === 'High') pinColor = '#f59e0b';
-    else if (severityLabel === 'Medium') pinColor = '#06b6d4';
-
-    return L.divIcon({
-      className: 'ops-pin',
-      html: `<svg width="30" height="38" viewBox="0 0 30 38" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(15,23,42,.35))"><path d="M15 36C15 36 2 24 2 14a13 13 0 0 1 26 0c0 10-13 22-13 22Z" fill="${pinColor}" style="stroke:var(--pin-stroke)" stroke-width="2"/><circle cx="15" cy="14" r="4.5" fill="#fff"/></svg>`,
-      iconSize: [30, 38],
-      iconAnchor: [15, 36],
-      popupAnchor: [0, -32],
-    });
+    return getRequestMarkerIcon(severityNumber);
   };
 
   return (
