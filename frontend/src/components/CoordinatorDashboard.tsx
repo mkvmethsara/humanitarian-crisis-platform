@@ -325,8 +325,32 @@ export default function CoordinatorDashboard() {
     : filteredRequests;
 
   return (
-    <div className="relative flex h-screen overflow-hidden bg-slate-950 font-sans text-slate-200">
+    <div className="ops-command-page ha-page relative flex h-screen overflow-hidden font-sans">
       <style>{`
+        .ops-command-page {
+          background: var(--page);
+          color: var(--tx-body);
+        }
+        :root[data-theme="dark"] .ops-command-page {
+          background: #020617;
+          color: #e2e8f0;
+        }
+        :root[data-theme="light"] .ops-command-grid,
+        :root[data-theme="light"] .ops-command-glow {
+          display: none;
+        }
+        .ops-stat-panel {
+          background: var(--surface);
+        }
+        :root[data-theme="dark"] .ops-stat-panel {
+          background: rgba(15, 23, 42, 0.8);
+        }
+        .ops-command-main {
+          background: var(--page);
+        }
+        :root[data-theme="dark"] .ops-command-main {
+          background: #050b17;
+        }
         .coordinator-map .leaflet-container {
           background: #08111f;
           font-family: inherit;
@@ -394,35 +418,35 @@ export default function CoordinatorDashboard() {
       `}</style>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 right-0 h-96 w-96 rounded-full bg-red-600/10 blur-3xl"
+        className="ops-command-glow pointer-events-none absolute -top-40 right-0 h-96 w-96 rounded-full bg-red-600/10 blur-3xl"
       />
 
       <Sidebar activeTab="operations" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="relative flex flex-1 flex-col overflow-hidden bg-[#050b17]">
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
-        <header className="flex h-16 flex-shrink-0 items-center justify-between border-b border-white/10 bg-slate-950/60 px-6 backdrop-blur-md">
-          <nav aria-label="Breadcrumb" className="font-mono text-xs uppercase tracking-[0.2em] text-slate-500">
-            Human Aid <span className="mx-2 text-cyan-500/60">/</span>
-            <span className="font-semibold text-cyan-300">Response Command</span>
+      <main className="ops-command-main relative flex flex-1 flex-col overflow-hidden">
+        <div className="ops-command-grid pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
+        <header className="ha-header relative flex h-16 flex-shrink-0 items-center justify-between px-6 backdrop-blur-md">
+          <nav aria-label="Breadcrumb" className="tx-muted font-mono text-xs uppercase tracking-[0.2em]">
+            Human Aid <span className="tx-faint mx-2">/</span>
+            <span className="tx-head font-semibold">Response Command</span>
           </nav>
           <div className="flex items-center gap-4">
-            <div className="flex items-center rounded-md border border-cyan-400/20 bg-cyan-400/5 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-200">
+            <div className="tx-strong flex items-center rounded-md border border-[var(--line-btn)] bg-[var(--surface-2)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider">
               <span className="relative mr-2 flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-60" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
               </span>
               System connected
-              <span className="ml-3 border-l border-cyan-400/20 pl-3 text-slate-500">Prototype</span>
+              <span className="tx-muted ml-3 border-l border-[var(--line-btn)] pl-3">Prototype</span>
             </div>
-            <div className="flex items-center gap-3 border-l border-white/10 pl-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10 font-mono text-xs font-bold text-cyan-300">
+            <div className="flex items-center gap-3 border-l border-[var(--line)] pl-4">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line-btn)] bg-[var(--surface-2)] font-mono text-xs font-bold text-[var(--primary)]">
                 {userEmail.slice(0, 2).toUpperCase() || 'U'}
               </div>
               <ThemeToggle />
               <div className="hidden md:block">
-                <div className="text-sm font-semibold text-slate-100">{userEmail || 'User'}</div>
-                <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{userRole || 'User'}</div>
+                <div className="tx-head text-sm font-semibold">{userEmail || 'User'}</div>
+                <div className="tx-muted font-mono text-[10px] uppercase tracking-wider">{userRole || 'User'}</div>
               </div>
             </div>
           </div>
@@ -432,20 +456,20 @@ export default function CoordinatorDashboard() {
           <div className="mx-auto max-w-7xl space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-cyan-400/70">
+                <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-[var(--link)]">
                   {'// Theater: Western Province'}
                 </p>
-                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-50 text-balance">
+                <h1 className="tx-head mt-1 text-2xl font-semibold tracking-tight text-balance">
                   Operations Overview
                 </h1>
-                <p className="mt-1 text-sm text-slate-400">
+                <p className="tx-muted mt-1 text-sm">
                   A concise view of current response activity across the Western Province.
                 </p>
               </div>
               {hasCritical && !isLoading && !errorMessage && (
                 <div
                   role="status"
-                  className="flex animate-pulse items-center gap-2 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 font-mono text-xs uppercase tracking-widest text-red-300 shadow-[0_0_24px_rgba(239,68,68,0.35)]"
+                  className="flex animate-pulse items-center gap-2 rounded-md border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] px-3 py-2 font-mono text-xs uppercase tracking-widest text-[var(--pill-red-fg)] shadow-[0_0_24px_rgba(239,68,68,0.2)]"
                 >
                   <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
                   Critical incidents active
@@ -455,23 +479,23 @@ export default function CoordinatorDashboard() {
                 type="button"
                 onClick={() => void generateBriefing()}
                 disabled={isBriefingLoading}
-                className="rounded-md border border-cyan-400/40 bg-cyan-400/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-60"
+                className="ha-pill pill-cyan rounded-md px-4 py-2.5 text-xs font-semibold uppercase tracking-wider transition hover:brightness-95 disabled:opacity-60"
               >
                 {isBriefingLoading ? 'Generating...' : 'Generate AI Crisis Briefing'}
               </button>
             </div>
 
             {briefingError && (
-              <div role="alert" className="rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              <div role="alert" className="rounded-md border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] px-4 py-3 text-sm text-[var(--pill-red-fg)]">
                 {briefingError}
               </div>
             )}
             {briefing && (
-              <section className="rounded-xl border border-cyan-400/20 bg-slate-950/80 p-5" aria-live="polite">
+              <section className="ha-card rounded-xl p-5" aria-live="polite">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-100">AI Executive Crisis Briefing</h2>
-                    <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-slate-500">
+                    <h2 className="tx-head text-sm font-semibold">AI Executive Crisis Briefing</h2>
+                    <p className="tx-muted mt-1 font-mono text-[10px] uppercase tracking-wider">
                       {new Date(briefing.timestamp).toLocaleString()} · {briefing.source === 'fallback' ? 'Deterministic fallback' : 'Gemini'}
                     </p>
                   </div>
@@ -481,25 +505,25 @@ export default function CoordinatorDashboard() {
                       onClick={() => void navigator.clipboard.writeText(
                         `${briefing.executiveSummary}\n\nKey Risks:\n${briefing.keyRisks.map((item) => `- ${item}`).join('\n')}\n\nPriority Actions:\n${briefing.priorityActions.map((item) => `- ${item}`).join('\n')}\n\nResource Bottlenecks:\n${briefing.resourceBottlenecks.map((item) => `- ${item}`).join('\n')}`,
                       )}
-                      className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300"
+                      className="btn-ghost rounded-md px-3 py-2 text-xs"
                     >
                       Copy
                     </button>
-                    <button type="button" onClick={() => void generateBriefing()} className="rounded-md border border-slate-600 px-3 py-2 text-xs text-slate-300">
+                    <button type="button" onClick={() => void generateBriefing()} className="btn-ghost rounded-md px-3 py-2 text-xs">
                       Refresh
                     </button>
                   </div>
                 </div>
-                <p className="mt-4 text-sm leading-6 text-slate-300">{briefing.executiveSummary}</p>
+                <p className="tx-body mt-4 text-sm leading-6">{briefing.executiveSummary}</p>
                 <div className="mt-5 grid gap-4 md:grid-cols-3">
                   {[
                     ['Key Risks', briefing.keyRisks],
                     ['Priority Actions', briefing.priorityActions],
                     ['Resource Bottlenecks', briefing.resourceBottlenecks],
                   ].map(([title, items]) => (
-                    <div key={String(title)} className="rounded-lg border border-white/10 bg-white/[0.03] p-4">
-                      <h3 className="text-sm font-semibold text-cyan-200">{title}</h3>
-                      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-5 text-slate-400">
+                    <div key={String(title)} className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-4">
+                      <h3 className="text-sm font-semibold text-[var(--link)]">{title}</h3>
+                      <ul className="tx-muted mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
                         {(items as string[]).map((item) => <li key={item}>{item}</li>)}
                       </ul>
                     </div>
@@ -511,7 +535,7 @@ export default function CoordinatorDashboard() {
             {isLoading && (
               <div
                 role="status"
-                className="relative overflow-hidden rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-4 font-mono text-xs uppercase tracking-widest text-cyan-300 backdrop-blur-md"
+                className="relative overflow-hidden rounded-lg border border-[var(--pill-cyan-ring)] bg-[var(--pill-cyan-bg)] p-4 font-mono text-xs uppercase tracking-widest text-[var(--pill-cyan-fg)] backdrop-blur-md"
               >
                 <span className="absolute inset-y-0 left-0 w-1/3 animate-pulse bg-gradient-to-r from-transparent via-cyan-400/15 to-transparent" />
                 <span className="relative">Loading assistance requests...</span>
@@ -520,7 +544,7 @@ export default function CoordinatorDashboard() {
             {errorMessage && (
               <div
                 role="alert"
-                className="flex items-center gap-3 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200 shadow-[0_0_24px_rgba(239,68,68,0.2)] backdrop-blur-md"
+                className="flex items-center gap-3 rounded-lg border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] p-4 text-sm text-[var(--pill-red-fg)] shadow-[0_0_24px_rgba(239,68,68,0.1)] backdrop-blur-md"
               >
                 <span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
                 {errorMessage}
@@ -544,14 +568,14 @@ export default function CoordinatorDashboard() {
                     value={criticalRequestsCount}
                     pulse={hasCritical}
                   >
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
+                    <p className="tx-muted font-mono text-[11px] uppercase tracking-wider">
                       {hasCritical ? 'Immediate dispatch required' : 'No critical incidents'}
                     </p>
                   </StatPanel>
                   <StatPanel label="Requests on map" code="GEO-TRK" tone="cyan" value={requests.length}>
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
-                      <span className="text-amber-300">{warningRequestsCount}</span> elevated ·{' '}
-                      <span className="text-cyan-300">{stableRequestsCount}</span> stable
+                    <p className="tx-muted font-mono text-[11px] uppercase tracking-wider">
+                      <span className="text-[var(--fg-amber)]">{warningRequestsCount}</span> elevated ·{' '}
+                      <span className="text-[var(--pill-cyan-fg)]">{stableRequestsCount}</span> stable
                     </p>
                   </StatPanel>
                 </div>
@@ -624,15 +648,15 @@ export default function CoordinatorDashboard() {
                   </div>
                 )}
 
-                <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                <div className="ha-card rounded-xl p-6">
                   <div className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="font-bold text-slate-900 text-lg">Active Emergency Requests</h3>
-                    <label className="text-xs text-slate-600">
+                    <h3 className="tx-head text-lg font-bold">Active Emergency Requests</h3>
+                    <label className="tx-muted text-xs">
                       <span className="mr-2">Sort</span>
                       <select
                         value={sortByPriority ? 'priority' : 'default'}
                         onChange={(event) => setSortByPriority(event.target.value === 'priority')}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+                        className="ha-card tx-head rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-[var(--primary)]"
                       >
                         <option value="default">Default</option>
                         <option value="priority">Highest priority score</option>
@@ -645,8 +669,8 @@ export default function CoordinatorDashboard() {
                         key={filter}
                         type="button"
                         onClick={() => setCaseFilter(filter)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                          caseFilter === filter ? 'bg-blue-600 text-white' : 'border border-slate-200 bg-slate-50 text-slate-600'
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          caseFilter === filter ? 'bg-[var(--primary)] text-white' : 'btn-ghost'
                         }`}
                       >
                         {filter[0].toUpperCase() + filter.slice(1)}
@@ -654,9 +678,9 @@ export default function CoordinatorDashboard() {
                     ))}
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm border-collapse">
+                    <table className="tx-body w-full border-collapse text-left text-sm">
                       <thead>
-                        <tr className="border-b border-slate-200 text-slate-500 font-semibold bg-slate-50">
+                        <tr className="ha-thead border-b border-[var(--line-soft)] font-semibold tx-muted">
                           <th className="p-3">ID</th>
                           <th className="p-3">Title</th>
                           <th className="p-3">Crisis Type</th>
@@ -669,16 +693,16 @@ export default function CoordinatorDashboard() {
                       <tbody>
                         {sortedRequests.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="p-4 text-center text-slate-500">No requests available.</td>
+                            <td colSpan={7} className="tx-muted p-4 text-center">No requests available.</td>
                           </tr>
                         ) : (
                           sortedRequests.map((req) => {
                             const pendingAiLog = pendingAiLogByRequest.get(req.id);
                             return (
-                            <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                            <tr key={req.id} className="ha-row border-b border-[var(--line-soft)] transition-colors">
                               <td className="p-3 font-medium">#{req.id}</td>
                               <td className="p-3">
-                                <div className="font-semibold text-slate-900">{req.title}</div>
+                                <div className="tx-head font-semibold">{req.title}</div>
                                 <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Request status badges">
                                   {req.isEscalated && (
                                     <span
@@ -705,10 +729,10 @@ export default function CoordinatorDashboard() {
                               </td>
                               <td className="p-3">{req.crisisType}</td>
                               <td className="p-3">
-                                <span className={`px-2 py-1 text-xs font-bold rounded-full ${
-                                  normalizeSeverity(req.severity) === 3 ? 'bg-red-100 text-red-700' :
-                                  normalizeSeverity(req.severity) === 2 ? 'bg-orange-100 text-orange-700' :
-                                  'bg-blue-100 text-blue-700'
+                                <span className={`ha-pill rounded-full px-2 py-1 text-xs font-bold ${
+                                  normalizeSeverity(req.severity) === 3 ? 'pill-red' :
+                                  normalizeSeverity(req.severity) === 2 ? 'pill-orange' :
+                                  'pill-blue'
                                 }`}>
                                   {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
                                 </span>
@@ -726,11 +750,11 @@ export default function CoordinatorDashboard() {
                               </td>
                               <td className="p-3">
                                 <div className="flex flex-col items-start gap-1">
-                                  <span className="font-mono text-xs font-semibold text-slate-800">Score: {req.priorityScore ?? 0}/100</span>
+                                  <span className="tx-strong font-mono text-xs font-semibold">Score: {req.priorityScore ?? 0}/100</span>
                                   {req.isSuspicious && (
                                     <span
                                       title={req.anomalyReason ?? 'Coordinator review required'}
-                                      className="rounded-full bg-red-100 px-2 py-1 text-[11px] font-semibold text-red-700"
+                                      className="ha-pill pill-red rounded-full px-2 py-1 text-[11px] font-semibold"
                                     >
                                       Suspicious / Review Required
                                     </span>
@@ -739,11 +763,11 @@ export default function CoordinatorDashboard() {
                               </td>
                               <td className="p-3">
                                 {req.volunteerId ? (
-                                  <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-1 rounded-md">
+                                  <span className="ha-pill pill-green rounded-md px-2 py-1 text-xs font-semibold">
                                     Assigned
                                   </span>
                                 ) : (
-                                  <span className="text-xs font-medium text-slate-400">Unassigned</span>
+                                  <span className="tx-muted text-xs font-medium">Unassigned</span>
                                 )}
                               </td>
 <td className="p-3 text-right">
@@ -751,14 +775,14 @@ export default function CoordinatorDashboard() {
                                   <button
                                     type="button"
                                     onClick={() => setTimelineRequest({ id: req.id, title: req.title })}
-                                    className="rounded-lg border border-cyan-700 px-3 py-1.5 text-xs font-semibold text-cyan-800 hover:bg-cyan-50"
+                                    className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
                                   >
                                     View Timeline
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => { setCaseActionError(null); setEscalationReason(req.escalationReason ?? ''); setEscalateRequest(req); }}
-                                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border border-red-200 bg-red-50 text-red-700"
+                                    className="btn-red rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
                                   >
                                     Escalate
                                   </button>
@@ -766,13 +790,13 @@ export default function CoordinatorDashboard() {
                                     type="button"
                                     disabled={['Resolved', 'Closed'].includes(normalizeStatus(req.status))}
                                     onClick={() => { setCaseActionError(null); setMergeTargetId(''); setMergeRequest(req); }}
-                                    className="px-2.5 py-1.5 text-[11px] font-bold rounded-lg border border-violet-200 bg-violet-50 text-violet-700 disabled:opacity-40"
+                                    className="ha-pill pill-violet rounded-lg px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40"
                                   >
                                     Merge Case
                                   </button>
                                   <button
                                     onClick={() => handleOpenDispatchModal(req)}
-                                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm"
+                                    className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
                                   >
                                     {req.volunteerId ? 'Re-assign' : 'Dispatch'}
                                   </button>
@@ -791,7 +815,7 @@ export default function CoordinatorDashboard() {
           </div>
         </div>
 
-        <footer className="flex h-9 flex-shrink-0 items-center justify-between border-t border-white/10 bg-slate-950/70 px-6 font-mono text-[10px] uppercase tracking-widest text-slate-500 backdrop-blur-md">
+        <footer className="ha-bt tx-muted flex h-9 flex-shrink-0 items-center justify-between bg-[var(--surface)] px-6 font-mono text-[10px] uppercase tracking-widest backdrop-blur-md">
           <span>Data source: Assistance Requests API</span>
           <span className="flex items-center gap-2">
             Realtime feed
@@ -800,7 +824,7 @@ export default function CoordinatorDashboard() {
                 connection ? 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,1)]' : 'bg-slate-600'
               }`}
             />
-            <span className={connection ? 'text-cyan-300' : 'text-slate-500'}>{connection ? 'On' : 'Off'}</span>
+            <span className={connection ? 'text-[var(--pill-cyan-fg)]' : 'tx-muted'}>{connection ? 'On' : 'Off'}</span>
           </span>
         </footer>
       </main>
