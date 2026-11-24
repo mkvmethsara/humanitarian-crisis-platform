@@ -49,3 +49,33 @@ export const normalizeRequestStatus = (status: RequestStatusValue): RequestLifec
       return 'PENDING';
   }
 };
+
+export const normalizeRequestSeverity = (severity: number | string | null | undefined): number => {
+  if (typeof severity === 'number') return severity;
+  switch ((severity ?? '').trim().toLowerCase()) {
+    case 'critical':
+    case '3':
+      return 3;
+    case 'high':
+    case '2':
+      return 2;
+    case 'medium':
+    case '1':
+      return 1;
+    default:
+      return 0;
+  }
+};
+
+export const isUnresolvedRequest = (status: RequestStatusValue): boolean => {
+  const normalized = normalizeRequestStatus(status);
+  return normalized !== 'RESOLVED' && normalized !== 'CLOSED';
+};
+
+export const countUnresolvedCriticalRequests = (
+  requests: ReadonlyArray<{ severity: number | string; status?: number | string | null }>,
+): number =>
+  requests.filter((request) =>
+    isUnresolvedRequest(request.status) &&
+    normalizeRequestSeverity(request.severity) === 3,
+  ).length;

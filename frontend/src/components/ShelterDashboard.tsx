@@ -8,6 +8,7 @@ import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-geosearch/dist/geosearch.css';
 import axiosClient from '../api/axiosClient';
+import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
 import {
   initialMapLayerVisibility,
   MapLayerToggles,
@@ -225,7 +226,7 @@ export default function ShelterDashboard() {
           activeRequests.some((request) => request.id === current)
             ? current
             : activeRequests[0]?.id ?? '');
-        setCriticalRequestsCount(activeRequests.filter((request) => request.severity === 3).length);
+        setCriticalRequestsCount(countUnresolvedCriticalRequests(response.data));
       } catch (error: unknown) {
         console.error('Unable to load critical request count:', error);
       }

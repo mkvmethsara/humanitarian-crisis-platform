@@ -5,6 +5,7 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
+import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
 import '../context/useTheme';
 
 interface Volunteer {
@@ -21,6 +22,7 @@ interface Volunteer {
 
 interface CriticalRequest {
   severity: number;
+  status?: number | string;
 }
 
 interface VolunteerActivity {
@@ -76,7 +78,7 @@ export default function VolunteerDashboard() {
     const fetchCriticalRequests = async () => {
       try {
         const response = await axiosClient.get<CriticalRequest[]>('/assistancerequests');
-        setCriticalRequestsCount(response.data.filter((request) => request.severity === 3).length);
+        setCriticalRequestsCount(countUnresolvedCriticalRequests(response.data));
       } catch (error: unknown) {
         console.error('Unable to load critical request count:', error);
       }
