@@ -1,67 +1,98 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { useSignalR, type LiveNotification } from '../hooks/useSignalR';
 import ThemeToggle from './ThemeToggle';
 
-interface AssistanceRequest {
-  id: string | number;
-  title: string;
-  severity: number | string;
-}
-
-interface InventoryItem {
-  id: string | number;
-  name: string;
-  status: string;
-}
-
-interface AlertItem {
-  id: string;
-  title: string;
-  detail: string;
-  href: '/requests' | '/inventory';
-}
-
 type OpenMenu = 'notifications' | 'profile' | null;
+type NotificationCategory = 'StatusUpdate' | 'Assignment' | 'Shelter' | 'Emergency';
 
-const refreshIntervalMs = 60_000;
-
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+interface UserNotification extends LiveNotification {
+  id: number;
+  isRead: boolean;
+  createdAt: string;
 }
 
-function getStoredReadIds(storageKey: string): Set<string> {
-  try {
-    const storedIds = window.localStorage.getItem(storageKey);
-    if (!storedIds) {
-      return new Set();
-    }
+const categoryLabels: Record<NotificationCategory, string> = {
+  StatusUpdate: 'Status Updates',
+  Assignment: 'Assignments',
+  Shelter: 'Shelter Updates',
+  Emergency: 'Emergency Announcements',
+};
 
-    const parsedIds: unknown = JSON.parse(storedIds);
-    return Array.isArray(parsedIds)
-      ? new Set(parsedIds.filter((id): id is string => typeof id === 'string'))
-      : new Set();
+const notificationCategories = Object.keys(categoryLabels) as NotificationCategory[];
+
+function isNotificationCategory(category: string): category is NotificationCategory {
+  return category in categoryLabels;
+}
+
+function getStoredPushPreference(userEmail: string): boolean {
+  try {
+    return window.localStorage.getItem(`ha_push_enabled_${userEmail || 'anonymous'}`) === 'true';
   } catch {
-    return new Set();
+    return false;
   }
 }
 
 export default function HeaderActions() {
-  const { userEmail, userRole, logout } = useAuth();
+  const { token, userEmail, userRole, logout } = useAuth();
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const readStorageKey = `ha_read_alerts_${userEmail || 'anonymous'}`;
-  const [readState, setReadState] = useState(() => ({
-    storageKey: readStorageKey,
-    ids: getStoredReadIds(readStorageKey),
-  }));
-  const readIds = readState.storageKey === readStorageKey
-    ? readState.ids
-    : getStoredReadIds(readStorageKey);
-  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [isLoading, setIsLoading] = useState(Boolean(token));
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(() => getStoredPushPreference(userEmail));
   const actionsRef = useRef<HTMLDivElement>(null);
+
+  useSignalR();
+
+  useEffect(() => {
+    setPushEnabled(getStoredPushPreference(userEmail));
+  }, [userEmail]);
+
+  const refreshNotifications = useCallback(async (signal?: AbortSignal) => {
+    if (!token) {
+      setNotifications([]);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const response = await axiosClient.get<UserNotification[]>('/notifications/me', { signal });
+      setNotifications(response.data);
+      setErrorMessage(null);
+    } catch (error) {
+      if (signal?.aborted) {
+        return;
+      }
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(Boolean(token));
+    void refreshNotifications(controller.signal);
+    return () => controller.abort();
+  }, [refreshNotifications, token]);
+
+  useEffect(() => {
+    const onNotification = (event: Event) => {
+      const notification = (event as CustomEvent<LiveNotification>).detail;
+      if (pushEnabled && 'Notification' in window && Notification.permission === 'granted') {
+        new Notification(notification.title, { body: notification.message });
+      }
+      void refreshNotifications();
+    };
+
+    window.addEventListener('ha:notification', onNotification);
+    return () => window.removeEventListener('ha:notification', onNotification);
+  }, [pushEnabled, refreshNotifications]);
 
   useEffect(() => {
     if (!openMenu) {
@@ -87,90 +118,63 @@ export default function HeaderActions() {
     };
   }, [openMenu]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let timeoutId: number | undefined;
-
-    const refreshAlerts = async () => {
-      const inventoryRequest = userRole === 'Coordinator'
-        ? axiosClient.get<InventoryItem[]>('/inventory', { signal: controller.signal })
-        : Promise.resolve({ data: [] as InventoryItem[] });
-      const [requestsResult, inventoryResult] = await Promise.allSettled([
-        axiosClient.get<AssistanceRequest[]>('/assistancerequests', { signal: controller.signal }),
-        inventoryRequest,
-      ]);
-
-      if (controller.signal.aborted) {
-        return;
-      }
-
-      const nextAlerts: AlertItem[] = [];
-      const errors: string[] = [];
-
-      if (requestsResult.status === 'fulfilled') {
-        for (const request of requestsResult.value.data) {
-          if (request.severity === 3 || request.severity === 'Critical') {
-            nextAlerts.push({
-              id: `request:${request.id}`,
-              title: request.title,
-              detail: 'Critical assistance request',
-              href: '/requests',
-            });
-          }
-        }
-      } else {
-        errors.push(`Requests: ${getErrorMessage(requestsResult.reason)}`);
-      }
-
-      if (inventoryResult.status === 'fulfilled') {
-        for (const item of inventoryResult.value.data) {
-          if (item.status === 'Low Stock' || item.status === 'Depleted') {
-            nextAlerts.push({
-              id: `inventory:${item.id}`,
-              title: item.name,
-              detail: item.status,
-              href: '/inventory',
-            });
-          }
-        }
-      } else {
-        errors.push(`Inventory: ${getErrorMessage(inventoryResult.reason)}`);
-      }
-
-      const nextIds = new Set(nextAlerts.map((alert) => alert.id));
-      if (requestsResult.status === 'fulfilled' && inventoryResult.status === 'fulfilled') {
-        const nextReadIds = new Set([...getStoredReadIds(readStorageKey)].filter((id) => nextIds.has(id)));
-        setReadState({ storageKey: readStorageKey, ids: nextReadIds });
-        window.localStorage.setItem(readStorageKey, JSON.stringify([...nextReadIds]));
-      }
-      setAlerts(nextAlerts);
-      setLoadErrors(errors);
-      timeoutId = window.setTimeout(refreshAlerts, refreshIntervalMs);
-    };
-
-    void refreshAlerts();
-    return () => {
-      controller.abort();
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId);
-      }
-    };
-  }, [readStorageKey, userRole]);
-
   const handleSignOut = () => {
     logout();
     navigate('/login', { replace: true });
   };
 
-  const unreadCount = alerts.filter((alert) => !readIds.has(alert.id)).length;
+  const unreadCount = notifications.filter((notification) => !notification.isRead).length;
 
-  const handleMarkAllAsRead = () => {
-    const nextReadIds = new Set(readIds);
-    for (const alert of alerts) {
-      nextReadIds.add(alert.id);
+  const handleMarkRead = async (id: number) => {
+    try {
+      await axiosClient.put(`/notifications/${id}/read`);
+      setNotifications((current) => current.map((notification) =>
+        notification.id === id ? { ...notification, isRead: true } : notification,
+      ));
+      setErrorMessage(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
     }
-    setReadState({ storageKey: readStorageKey, ids: nextReadIds });
-    window.localStorage.setItem(readStorageKey, JSON.stringify([...nextReadIds]));
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await axiosClient.put('/notifications/read-all');
+      setNotifications((current) => current.map((notification) => ({ ...notification, isRead: true })));
+      setErrorMessage(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handlePushToggle = async () => {
+    if (!('Notification' in window)) {
+      setErrorMessage('Browser notifications are not supported in this browser.');
+      return;
+    }
+
+    try {
+      const storageKey = `ha_push_enabled_${userEmail || 'anonymous'}`;
+      if (pushEnabled) {
+        window.localStorage.removeItem(storageKey);
+        setPushEnabled(false);
+        return;
+      }
+
+      const permission = Notification.permission === 'default'
+        ? await Notification.requestPermission()
+        : Notification.permission;
+      if (permission !== 'granted') {
+        setErrorMessage('Browser notification permission was not granted.');
+        return;
+      }
+
+      window.localStorage.setItem(storageKey, 'true');
+      setPushEnabled(true);
+      setErrorMessage(null);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    }
   };
 
   return (
@@ -196,7 +200,7 @@ export default function HeaderActions() {
         </button>
         {openMenu === 'notifications' && (
           <section
-            className="ha-card absolute right-0 top-12 z-30 w-80 max-w-[calc(100vw-2rem)] rounded-xl p-4 shadow-xl"
+            className="ha-card absolute right-0 top-12 z-30 w-96 max-w-[calc(100vw-2rem)] rounded-xl p-4 shadow-xl"
             role="dialog"
             aria-label="Notifications"
           >
@@ -204,46 +208,84 @@ export default function HeaderActions() {
               <h2 className="tx-head text-sm font-semibold">Notifications</h2>
               <button
                 type="button"
-                className="tx-muted text-xs transition hover:text-[var(--tx-head)] disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={unreadCount === 0}
-                onClick={handleMarkAllAsRead}
+                role="switch"
+                aria-checked={pushEnabled}
+                className="rounded-lg px-2 py-1 text-xs tx-muted transition hover:text-[var(--tx-head)] disabled:opacity-50"
+                onClick={() => void handlePushToggle()}
+                disabled={!('Notification' in window)}
               >
-                Mark all as read
+                {pushEnabled ? 'Push Alerts Enabled' : 'Enable Push Alerts'}
               </button>
             </div>
-            {loadErrors.length > 0 && (
+            <div className="mb-3 flex items-center justify-end">
+              <button
+                type="button"
+                className="tx-muted text-xs transition hover:text-[var(--tx-head)] disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={unreadCount === 0}
+                onClick={() => void handleMarkAllRead()}
+              >
+                Mark All as Read
+              </button>
+            </div>
+            {errorMessage && (
               <div role="alert" className="mb-3 rounded-lg border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-2 text-xs tx-head">
-                Could not refresh all notifications: {loadErrors.join('; ')}
+                {errorMessage}
               </div>
             )}
-            {alerts.length === 0 ? (
-              <p className="tx-muted py-3 text-center text-sm">
-                {loadErrors.length > 0 ? 'Notifications are unavailable.' : 'No current alerts.'}
-              </p>
+            {isLoading ? (
+              <p className="tx-muted py-3 text-center text-sm">Loading notifications...</p>
             ) : (
-              <ul className="max-h-80 space-y-2 overflow-auto">
-                {alerts.map((alert) => {
-                  const isUnread = !readIds.has(alert.id);
+              <div className="max-h-[28rem] space-y-4 overflow-auto">
+                {notificationCategories.map((category) => {
+                  const items = notifications.filter((item) =>
+                    isNotificationCategory(item.category) && item.category === category,
+                  );
+                  if (items.length === 0) {
+                    return null;
+                  }
+
                   return (
-                    <li key={alert.id}>
-                      <Link
-                        to={alert.href}
-                        onClick={() => setOpenMenu(null)}
-                        className={`ha-card flex items-start gap-3 rounded-lg p-3 transition hover:bg-[var(--surface-2)] ${
-                          isUnread ? 'border-l-2 border-l-[var(--primary)]' : ''
-                        }`}
-                      >
-                        {isUnread && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" aria-label="Unread" />}
-                        <span className="min-w-0 flex-1">
-                          <span className="tx-head block truncate text-sm font-medium">{alert.title || alert.detail}</span>
-                          <span className="tx-muted mt-1 block text-xs">{alert.detail}</span>
-                        </span>
-                        <span className="tx-muted text-xs">View</span>
-                      </Link>
-                    </li>
+                    <section key={category} aria-label={categoryLabels[category]}>
+                      <h3 className="tx-muted mb-2 text-xs font-semibold uppercase tracking-wide">
+                        {categoryLabels[category]}
+                      </h3>
+                      <ul className="space-y-2">
+                        {items.map((notification) => (
+                          <li
+                            key={notification.id}
+                            className={`ha-card flex items-start gap-3 rounded-lg p-3 ${
+                              notification.isRead ? '' : 'border-l-2 border-l-[var(--primary)]'
+                            }`}
+                          >
+                            {!notification.isRead && (
+                              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--primary)]" aria-label="Unread" />
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="tx-head block text-sm font-medium">{notification.title}</span>
+                              <span className="tx-muted mt-1 block whitespace-pre-wrap text-xs">{notification.message}</span>
+                              <time className="tx-muted mt-2 block text-[10px]" dateTime={notification.createdAt}>
+                                {new Date(notification.createdAt).toLocaleString()}
+                              </time>
+                            </span>
+                            {!notification.isRead && (
+                              <button
+                                type="button"
+                                className="shrink-0 text-xs tx-muted transition hover:text-[var(--tx-head)]"
+                                onClick={() => void handleMarkRead(notification.id)}
+                              >
+                                Mark as Read
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   );
                 })}
-              </ul>
+                {notifications.length === 0 && (
+                  <p className="tx-muted py-3 text-center text-sm">No notifications yet.</p>
+                )}
+              </div>
             )}
           </section>
         )}

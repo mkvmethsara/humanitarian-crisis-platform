@@ -75,6 +75,8 @@ public sealed class NotificationBackgroundWorker : BackgroundService
             Subject = notification.Subject,
             EventType = notification.EventType,
             Status = "Pending",
+            Channel = "Email",
+            Language = notification.PreferredLanguage,
             CreatedAt = DateTime.UtcNow
         };
         context.NotificationLogs.Add(log);

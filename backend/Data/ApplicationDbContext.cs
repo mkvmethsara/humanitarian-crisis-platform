@@ -23,6 +23,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
     public DbSet<InventoryItem> InventoryItems { get; set; }
     public DbSet<ResourceTransaction> ResourceTransactions { get; set; }
     public DbSet<NotificationLog> NotificationLogs { get; set; }
+    public DbSet<UserNotification> UserNotifications { get; set; }
     public DbSet<PartnerOrganization> PartnerOrganizations { get; set; }
     public DbSet<PublicAlert> PublicAlerts { get; set; }
     public DbSet<ServiceCentre> ServiceCentres { get; set; }
@@ -196,6 +197,12 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         modelBuilder.Entity<NotificationLog>()
             .HasIndex(notification => notification.IdempotencyKey)
             .IsUnique();
+        modelBuilder.Entity<NotificationLog>()
+            .Property(notification => notification.Channel)
+            .HasDefaultValue("Email");
+        modelBuilder.Entity<NotificationLog>()
+            .Property(notification => notification.Language)
+            .HasDefaultValue("en");
 
         modelBuilder.Entity<AiDecisionAuditLog>()
             .Property(log => log.HumanDecision)

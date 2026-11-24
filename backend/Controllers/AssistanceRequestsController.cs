@@ -28,7 +28,7 @@ public class AssistanceRequestsController : ControllerBase
 
     private readonly ApplicationDbContext _context;
     private readonly ICrisisClassificationService _classificationService;
-    private readonly INotificationQueueService _notificationQueue;
+    private readonly INotificationDispatcher _notificationDispatcher;
     private readonly IAnomalyDetectionService _anomalyDetectionService;
 
     private readonly IWebHostEnvironment _environment;
@@ -37,14 +37,14 @@ public class AssistanceRequestsController : ControllerBase
     public AssistanceRequestsController(
         ApplicationDbContext context,
         ICrisisClassificationService classificationService,
-        INotificationQueueService notificationQueue,
+        INotificationDispatcher notificationDispatcher,
         IAnomalyDetectionService anomalyDetectionService,
         IWebHostEnvironment environment,
         IConfiguration configuration)
     {
         _context = context;
         _classificationService = classificationService;
-        _notificationQueue = notificationQueue;
+        _notificationDispatcher = notificationDispatcher;
         _anomalyDetectionService = anomalyDetectionService;
 
         _environment = environment;
@@ -193,24 +193,30 @@ public class AssistanceRequestsController : ControllerBase
         await _anomalyDetectionService.DetectAsync(request, ipAddress, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
 
+        User? requester = null;
         if (requesterId.HasValue)
         {
-            var requester = await _context.Users
+            requester = await _context.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(user => user.Id == requesterId.Value, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(requester?.Email))
-            {
-                await _notificationQueue.EnqueueAsync(
-                    new NotificationEvent(
-                        $"received:{request.Id}",
-                        requester.Email,
-                        "Assistance request received",
-                        "RequestReceived",
-                        $"Your assistance request \"{request.Title}\" ({request.Id}) has been received.",
-                        request.PreferredLanguage),
-                    cancellationToken);
-            }
         }
+
+        await _notificationDispatcher.DispatchAsync(
+            new NotificationDispatchRequest(
+                "RequestReceived",
+                "StatusUpdate",
+                request.Title,
+                string.Empty,
+                request.Id,
+                Language: request.PreferredLanguage,
+                Recipients:
+                [
+                    new NotificationRecipient(
+                        requesterId,
+                        requester?.Email,
+                        request.ContactNumber)
+                ]),
+            cancellationToken);
 
         return CreatedAtAction(nameof(GetRequestById), new { id = request.Id }, request);
     }
@@ -423,17 +429,23 @@ public class AssistanceRequestsController : ControllerBase
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(volunteerUser.Email))
-        {
-            await _notificationQueue.EnqueueAsync(
-                new NotificationEvent(
-                    $"dispatch:{request.Id}:{volunteerUserId}",
-                    volunteerUser.Email,
-                    "You have been assigned to an assistance request",
-                    "VolunteerDispatch",
-                    $"You have been assigned to the request \"{request.Title}\" ({request.Id})."),
-                cancellationToken);
-        }
+        await _notificationDispatcher.DispatchAsync(
+            new NotificationDispatchRequest(
+                "VolunteerAssignment",
+                "Assignment",
+                request.Title,
+                string.Empty,
+                request.Id,
+                Language: request.PreferredLanguage,
+                Recipients:
+                [
+                    new NotificationRecipient(
+                        volunteerUserId,
+                        volunteerUser.Email,
+                        volunteer.ContactNumber)
+                ],
+                SignalREventName: "ReceiveNotification"),
+            cancellationToken);
 
         return Ok(new { message = "Volunteer dispatched successfully.", request });
     }
@@ -746,19 +758,22 @@ public class AssistanceRequestsController : ControllerBase
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(requester?.Email))
-        {
-            var newStatus = parsedStatus.ToString();
-            await _notificationQueue.EnqueueAsync(
-                new NotificationEvent(
-                    $"status:{request.Id}:{newStatus}",
-                    requester.Email,
-                    $"Assistance request status updated: {newStatus}",
-                    "RequestStatusChanged",
-                    $"The status of your request \"{request.Title}\" ({request.Id}) is now {newStatus}.",
-                    request.PreferredLanguage),
-                cancellationToken);
-        }
+        await _notificationDispatcher.DispatchAsync(
+            new NotificationDispatchRequest(
+                "RequestStatusChanged",
+                "StatusUpdate",
+                request.Title,
+                parsedStatus.ToString(),
+                request.Id,
+                Language: request.PreferredLanguage,
+                Recipients:
+                [
+                    new NotificationRecipient(
+                        request.RequesterId,
+                        requester?.Email,
+                        request.ContactNumber)
+                ]),
+            cancellationToken);
 
         return Ok(request);
     }

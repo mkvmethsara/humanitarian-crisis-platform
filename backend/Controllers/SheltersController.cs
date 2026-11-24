@@ -2,6 +2,7 @@ using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Hubs;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -20,15 +21,18 @@ public class SheltersController : ControllerBase
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
     private readonly IHubContext<CrisisHub> _hubContext;
+    private readonly INotificationDispatcher _notificationDispatcher;
 
     public SheltersController(
         ApplicationDbContext context,
         UserManager<User> userManager,
-        IHubContext<CrisisHub> hubContext)
+        IHubContext<CrisisHub> hubContext,
+        INotificationDispatcher notificationDispatcher)
     {
         _context = context;
         _userManager = userManager;
         _hubContext = hubContext;
+        _notificationDispatcher = notificationDispatcher;
     }
 
     [HttpGet("my-shelter")]
@@ -175,6 +179,12 @@ public class SheltersController : ControllerBase
 
         await _context.SaveChangesAsync();
         await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterUpdated");
+        await NotifyShelterUsersAsync(
+            existingShelter,
+            "ShelterUpdate",
+            $"Capacity: {existingShelter.CurrentOccupancy}/{existingShelter.TotalCapacity}. " +
+            $"Status: {(existingShelter.IsActive ? "Active" : "Inactive")}.",
+            includeAllAllocatedHouseholds: true);
 
         return NoContent();
     }
@@ -208,6 +218,11 @@ public class SheltersController : ControllerBase
         shelter.IsActive = !shelter.IsActive;
         await _context.SaveChangesAsync();
         await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterStatusUpdated");
+        await NotifyShelterUsersAsync(
+            shelter,
+            "ShelterUpdate",
+            $"Shelter is now {(shelter.IsActive ? "active" : "inactive")}.",
+            includeAllAllocatedHouseholds: true);
         return Ok(shelter);
     }
 
@@ -330,6 +345,22 @@ public class SheltersController : ControllerBase
             {
                 await transaction.CommitAsync(cancellationToken);
             }
+            Guid? householdUserId = null;
+            Guid? assistanceRequestId = request.AssistanceRequestId;
+            if (request.AssistanceRequestId.HasValue)
+            {
+                householdUserId = await _context.AssistanceRequests
+                    .Where(item => item.Id == request.AssistanceRequestId.Value)
+                    .Select(item => item.RequesterId)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+            await NotifyShelterUsersAsync(
+                shelter,
+                "ShelterAllocation",
+                $"{allocation.HouseholdName} ({allocation.PeopleCount} people) has been allocated shelter.",
+                householdUserId,
+                cancellationToken,
+                assistanceRequestId: assistanceRequestId);
             await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterAllocationUpdated");
             return Ok(allocation);
     }
@@ -380,6 +411,12 @@ public class SheltersController : ControllerBase
 
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
+            await NotifyShelterUsersAsync(
+                shelter,
+                "ShelterUpdate",
+                $"{allocation.HouseholdName} has checked out. Capacity: " +
+                $"{shelter.CurrentOccupancy}/{shelter.TotalCapacity}.",
+                cancellationToken: cancellationToken);
             await _hubContext.Clients.All.SendAsync("ReceiveEmergencyUpdate", "ShelterAllocationUpdated");
             return Ok(allocation);
             }
@@ -497,6 +534,100 @@ public class SheltersController : ControllerBase
         supplyRequest.Status = NormalizeStatus(request.Status);
         await _context.SaveChangesAsync(cancellationToken);
         return Ok(supplyRequest);
+    }
+
+    private async Task NotifyShelterUsersAsync(
+        Shelter shelter,
+        string eventType,
+        string details,
+        Guid? householdUserId = null,
+        CancellationToken cancellationToken = default,
+        bool includeAllAllocatedHouseholds = false,
+        Guid? assistanceRequestId = null)
+    {
+        var userIds = new HashSet<Guid>();
+        if (householdUserId.HasValue)
+        {
+            userIds.Add(householdUserId.Value);
+        }
+
+        if (Guid.TryParse(shelter.ManagerId, out var managerId))
+        {
+            userIds.Add(managerId);
+        }
+
+        if (includeAllAllocatedHouseholds)
+        {
+            var requestIds = await _context.ShelterAllocations
+                .Where(allocation =>
+                    allocation.ShelterId == shelter.Id &&
+                    allocation.CheckedOutAt == null &&
+                    allocation.AssistanceRequestId.HasValue)
+                .Select(allocation => allocation.AssistanceRequestId!.Value)
+                .ToListAsync(cancellationToken);
+            var requesterIds = await _context.AssistanceRequests
+                .Where(request =>
+                    requestIds.Contains(request.Id) &&
+                    request.RequesterId.HasValue)
+                .Select(request => request.RequesterId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            userIds.UnionWith(requesterIds);
+        }
+
+        if (userIds.Count == 0)
+        {
+            await _notificationDispatcher.DispatchAsync(
+                new NotificationDispatchRequest(
+                    eventType,
+                    "Shelter",
+                    shelter.Name,
+                    details,
+                    TemplateEntityId: Guid.NewGuid(),
+                    RelatedEntityId: shelter.Id,
+                    SignalREventName: "ReceiveShelterUpdate",
+                    Broadcast: true,
+                    SendEmail: false,
+                    SendSms: false),
+                cancellationToken);
+            return;
+        }
+
+        var users = await _context.Users
+            .AsNoTracking()
+            .Where(user => userIds.Contains(user.Id))
+            .ToListAsync(cancellationToken);
+        var requesterContacts = await _context.AssistanceRequests
+            .AsNoTracking()
+            .Where(request =>
+                request.RequesterId.HasValue &&
+                userIds.Contains(request.RequesterId.Value) &&
+                (!assistanceRequestId.HasValue || request.Id == assistanceRequestId.Value) &&
+                request.ContactNumber != null &&
+                request.ContactNumber != string.Empty)
+            .OrderByDescending(request => request.CreatedAt)
+            .Select(request => new { UserId = request.RequesterId!.Value, request.ContactNumber })
+            .ToListAsync(cancellationToken);
+        var contactByUserId = requesterContacts
+            .GroupBy(contact => contact.UserId)
+            .ToDictionary(group => group.Key, group => group.First().ContactNumber);
+        var recipients = users.Select(user => new NotificationRecipient(
+            user.Id,
+            user.Email,
+            user.PhoneNumber ?? contactByUserId.GetValueOrDefault(user.Id))).ToArray();
+
+        await _notificationDispatcher.DispatchAsync(
+            new NotificationDispatchRequest(
+                eventType,
+                "Shelter",
+                shelter.Name,
+                details,
+                TemplateEntityId: Guid.NewGuid(),
+                RelatedEntityId: shelter.Id,
+                Recipients: recipients,
+                SignalREventName: "ReceiveShelterUpdate",
+                Broadcast: true),
+            cancellationToken);
     }
 
     private static string NormalizeServiceAvailability(string? value)
