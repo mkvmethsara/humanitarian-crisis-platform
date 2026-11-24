@@ -22,6 +22,14 @@ export interface LiveNotification {
   createdAt?: string;
 }
 
+export interface RequestUpdatePayload {
+  requestId: string;
+  action: string;
+  severity?: string | null;
+  status: string;
+  title?: string | null;
+}
+
 export function useSignalR(): HubConnection | null {
   const auth = useContext(AuthContext);
   const token = auth?.token ?? null;
@@ -44,9 +52,15 @@ export function useSignalR(): HubConnection | null {
         new CustomEvent<LiveNotification>('ha:notification', { detail: notification }),
       );
     };
+    const forwardRequestUpdate = (payload: RequestUpdatePayload) => {
+      window.dispatchEvent(
+        new CustomEvent<RequestUpdatePayload>('ha:request-updated', { detail: payload }),
+      );
+    };
     for (const eventName of liveNotificationEvents) {
       newConnection.on(eventName, forwardNotification);
     }
+    newConnection.on('ReceiveRequestUpdate', forwardRequestUpdate);
 
     let disposed = false;
 
@@ -68,6 +82,7 @@ export function useSignalR(): HubConnection | null {
       for (const eventName of liveNotificationEvents) {
         newConnection.off(eventName, forwardNotification);
       }
+      newConnection.off('ReceiveRequestUpdate', forwardRequestUpdate);
       setConnection((activeConnection) =>
         activeConnection === newConnection ? null : activeConnection,
       );

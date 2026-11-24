@@ -366,6 +366,14 @@ public class AdminAndRequestApiTests
         Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Created, distinctResponse.StatusCode);
         Assert.Equal(2, await GetAssistanceRequestCount(factory));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Contains(
+            await context.UserNotifications.ToListAsync(),
+            notification =>
+                notification.TargetRole == "Coordinator" &&
+                notification.Category == "StatusUpdate");
     }
 
     private static HttpClient CreateAuthenticatedClient(TestApiFactory factory, string role)

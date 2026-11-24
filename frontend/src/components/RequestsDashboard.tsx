@@ -13,6 +13,7 @@ import { normalizeRequestStatus } from '../utils/requestStatus';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { useSignalR } from '../hooks/useSignalR';
 import '../context/useTheme';
 import {
   initialMapLayerVisibility,
@@ -279,6 +280,7 @@ function RouteSummary({ route }: { route: CalculatedRoute }) {
 
 export default function RequestsDashboard() {
   const { userRole, userId } = useAuth();
+  useSignalR();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
   const token = localStorage.getItem('jwt');
@@ -401,6 +403,14 @@ export default function RequestsDashboard() {
     const controller = new AbortController();
     void fetchRequests(controller.signal);
     return () => controller.abort();
+  }, [fetchRequests]);
+
+  useEffect(() => {
+    const handleRequestUpdate = () => {
+      void fetchRequests();
+    };
+    window.addEventListener('ha:request-updated', handleRequestUpdate);
+    return () => window.removeEventListener('ha:request-updated', handleRequestUpdate);
   }, [fetchRequests]);
 
   useEffect(() => {
