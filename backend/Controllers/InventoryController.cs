@@ -133,45 +133,67 @@ public class InventoryController : ControllerBase
                 return Conflict("A vehicle is already allocated or unavailable.");
         }
 
-        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
-        if (_context.Database.IsRelational())
+        var originalAllocatedQuantity = item.AllocatedQuantity;
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-        }
+            Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction = null;
+            ResourceTransaction? resourceTransaction = null;
+            AuditLog? auditLog = null;
 
-        try
-        {
-            item.AllocatedQuantity += request.Quantity;
-            UpdateStatus(item);
-            _context.ResourceTransactions.Add(CreateTransaction(item, ResourceTransactionType.Allocated,
-                request.Quantity, request.Notes));
-            _context.AuditLogs.Add(CreateAuditLog(
-                $"Inventory allocated: {item.Name}",
-                item.Quantity.ToString(),
-                $"{item.AllocatedQuantity}; available: {item.Available}; quantity changed: {request.Quantity}"));
+            try
+            {
+                if (_context.Database.IsRelational())
+                {
+                    transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                }
 
-            await _context.SaveChangesAsync(cancellationToken);
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-        }
-        catch
-        {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-            }
+                item.AllocatedQuantity += request.Quantity;
+                UpdateStatus(item);
+                resourceTransaction = CreateTransaction(item, ResourceTransactionType.Allocated,
+                    request.Quantity, request.Notes);
+                auditLog = CreateAuditLog(
+                    $"Inventory allocated: {item.Name}",
+                    item.Quantity.ToString(),
+                    $"{item.AllocatedQuantity}; available: {item.Available}; quantity changed: {request.Quantity}");
+                _context.ResourceTransactions.Add(resourceTransaction);
+                _context.AuditLogs.Add(auditLog);
 
-            throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync();
+                await _context.SaveChangesAsync(cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
             }
-        }
+            catch
+            {
+                if (transaction is not null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                }
+
+                item.AllocatedQuantity = originalAllocatedQuantity;
+                UpdateStatus(item);
+                if (resourceTransaction is not null)
+                {
+                    _context.Entry(resourceTransaction).State = EntityState.Detached;
+                }
+
+                if (auditLog is not null)
+                {
+                    _context.Entry(auditLog).State = EntityState.Detached;
+                }
+
+                throw;
+            }
+            finally
+            {
+                if (transaction is not null)
+                {
+                    await transaction.DisposeAsync();
+                }
+            }
+        });
         return Ok(item);
     }
 
