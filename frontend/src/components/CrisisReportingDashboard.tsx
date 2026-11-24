@@ -238,7 +238,6 @@ function CrisisReportingDashboardContent() {
   // --- Form & Map State ---
   const [position, setPosition] = useState<L.LatLng | null>(null);
   const [flyToTarget, setFlyToTarget] = useState<{ latlng: L.LatLng; zoom: number } | null>(null);
-  const [map, setMap] = useState<L.Map | null>(null);
   const [isLocationFallback, setIsLocationFallback] = useState(false);
   const [locationSearch, setLocationSearch] = useState('');
   const [selectedTriageTags, setSelectedTriageTags] = useState<string[]>([]);
@@ -839,7 +838,7 @@ navigator.geolocation.getCurrentPosition(
   attribution='&copy; OpenStreetMap contributors, Tiles style by Humanitarian OpenStreetMap Team'
   url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
 />
-                      <MapController onMapReady={setMap} flyToTarget={flyToTarget} />
+                      <MapController onMapReady={() => undefined} flyToTarget={flyToTarget} />
                       <LocationMarker position={position} setPosition={setPosition} />
                     </MapContainer>
                   </div>
