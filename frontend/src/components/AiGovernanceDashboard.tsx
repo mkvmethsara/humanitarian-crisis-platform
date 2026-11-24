@@ -35,6 +35,18 @@ const decisionPillClass: Record<HumanDecision, string> = {
 const formatDecisionValue = (log: AiDecisionAuditLog) =>
   log.finalDecisionValue ?? '—';
 
+const formatShortId = (id: string) =>
+  id.length > 10 ? `REQ-${id.slice(0, 8).toUpperCase()}` : `REQ-${id}`;
+
+const severityDotColor = (value?: string | null) => {
+  const normalized = value?.toLowerCase();
+  if (normalized === 'critical') return 'bg-red-400';
+  if (normalized === 'high') return 'bg-orange-400';
+  if (normalized === 'medium') return 'bg-amber-400';
+  if (normalized === 'low') return 'bg-teal-400';
+  return null;
+};
+
 export default function AiGovernanceDashboard() {
   const [auditLogs, setAuditLogs] = useState<AiDecisionAuditLog[]>([]);
   const [summary, setSummary] = useState<ReviewSummary>({
@@ -83,12 +95,49 @@ export default function AiGovernanceDashboard() {
     return () => controller.abort();
   }, [decisionFilter, startDate, endDate]);
 
+  const hasActiveFilters = decisionFilter !== 'All' || Boolean(startDate) || Boolean(endDate);
+
   const metricCards = [
-    { label: 'AI Accuracy / Agreement Rate', value: `${summary.aiAgreementRatePercent.toFixed(1)}%`, tone: 'tile-blue' },
-    { label: 'Approved', value: summary.approvedCount.toLocaleString(), tone: 'tile-green' },
-    { label: 'Modified', value: summary.modifiedCount.toLocaleString(), tone: 'tile-violet' },
-    { label: 'Rejected', value: summary.rejectedCount.toLocaleString(), tone: 'tile-red' },
-    { label: 'Deferred', value: summary.deferredCount.toLocaleString(), tone: 'tile-amber' },
+    {
+      label: 'AI agreement rate',
+      value: `${summary.aiAgreementRatePercent.toFixed(1)}%`,
+      sub: `${summary.totalReviewed.toLocaleString()} total reviewed`,
+      subClass: 'fg-teal',
+      valueClass: 'tx-head',
+      glow: 'bg-teal-400/15',
+    },
+    {
+      label: 'Approved',
+      value: summary.approvedCount.toLocaleString(),
+      sub: 'Matched AI triage',
+      subClass: 'fg-green',
+      valueClass: 'tx-head',
+      glow: 'bg-emerald-400/15',
+    },
+    {
+      label: 'Modified',
+      value: summary.modifiedCount.toLocaleString(),
+      sub: `${summary.overrideModificationRatePercent.toFixed(1)}% override rate`,
+      subClass: summary.modifiedCount > 0 ? 'fg-blue' : 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-violet-400/15',
+    },
+    {
+      label: 'Rejected',
+      value: summary.rejectedCount.toLocaleString(),
+      sub: `${summary.rejectionRatePercent.toFixed(1)}% rejection rate`,
+      subClass: summary.rejectedCount > 0 ? 'fg-red' : 'tx-muted',
+      valueClass: summary.rejectedCount > 0 ? 'fg-red' : 'tx-head',
+      glow: 'bg-red-400/15',
+    },
+    {
+      label: 'Deferred',
+      value: summary.deferredCount.toLocaleString(),
+      sub: 'Awaiting follow-up',
+      subClass: summary.deferredCount > 0 ? 'fg-amber' : 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-amber-400/15',
+    },
   ];
 
   return (
@@ -96,113 +145,207 @@ export default function AiGovernanceDashboard() {
       <Sidebar activeTab="ai-governance" />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+        {/* Unified Top Header */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
-            <span className="tx-head font-medium">AI Governance</span>
+            <span className="tx-head font-medium">AI governance</span>
           </div>
-          <div className="flex items-center gap-3"><HeaderActions /></div>
+          <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
+              </span>
+              System connected
+            </span>
+            <HeaderActions />
+          </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
-          <div className="mx-auto max-w-[1500px] space-y-6">
-            <div>
-              <h1 className="tx-head text-[26px] font-semibold tracking-tight">AI Governance &amp; Post-Incident Review</h1>
-              <p className="tx-muted mt-1 text-sm">
-                Review AI recommendations, record coordinator decisions, and inspect decision outcomes.
-              </p>
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
+          <div className="mx-auto max-w-[1400px] space-y-6">
+            {/* Page Title */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">AI governance &amp; review</h1>
+                <p className="tx-muted mt-1 text-sm">
+                  Review AI recommendations, record coordinator decisions, and inspect post-incident outcomes.
+                </p>
+              </div>
+              <span className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium">
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {summary.totalReviewed.toLocaleString()} reviewed · {summary.aiAgreementRatePercent.toFixed(1)}% agreement
+              </span>
             </div>
 
             {isLoading && (
-              <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">Loading AI governance data...</div>
+              <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm tx-muted">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
+                Loading AI governance data...
+              </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
+            {/* Review Outcome KPIs */}
             <section aria-label="Review outcome metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               {metricCards.map((metric) => (
-                <div key={metric.label} className="ha-card rounded-2xl p-5">
-                  <span className={`${metric.tone} inline-flex rounded-lg px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide`}>
-                    Review metric
-                  </span>
-                  <p className="tx-muted mt-4 text-xs uppercase tracking-wide">{metric.label}</p>
-                  <p className="tx-head mt-1 text-[25px] font-semibold tracking-tight tabular-nums">{metric.value}</p>
+                <div
+                  key={metric.label}
+                  className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5"
+                >
+                  <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${metric.glow}`} />
+                  <p className="relative z-10 text-xs font-medium uppercase tracking-wider tx-muted">{metric.label}</p>
+                  <p className={`relative z-10 mt-3 text-3xl font-semibold leading-none tracking-tight tabular-nums ${metric.valueClass}`}>
+                    {metric.value}
+                  </p>
+                  <p className={`relative z-10 mt-3 text-xs font-medium ${metric.subClass}`}>{metric.sub}</p>
                 </div>
               ))}
             </section>
 
-            <section className="ha-card rounded-2xl p-4" aria-label="Audit log filters">
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="tx-muted flex flex-col gap-1 text-xs">
-                  Decision outcome
-                  <select
-                    value={decisionFilter}
-                    onChange={(event) => setDecisionFilter(event.target.value as HumanDecision | 'All')}
-                    className="btn-ghost min-w-44 rounded-lg px-3 py-2 text-sm"
-                  >
-                    <option value="All">All outcomes</option>
-                    {decisions.map((decision) => <option key={decision} value={decision}>{decision}</option>)}
-                  </select>
-                </label>
-                <label className="tx-muted flex flex-col gap-1 text-xs">
-                  From
-                  <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="btn-ghost rounded-lg px-3 py-2 text-sm" />
-                </label>
-                <label className="tx-muted flex flex-col gap-1 text-xs">
-                  Through
-                  <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="btn-ghost rounded-lg px-3 py-2 text-sm" />
-                </label>
-                <p className="tx-muted ml-auto text-xs">
-                  {summary.totalReviewed.toLocaleString()} reviewed · {summary.overrideModificationRatePercent.toFixed(1)}% modified · {summary.rejectionRatePercent.toFixed(1)}% rejected
-                </p>
-              </div>
-            </section>
-
-            <section className="ha-card overflow-hidden rounded-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-                <div>
-                  <h2 className="tx-head text-[15px] font-semibold">Decision audit trail</h2>
-                  <p className="tx-muted mt-1 text-xs">Original AI recommendations and final human-reviewed outcomes.</p>
+            {/* Decision Audit Trail + Integrated Filters */}
+            <section className="ha-card overflow-hidden rounded-3xl" aria-label="Decision audit trail">
+              <div className="ha-bb space-y-4 px-6 py-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="tx-head text-[15px] font-semibold">Decision audit trail</h2>
+                    <p className="tx-muted mt-0.5 text-xs">Original AI recommendations and final human-reviewed outcomes.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                      {auditLogs.length.toLocaleString()} {auditLogs.length === 1 ? 'record' : 'records'}
+                    </span>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDecisionFilter('All');
+                          setStartDate('');
+                          setEndDate('');
+                        }}
+                        className="btn-ghost rounded-full px-3 py-1 text-xs font-medium transition-all duration-200"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <span className="ha-card tx-muted rounded-full px-3 py-1 text-xs">
-                  {auditLogs.length.toLocaleString()} {auditLogs.length === 1 ? 'record' : 'records'}
-                </span>
+
+                {/* Filter Bar */}
+                <div className="flex flex-wrap items-end justify-between gap-3" aria-label="Audit log filters">
+                  <div className="ha-tabs inline-flex flex-wrap gap-1 rounded-full p-1" role="group" aria-label="Decision outcome">
+                    {(['All', ...decisions] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => setDecisionFilter(option)}
+                        aria-pressed={decisionFilter === option}
+                        className={`ha-tab ${decisionFilter === option ? 'ha-tab-active' : ''} rounded-full px-3 py-1 text-xs font-medium transition-all duration-200`}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <label className="tx-muted flex items-center gap-2 text-xs">
+                      <span>From</span>
+                      <input
+                        type="date"
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
+                        className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
+                      />
+                    </label>
+                    <label className="tx-muted flex items-center gap-2 text-xs">
+                      <span>Through</span>
+                      <input
+                        type="date"
+                        value={endDate}
+                        onChange={(event) => setEndDate(event.target.value)}
+                        className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
+                      />
+                    </label>
+                  </div>
+                </div>
               </div>
 
-              <div className="ops-scroll ha-bt overflow-x-auto">
-                <table className="w-full min-w-[1250px] text-left">
+              <div className="ops-scroll overflow-x-auto">
+                <table className="w-full min-w-[920px] text-left text-sm">
                   <thead>
-                    <tr className="ha-thead ha-bb">
-                      {['Request ID', 'Original AI Recommendation', 'Confidence', 'Human Decision', 'Final Value', 'Decided By', 'Decided At', 'Notes'].map((heading) => (
-                        <th key={heading} scope="col" className="tx-muted px-5 py-3 text-xs font-medium">{heading}</th>
+                    <tr className="ha-thead">
+                      {['Request ID', 'AI Recommendation', 'Confidence', 'Human Decision', 'Final Value', 'Decided By', 'Decided At', 'Notes'].map((heading) => (
+                        <th key={heading} scope="col" className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">
+                          {heading}
+                        </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="ha-divide">
-                    {auditLogs.map((log) => (
-                      <tr key={log.id} className="ha-row transition">
-                        <td className="tx-head px-5 py-4 font-mono text-xs">{log.assistanceRequestId}</td>
-                        <td className="tx-head px-5 py-4 text-sm font-medium">{log.aiRecommendation}</td>
-                        <td className="tx-body px-5 py-4 text-sm tabular-nums">{(log.confidenceScore * 100).toFixed(1)}%</td>
-                        <td className="px-5 py-4">
-                          <span className={`ha-pill ${decisionPillClass[log.humanDecision]} inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium`}>
-                            {log.humanDecision}
-                          </span>
-                        </td>
-                        <td className="tx-head px-5 py-4 text-sm">{formatDecisionValue(log)}</td>
-                        <td className="tx-body px-5 py-4 text-sm">{log.decidedBy ?? '—'}</td>
-                        <td className="tx-muted whitespace-nowrap px-5 py-4 text-sm">
-                          {log.decidedAt ? new Date(log.decidedAt).toLocaleString() : '—'}
-                        </td>
-                        <td className="tx-body max-w-xs whitespace-normal px-5 py-4 text-sm">{log.decisionNotes ?? '—'}</td>
-                      </tr>
-                    ))}
+                    {auditLogs.map((log) => {
+                      const confidencePercent = Math.max(0, Math.min(100, log.confidenceScore * 100));
+                      const recDot = severityDotColor(log.aiRecommendation);
+                      const finalVal = formatDecisionValue(log);
+                      const finalDot = severityDotColor(log.finalDecisionValue);
+
+                      return (
+                        <tr key={log.id} className="ha-row transition-colors duration-150">
+                          <td className="tx-muted whitespace-nowrap px-5 py-4 font-mono text-xs" title={log.assistanceRequestId}>
+                            {formatShortId(log.assistanceRequestId)}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-4 text-sm font-medium tx-head">
+                            <span className="inline-flex items-center gap-2">
+                              {recDot && <span className={`h-1.5 w-1.5 rounded-full ${recDot}`} />}
+                              {log.aiRecommendation}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-4">
+                            <div className="flex items-center gap-2.5">
+                              <span className="tx-strong text-xs font-medium tabular-nums">
+                                {confidencePercent.toFixed(1)}%
+                              </span>
+                              <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--surface-2)]" aria-hidden="true">
+                                <div
+                                  className="h-full rounded-full bg-teal-400"
+                                  style={{ width: `${confidencePercent}%` }}
+                                />
+                              </div>
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-4">
+                            <span className={`ha-pill ${decisionPillClass[log.humanDecision]} inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium`}>
+                              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                              {log.humanDecision}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-4 text-sm font-medium tx-head">
+                            <span className="inline-flex items-center gap-2">
+                              {finalDot && <span className={`h-1.5 w-1.5 rounded-full ${finalDot}`} />}
+                              {finalVal}
+                            </span>
+                          </td>
+                          <td className="max-w-[200px] truncate px-5 py-4 text-xs tx-body" title={log.decidedBy ?? undefined}>
+                            {log.decidedBy ?? '—'}
+                          </td>
+                          <td className="tx-muted whitespace-nowrap px-5 py-4 text-xs">
+                            {log.decidedAt ? new Date(log.decidedAt).toLocaleString() : '—'}
+                          </td>
+                          <td className="tx-muted max-w-[220px] whitespace-normal px-5 py-4 text-xs">
+                            {log.decisionNotes ?? '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                     {!isLoading && !errorMessage && auditLogs.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="tx-muted px-6 py-12 text-center text-sm">No AI decision audit logs found for these filters.</td>
+                        <td colSpan={8} className="tx-muted px-6 py-12 text-center text-sm">
+                          No AI decision audit logs found for these filters.
+                        </td>
                       </tr>
                     )}
                   </tbody>

@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import Sidebar from './Sidebar';
-import 'leaflet/dist/leaflet.css';
-import { useSignalR } from '../hooks/useSignalR';
-import { useAuth } from '../context/AuthContext';
+import HeaderActions from './HeaderActions';
 import SeverityBar from './SeverityBar';
 import StatPanel from './StatPanel';
-import ThemeToggle from './ThemeToggle';
+import { useSignalR } from '../hooks/useSignalR';
 import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
-import { Link } from 'react-router-dom';
 import AiDecisionReviewControl, { type AiDecisionAuditLog } from './AiDecisionReviewControl';
 import AiRationalePopover from './AiRationalePopover';
 import CaseTimelineModal, { type CaseTimelineRequest } from './CaseTimelineModal';
+import '../context/useTheme';
 
 interface AssistanceRequest {
   id: string;
@@ -81,16 +80,22 @@ interface CoordinatorOperationalSummary {
   }>;
 }
 
+type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
+
 const normalizeSeverity = (severity: number | string): number => {
   if (typeof severity === 'number') return severity;
   const severityLevels: Record<string, number> = { low: 0, medium: 1, high: 2, critical: 3 };
   return severityLevels[severity.toLowerCase()] ?? 0;
 };
 
+const normalizeStatus = (status: number | string) =>
+  typeof status === 'number'
+    ? ['Pending', 'Verified', 'Assigned', 'Resolved', 'Closed', 'Acknowledged', 'EnRoute'][status] ?? 'Pending'
+    : status;
+
 const OVERDUE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
 
 export default function CoordinatorDashboard() {
-  const { userEmail, userRole } = useAuth();
   const token = localStorage.getItem('jwt');
   const connection = useSignalR();
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
@@ -112,7 +117,6 @@ export default function CoordinatorDashboard() {
   const [briefing, setBriefing] = useState<CrisisBriefing | null>(null);
   const [isBriefingLoading, setIsBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
-  type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
   const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('all');
   const [escalateRequest, setEscalateRequest] = useState<AssistanceRequest | null>(null);
   const [escalationReason, setEscalationReason] = useState('');
@@ -267,6 +271,7 @@ export default function CoordinatorDashboard() {
         : 'Unable to merge case.');
     }
   };
+
   const handleAiDecisionReviewed = (updatedLog: AiDecisionAuditLog) => {
     setAiDecisionAuditLogs((currentLogs) =>
       currentLogs.map((log) => log.id === updatedLog.id ? updatedLog : log),
@@ -304,202 +309,118 @@ export default function CoordinatorDashboard() {
 
   const criticalRequestsCount = countUnresolvedCriticalRequests(requests);
   const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
-  const stableRequestsCount = requests.length - criticalRequestsCount - warningRequestsCount;
+  const stableRequestsCount = Math.max(0, requests.length - criticalRequestsCount - warningRequestsCount);
   const hasCritical = criticalRequestsCount > 0;
-  const normalizeStatus = (status: number | string) =>
-    typeof status === 'number'
-      ? ['Pending', 'Verified', 'Assigned', 'Resolved', 'Closed', 'Acknowledged', 'EnRoute'][status] ?? 'Pending'
-      : status;
+
   const isUnresolved = (request: AssistanceRequest) =>
     !['Resolved', 'Closed'].includes(normalizeStatus(request.status));
+
   const now = Date.now();
+  const isOverdue = (request: AssistanceRequest) =>
+    isUnresolved(request) &&
+    Boolean(request.createdAt) &&
+    now - new Date(request.createdAt!).getTime() > OVERDUE_THRESHOLD_MS;
+
+  const filterTabs: Array<{ key: CaseQuickFilter; label: string; count: number }> = [
+    { key: 'all', label: 'All', count: requests.length },
+    { key: 'open', label: 'Open', count: requests.filter(isUnresolved).length },
+    { key: 'overdue', label: 'Overdue', count: requests.filter(isOverdue).length },
+    { key: 'escalated', label: 'Escalated', count: requests.filter((r) => Boolean(r.isEscalated)).length },
+    { key: 'unresolved', label: 'Unresolved', count: requests.filter(isUnresolved).length },
+  ];
+
   const filteredRequests = requests.filter((request) => {
-    if (caseFilter === 'open') return isUnresolved(request);
-    if (caseFilter === 'unresolved') return isUnresolved(request);
+    if (caseFilter === 'open' || caseFilter === 'unresolved') return isUnresolved(request);
     if (caseFilter === 'escalated') return Boolean(request.isEscalated);
-    if (caseFilter === 'overdue') {
-      if (!isUnresolved(request) || !request.createdAt) return false;
-      return now - new Date(request.createdAt).getTime() > OVERDUE_THRESHOLD_MS;
-    }
+    if (caseFilter === 'overdue') return isOverdue(request);
     return true;
   });
+
   const sortedRequests = sortByPriority
     ? [...filteredRequests].sort((a, b) => (b.priorityScore ?? 0) - (a.priorityScore ?? 0))
     : filteredRequests;
 
-  return (
-    <div className="ops-command-page ha-page relative flex h-screen overflow-hidden font-sans">
-      <style>{`
-        .ops-command-page {
-          background: var(--page);
-          color: var(--tx-body);
-        }
-        :root[data-theme="dark"] .ops-command-page {
-          background: #020617;
-          color: #e2e8f0;
-        }
-        :root[data-theme="light"] .ops-command-grid,
-        :root[data-theme="light"] .ops-command-glow {
-          display: none;
-        }
-        .ops-stat-panel {
-          background: var(--surface);
-        }
-        :root[data-theme="dark"] .ops-stat-panel {
-          background: rgba(15, 23, 42, 0.8);
-        }
-        .ops-command-main {
-          background: var(--page);
-        }
-        :root[data-theme="dark"] .ops-command-main {
-          background: #050b17;
-        }
-        .coordinator-map .leaflet-container {
-          background: #08111f;
-          font-family: inherit;
-        }
-        .coordinator-map .leaflet-tile-pane {
-          filter: grayscale(0.8) brightness(0.5) sepia(0.4) hue-rotate(180deg) saturate(1.5);
-        }
-        .coordinator-map .leaflet-control-attribution {
-          background: rgb(5 11 23 / 75%);
-          color: #64748b;
-          font-size: 10px;
-        }
-        .coordinator-map .leaflet-control-attribution a {
-          color: #94a3b8;
-        }
-        .coordinator-tactical-marker {
-          background: transparent;
-          border: 0;
-        }
-        .coordinator-hotspot {
-          position: relative;
-          display: block;
-          width: 12px;
-          height: 12px;
-        }
-        .coordinator-hotspot-halo {
-          position: absolute;
-          inset: -12px;
-          border-radius: 9999px;
-          background: rgb(239 68 68 / 20%);
-          filter: blur(6px);
-        }
-        .coordinator-hotspot-pulse {
-          position: absolute;
-          inset: -8px;
-          border: 1px solid rgb(239 68 68 / 60%);
-          border-radius: 9999px;
-          animation: coordinator-hotspot-pulse 1.8s ease-out infinite;
-        }
-        .coordinator-hotspot-dot {
-          position: relative;
-          display: block;
-          width: 10px;
-          height: 10px;
-          border-radius: 9999px;
-          background: #ef4444;
-          box-shadow: 0 0 12px 3px rgb(239 68 68 / 90%);
-        }
-        .coordinator-watchpoint {
-          display: grid;
-          width: 16px;
-          height: 16px;
-          place-items: center;
-          border: 1px solid rgb(251 191 36 / 70%);
-          border-radius: 3px;
-          background: rgb(251 191 36 / 20%);
-          color: #fcd34d;
-          font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-          box-shadow: 0 0 10px rgb(251 191 36 / 60%);
-        }
-        @keyframes coordinator-hotspot-pulse {
-          0% { opacity: 0.8; transform: scale(0.75); }
-          100% { opacity: 0; transform: scale(1.5); }
-        }
-      `}</style>
-      <div
-        aria-hidden="true"
-        className="ops-command-glow pointer-events-none absolute -top-40 right-0 h-96 w-96 rounded-full bg-red-600/10 blur-3xl"
-      />
+  const availableVerifiedVolunteers = volunteers.filter(
+    (volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId,
+  );
 
+  return (
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="operations" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="ops-command-main relative flex flex-1 flex-col overflow-hidden">
-        <div className="ops-command-grid pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]" aria-hidden="true"></div>
-        <header className="ha-header relative flex h-16 flex-shrink-0 items-center justify-between px-6 backdrop-blur-md">
-          <nav aria-label="Breadcrumb" className="tx-muted font-mono text-xs uppercase tracking-[0.2em]">
-            Human Aid <span className="tx-faint mx-2">/</span>
-            <span className="tx-head font-semibold">Response Command</span>
-          </nav>
-          <div className="flex items-center gap-4">
-            <div className="tx-strong flex items-center rounded-md border border-[var(--line-btn)] bg-[var(--surface-2)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider">
-              <span className="relative mr-2 flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.9)]" />
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top bar — matches Overview */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
+          <div className="tx-muted text-[13px]">
+            Human Aid <span className="tx-faint mx-1.5">/</span>
+            <span className="tx-head font-medium">Operations summary</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                {connection && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                )}
+                <span className={`relative inline-flex h-2 w-2 rounded-full ${connection ? 'bg-teal-400' : 'bg-slate-400'}`} />
               </span>
-              System connected
-              <span className="tx-muted ml-3 border-l border-[var(--line-btn)] pl-3">Prototype</span>
-            </div>
-            <div className="flex items-center gap-3 border-l border-[var(--line)] pl-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line-btn)] bg-[var(--surface-2)] font-mono text-xs font-bold text-[var(--primary)]">
-                {userEmail.slice(0, 2).toUpperCase() || 'U'}
-              </div>
-              <ThemeToggle />
-              <div className="hidden md:block">
-                <div className="tx-head text-sm font-semibold">{userEmail || 'User'}</div>
-                <div className="tx-muted font-mono text-[10px] uppercase tracking-wider">{userRole || 'User'}</div>
-              </div>
-            </div>
+              {connection ? 'Live feed connected' : 'System connected'}
+            </span>
+            <HeaderActions />
           </div>
         </header>
 
-        <div className="flex-1 overflow-auto p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
+          <div className="mx-auto max-w-[1400px] space-y-6">
+            {/* Page Title */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-[var(--link)]">
-                  {'// Theater: Western Province'}
-                </p>
-                <h1 className="tx-head mt-1 text-2xl font-semibold tracking-tight text-balance">
-                  Operations Overview
-                </h1>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Operations summary</h1>
                 <p className="tx-muted mt-1 text-sm">
-                  A concise view of current response activity across the Western Province.
+                  Concise view of active response requests, volunteer workload, and stock levels.
                 </p>
               </div>
-              {hasCritical && !isLoading && !errorMessage && (
-                <div
-                  role="status"
-                  className="flex animate-pulse items-center gap-2 rounded-md border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] px-3 py-2 font-mono text-xs uppercase tracking-widest text-[var(--pill-red-fg)] shadow-[0_0_24px_rgba(239,68,68,0.2)]"
+              <div className="flex flex-wrap items-center gap-3">
+                {hasCritical && !isLoading && !errorMessage && (
+                  <span
+                    role="status"
+                    className="ha-pill pill-red inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium"
+                  >
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-red-400" />
+                    {criticalRequestsCount} critical active
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void generateBriefing()}
+                  disabled={isBriefingLoading}
+                  className="btn-teal inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="h-2 w-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
-                  Critical incidents active
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => void generateBriefing()}
-                disabled={isBriefingLoading}
-                className="ha-pill pill-cyan rounded-md px-4 py-2.5 text-xs font-semibold uppercase tracking-wider transition hover:brightness-95 disabled:opacity-60"
-              >
-                {isBriefingLoading ? 'Generating...' : 'Generate AI Crisis Briefing'}
-              </button>
+                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z" />
+                  </svg>
+                  {isBriefingLoading ? 'Generating briefing...' : 'Generate AI Briefing'}
+                </button>
+              </div>
             </div>
 
             {briefingError && (
-              <div role="alert" className="rounded-md border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] px-4 py-3 text-sm text-[var(--pill-red-fg)]">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {briefingError}
               </div>
             )}
+
             {briefing && (
-              <section className="ha-card rounded-xl p-5" aria-live="polite">
+              <section className="ha-card rounded-3xl p-6" aria-live="polite">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="tx-head text-sm font-semibold">AI Executive Crisis Briefing</h2>
-                    <p className="tx-muted mt-1 font-mono text-[10px] uppercase tracking-wider">
-                      {new Date(briefing.timestamp).toLocaleString()} · {briefing.source === 'fallback' ? 'Deterministic fallback' : 'Gemini'}
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="tx-head text-[15px] font-semibold">AI Executive Crisis Briefing</h2>
+                      <span className="ha-pill pill-teal rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                        {briefing.source === 'fallback' ? 'Deterministic' : 'Gemini'}
+                      </span>
+                    </div>
+                    <p className="tx-muted mt-1 text-xs">
+                      Generated {new Date(briefing.timestamp).toLocaleString()}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -508,25 +429,29 @@ export default function CoordinatorDashboard() {
                       onClick={() => void navigator.clipboard.writeText(
                         `${briefing.executiveSummary}\n\nKey Risks:\n${briefing.keyRisks.map((item) => `- ${item}`).join('\n')}\n\nPriority Actions:\n${briefing.priorityActions.map((item) => `- ${item}`).join('\n')}\n\nResource Bottlenecks:\n${briefing.resourceBottlenecks.map((item) => `- ${item}`).join('\n')}`,
                       )}
-                      className="btn-ghost rounded-md px-3 py-2 text-xs"
+                      className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
                     >
                       Copy
                     </button>
-                    <button type="button" onClick={() => void generateBriefing()} className="btn-ghost rounded-md px-3 py-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => void generateBriefing()}
+                      className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
+                    >
                       Refresh
                     </button>
                   </div>
                 </div>
-                <p className="tx-body mt-4 text-sm leading-6">{briefing.executiveSummary}</p>
-                <div className="mt-5 grid gap-4 md:grid-cols-3">
+                <p className="tx-body mt-4 text-sm leading-relaxed">{briefing.executiveSummary}</p>
+                <div className="mt-5 grid gap-3.5 md:grid-cols-3">
                   {[
                     ['Key Risks', briefing.keyRisks],
                     ['Priority Actions', briefing.priorityActions],
                     ['Resource Bottlenecks', briefing.resourceBottlenecks],
                   ].map(([title, items]) => (
-                    <div key={String(title)} className="rounded-lg border border-[var(--line)] bg-[var(--surface-2)] p-4">
-                      <h3 className="text-sm font-semibold text-[var(--link)]">{title}</h3>
-                      <ul className="tx-muted mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
+                    <div key={String(title)} className="ha-subcard rounded-2xl p-4">
+                      <h3 className="tx-head text-xs font-semibold uppercase tracking-wider">{title}</h3>
+                      <ul className="tx-muted mt-2.5 list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
                         {(items as string[]).map((item) => <li key={item}>{item}</li>)}
                       </ul>
                     </div>
@@ -536,28 +461,21 @@ export default function CoordinatorDashboard() {
             )}
 
             {isLoading && (
-              <div
-                role="status"
-                className="relative overflow-hidden rounded-lg border border-[var(--pill-cyan-ring)] bg-[var(--pill-cyan-bg)] p-4 font-mono text-xs uppercase tracking-widest text-[var(--pill-cyan-fg)] backdrop-blur-md"
-              >
-                <span className="absolute inset-y-0 left-0 w-1/3 animate-pulse bg-gradient-to-r from-transparent via-cyan-400/15 to-transparent" />
-                <span className="relative">Loading assistance requests...</span>
+              <div role="status" className="ha-card tx-muted rounded-2xl px-5 py-3.5 text-sm">
+                Loading assistance requests...
               </div>
             )}
             {errorMessage && (
-              <div
-                role="alert"
-                className="flex items-center gap-3 rounded-lg border border-[var(--pill-red-ring)] bg-[var(--pill-red-bg)] p-4 text-sm text-[var(--pill-red-fg)] shadow-[0_0_24px_rgba(239,68,68,0.1)] backdrop-blur-md"
-              >
-                <span className="h-2 w-2 flex-shrink-0 animate-pulse rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,1)]" />
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
             {!isLoading && !errorMessage && (
               <>
+                {/* Top Metrics */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <StatPanel label="Total requests" code="REQ-ALL" tone="cyan" value={requests.length}>
+                  <StatPanel label="Total requests" tone="teal" value={requests.length}>
                     <SeverityBar
                       critical={criticalRequestsCount}
                       warning={warningRequestsCount}
@@ -566,50 +484,54 @@ export default function CoordinatorDashboard() {
                   </StatPanel>
                   <StatPanel
                     label="Critical requests"
-                    code="SEV-3"
                     tone="red"
                     value={criticalRequestsCount}
                     pulse={hasCritical}
                   >
-                    <p className="tx-muted font-mono text-[11px] uppercase tracking-wider">
-                      {hasCritical ? 'Immediate dispatch required' : 'No critical incidents'}
+                    <p className="tx-muted text-xs">
+                      {hasCritical ? 'Immediate dispatch required' : 'All clear — no critical incidents'}
                     </p>
                   </StatPanel>
-                  <StatPanel label="Requests on map" code="GEO-TRK" tone="cyan" value={requests.length}>
-                    <p className="tx-muted font-mono text-[11px] uppercase tracking-wider">
-                      <span className="text-[var(--fg-amber)]">{warningRequestsCount}</span> elevated ·{' '}
-                      <span className="text-[var(--pill-cyan-fg)]">{stableRequestsCount}</span> stable
+                  <StatPanel label="Mapped incidents" tone="teal" value={requests.length}>
+                    <p className="tx-muted text-xs">
+                      <span className="fg-amber font-medium">{warningRequestsCount}</span> elevated
+                      <span className="tx-faint mx-2">·</span>
+                      <span className="fg-teal font-medium">{stableRequestsCount}</span> stable
                     </p>
                   </StatPanel>
                 </div>
 
+                {/* Volunteer Workload + Resource Shortages */}
                 {operationalSummary && (
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    <section className="ha-card rounded-xl p-5" aria-labelledby="volunteer-workload-heading">
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <section className="ha-card rounded-3xl p-6" aria-labelledby="volunteer-workload-heading">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <h2 id="volunteer-workload-heading" className="tx-head text-sm font-semibold">
-                            Volunteer Workload
+                          <h2 id="volunteer-workload-heading" className="tx-head text-[15px] font-semibold">
+                            Volunteer workload
                           </h2>
-                          <p className="tx-muted mt-1 text-xs">Active and completed assignments by volunteer</p>
+                          <p className="tx-muted mt-0.5 text-xs">Active and completed assignments by volunteer</p>
                         </div>
-                        <Link to="/volunteers" className="text-xs font-semibold text-[var(--link)] hover:text-[var(--link-hover)]">
-                          View volunteers
+                        <Link to="/volunteers" className="ha-link text-xs font-medium transition-colors">
+                          View volunteers →
                         </Link>
                       </div>
-                      <div className="mt-4 space-y-2">
+                      <div className="mt-4 space-y-2.5">
                         {operationalSummary.volunteerWorkloads.length === 0 ? (
-                          <p className="tx-muted rounded-lg bg-[var(--surface-2)] p-3 text-sm">No volunteer workload data available.</p>
+                          <div className="ha-subcard tx-muted rounded-2xl px-4 py-4 text-xs">
+                            No volunteer workload data available.
+                          </div>
                         ) : (
                           operationalSummary.volunteerWorkloads.slice(0, 5).map((volunteer) => (
-                            <div key={volunteer.volunteerId} className="ha-row flex items-center justify-between gap-3 rounded-lg p-2.5">
+                            <div key={volunteer.volunteerId} className="ha-subcard flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
                               <div className="min-w-0">
                                 <p className="tx-head truncate text-sm font-medium">{volunteer.fullName}</p>
                                 <p className="tx-muted mt-0.5 text-xs">
                                   {volunteer.activeAssignmentCount} active · {volunteer.completedAssignmentCount} completed
                                 </p>
                               </div>
-                              <span className={`ha-pill rounded-full px-2.5 py-1 text-[11px] font-medium ${volunteer.isAvailable ? 'pill-green' : 'pill-amber'}`}>
+                              <span className={`ha-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${volunteer.isAvailable ? 'pill-green' : 'pill-amber'}`}>
+                                <span className="h-1.5 w-1.5 rounded-full bg-current" />
                                 {volunteer.isAvailable ? 'Available' : 'Unavailable'}
                               </span>
                             </div>
@@ -618,29 +540,35 @@ export default function CoordinatorDashboard() {
                       </div>
                     </section>
 
-                    <section className="ha-card rounded-xl p-5" aria-labelledby="resource-shortages-heading">
+                    <section className="ha-card rounded-3xl p-6" aria-labelledby="resource-shortages-heading">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <h2 id="resource-shortages-heading" className="tx-head text-sm font-semibold">
-                            Resource Shortages
+                          <h2 id="resource-shortages-heading" className="tx-head text-[15px] font-semibold">
+                            Resource shortages
                           </h2>
-                          <p className="tx-muted mt-1 text-xs">Items at or below their available-stock threshold</p>
+                          <p className="tx-muted mt-0.5 text-xs">Items at or below their available-stock threshold</p>
                         </div>
-                        <Link to="/inventory" className="text-xs font-semibold text-[var(--link)] hover:text-[var(--link-hover)]">
-                          Open inventory
+                        <Link to="/inventory" className="ha-link text-xs font-medium transition-colors">
+                          Open inventory →
                         </Link>
                       </div>
-                      <div className="mt-4 space-y-2">
+                      <div className="mt-4 space-y-2.5">
                         {operationalSummary.resourceShortages.length === 0 ? (
-                          <p className="tx-muted rounded-lg bg-[var(--surface-2)] p-3 text-sm">No inventory shortages reported.</p>
+                          <div className="ha-subcard flex items-center justify-between gap-3 rounded-2xl px-4 py-4">
+                            <p className="tx-muted text-xs">No inventory shortages reported.</p>
+                            <span className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                              Stocked
+                            </span>
+                          </div>
                         ) : (
                           operationalSummary.resourceShortages.slice(0, 5).map((item) => (
-                            <div key={item.id} className="ha-row flex items-center justify-between gap-3 rounded-lg p-2.5">
+                            <div key={item.id} className="ha-subcard flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
                               <div className="min-w-0">
                                 <p className="tx-head truncate text-sm font-medium">{item.name}</p>
                                 <p className="tx-muted mt-0.5 truncate text-xs">{item.category} · {item.location}</p>
                               </div>
-                              <span className="ha-pill pill-red rounded-full px-2.5 py-1 text-[11px] font-medium">
+                              <span className="ha-pill pill-red shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium">
                                 {item.availableQuantity} / {item.minimumThreshold} {item.unit}
                               </span>
                             </div>
@@ -651,295 +579,348 @@ export default function CoordinatorDashboard() {
                   </div>
                 )}
 
-                <div className="ha-card rounded-xl p-6">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="tx-head text-lg font-bold">Active Emergency Requests</h3>
-                    <label className="tx-muted text-xs">
-                      <span className="mr-2">Sort</span>
+                {/* Active Emergency Requests Table */}
+                <section className="ha-card overflow-hidden rounded-3xl">
+                  <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
+                    <div className="flex flex-wrap items-center gap-4">
+                      <h2 className="tx-head text-[15px] font-semibold">Active emergency requests</h2>
+                      <div className="ha-tabs flex flex-wrap gap-1 rounded-full p-1" role="group" aria-label="Case quick filters">
+                        {filterTabs.map((tab) => (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => setCaseFilter(tab.key)}
+                            className={`ha-tab ${caseFilter === tab.key ? 'ha-tab-active' : ''} flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all duration-200`}
+                          >
+                            {tab.label}
+                            <span className="ha-tab-count rounded-full px-1.5 text-[10px]">{tab.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="tx-muted flex items-center gap-2 text-xs">
+                      <span>Sort</span>
                       <select
                         value={sortByPriority ? 'priority' : 'default'}
                         onChange={(event) => setSortByPriority(event.target.value === 'priority')}
-                        className="ha-card tx-head rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-[var(--primary)]"
+                        className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
                       >
                         <option value="default">Default</option>
                         <option value="priority">Highest priority score</option>
                       </select>
                     </label>
                   </div>
-                  <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Case quick filters">
-                    {(['all', 'open', 'overdue', 'escalated', 'unresolved'] as CaseQuickFilter[]).map((filter) => (
-                      <button
-                        key={filter}
-                        type="button"
-                        onClick={() => setCaseFilter(filter)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          caseFilter === filter ? 'bg-[var(--primary)] text-white' : 'btn-ghost'
-                        }`}
-                      >
-                        {filter[0].toUpperCase() + filter.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="tx-body w-full border-collapse text-left text-sm">
+
+                  <div className="ops-scroll ha-bt overflow-x-auto">
+                    <table className="w-full min-w-[960px] text-left">
                       <thead>
-                        <tr className="ha-thead border-b border-[var(--line-soft)] font-semibold tx-muted">
-                          <th className="p-3">ID</th>
-                          <th className="p-3">Title</th>
-                          <th className="p-3">Crisis Type</th>
-                          <th className="p-3">Severity</th>
-                          <th className="p-3">Priority</th>
-                          <th className="p-3">Assigned Volunteer</th>
-                          <th className="p-3 text-right">Action</th>
+                        <tr className="ha-thead">
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">ID</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Title</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Crisis Type</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Severity</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Priority</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Volunteer</th>
+                          <th className="tx-muted px-6 py-3 text-right text-[11px] font-medium uppercase tracking-wider">Actions</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="ha-divide">
                         {sortedRequests.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="tx-muted p-4 text-center">No requests available.</td>
+                            <td colSpan={7} className="tx-muted px-6 py-10 text-center text-sm">
+                              No requests match this filter.
+                            </td>
                           </tr>
                         ) : (
                           sortedRequests.map((req) => {
                             const pendingAiLog = pendingAiLogByRequest.get(req.id);
+                            const severityLevel = normalizeSeverity(req.severity);
                             return (
-                            <tr key={req.id} className="ha-row border-b border-[var(--line-soft)] transition-colors">
-                              <td className="p-3 font-medium">#{req.id}</td>
-                              <td className="p-3">
-                                <div className="tx-head font-semibold">{req.title}</div>
-                                <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Request status badges">
-                                  {req.isEscalated && (
-                                    <span
-                                      title={req.escalationReason ?? 'Escalated case'}
-                                      className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                              <tr key={req.id} className="ha-row transition-colors duration-150">
+                                <td className="tx-muted max-w-[110px] truncate px-6 py-4 font-mono text-xs" title={req.id}>
+                                  #{req.id}
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="tx-head text-sm font-medium">{req.title}</div>
+                                  {(req.isEscalated || isOverdue(req) || req.mergedIntoRequestId) && (
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Request status badges">
+                                      {req.isEscalated && (
+                                        <span
+                                          title={req.escalationReason ?? 'Escalated case'}
+                                          className="ha-pill pill-red inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                        >
+                                          Escalated
+                                        </span>
+                                      )}
+                                      {isOverdue(req) && (
+                                        <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium">
+                                          Overdue
+                                        </span>
+                                      )}
+                                      {req.mergedIntoRequestId && (
+                                        <span
+                                          title={`Target request ID: ${req.mergedIntoRequestId}`}
+                                          className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                        >
+                                          Merged
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="tx-body px-6 py-4 text-sm">{req.crisisType}</td>
+                                <td className="px-6 py-4">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                      severityLevel === 3 ? 'pill-red' :
+                                      severityLevel === 2 ? 'pill-orange' :
+                                      'pill-teal'
+                                    }`}>
+                                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                      {severityLevel === 3 ? 'Critical' : severityLevel === 2 ? 'High' : 'Normal'}
+                                    </span>
+                                    <AiRationalePopover
+                                      recommendation={req.aiRecommendation ?? pendingAiLog?.aiRecommendation}
+                                      confidence={req.aiConfidence ?? pendingAiLog?.confidenceScore}
+                                      rationale={req.aiRationale}
+                                    />
+                                  </div>
+                                  {pendingAiLog && (
+                                    <div className="mt-1.5">
+                                      <AiDecisionReviewControl
+                                        auditLog={pendingAiLog}
+                                        onReviewed={handleAiDecisionReviewed}
+                                      />
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="flex flex-col items-start gap-1">
+                                    <span className="tx-strong text-xs font-medium tabular-nums">
+                                      {req.priorityScore ?? 0} <span className="tx-faint">/ 100</span>
+                                    </span>
+                                    {req.isSuspicious && (
+                                      <span
+                                        title={req.anomalyReason ?? 'Coordinator review required'}
+                                        className="ha-pill pill-red rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                      >
+                                        Review required
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4">
+                                  {req.volunteerId ? (
+                                    <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                      Assigned
+                                    </span>
+                                  ) : (
+                                    <span className="tx-muted text-xs">Unassigned</span>
+                                  )}
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                  <div className="flex flex-wrap justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setTimelineRequest({ id: req.id, title: req.title })}
+                                      className="btn-ghost rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
                                     >
-                                      ESCALATED
-                                    </span>
-                                  )}
-                                  {req.createdAt && isUnresolved(req) && Date.now() - new Date(req.createdAt).getTime() > OVERDUE_THRESHOLD_MS && (
-                                    <span className="ha-pill pill-amber inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold">
-                                      OVERDUE
-                                    </span>
-                                  )}
-                                  {req.mergedIntoRequestId && (
-                                    <span
-                                      title={`Target request ID: ${req.mergedIntoRequestId}`}
-                                      className="ha-pill pill-violet inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold"
+                                      Timeline
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCaseActionError(null);
+                                        setEscalationReason(req.escalationReason ?? '');
+                                        setEscalateRequest(req);
+                                      }}
+                                      className="btn-red rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
                                     >
-                                      MERGED
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="p-3">{req.crisisType}</td>
-                              <td className="p-3">
-                                <span className={`ha-pill rounded-full px-2 py-1 text-xs font-bold ${
-                                  normalizeSeverity(req.severity) === 3 ? 'pill-red' :
-                                  normalizeSeverity(req.severity) === 2 ? 'pill-orange' :
-                                  'pill-blue'
-                                }`}>
-                                  {normalizeSeverity(req.severity) === 3 ? 'Critical' : normalizeSeverity(req.severity) === 2 ? 'High' : 'Normal'}
-                                </span>
-                                <AiRationalePopover
-                                  recommendation={req.aiRecommendation ?? pendingAiLog?.aiRecommendation}
-                                  confidence={req.aiConfidence ?? pendingAiLog?.confidenceScore}
-                                  rationale={req.aiRationale}
-                                />
-                                {pendingAiLog && (
-                                  <AiDecisionReviewControl
-                                    auditLog={pendingAiLog}
-                                    onReviewed={handleAiDecisionReviewed}
-                                  />
-                                )}
-                              </td>
-                              <td className="p-3">
-                                <div className="flex flex-col items-start gap-1">
-                                  <span className="tx-strong font-mono text-xs font-semibold">Score: {req.priorityScore ?? 0}/100</span>
-                                  {req.isSuspicious && (
-                                    <span
-                                      title={req.anomalyReason ?? 'Coordinator review required'}
-                                      className="ha-pill pill-red rounded-full px-2 py-1 text-[11px] font-semibold"
+                                      Escalate
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={['Resolved', 'Closed'].includes(normalizeStatus(req.status))}
+                                      onClick={() => {
+                                        setCaseActionError(null);
+                                        setMergeTargetId('');
+                                        setMergeRequest(req);
+                                      }}
+                                      className="ha-pill pill-violet rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200 hover:brightness-110 disabled:opacity-40"
                                     >
-                                      Suspicious / Review Required
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="p-3">
-                                {req.volunteerId ? (
-                                  <span className="ha-pill pill-green rounded-md px-2 py-1 text-xs font-semibold">
-                                    Assigned
-                                  </span>
-                                ) : (
-                                  <span className="tx-muted text-xs font-medium">Unassigned</span>
-                                )}
-                              </td>
-<td className="p-3 text-right">
-                                <div className="flex flex-wrap justify-end gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setTimelineRequest({ id: req.id, title: req.title })}
-                                    className="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold"
-                                  >
-                                    View Timeline
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => { setCaseActionError(null); setEscalationReason(req.escalationReason ?? ''); setEscalateRequest(req); }}
-                                    className="btn-red rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
-                                  >
-                                    Escalate
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={['Resolved', 'Closed'].includes(normalizeStatus(req.status))}
-                                    onClick={() => { setCaseActionError(null); setMergeTargetId(''); setMergeRequest(req); }}
-                                    className="ha-pill pill-violet rounded-lg px-2.5 py-1.5 text-[11px] font-bold disabled:opacity-40"
-                                  >
-                                    Merge Case
-                                  </button>
-                                  <button
-                                    onClick={() => handleOpenDispatchModal(req)}
-                                    className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
-                                  >
-                                    {req.volunteerId ? 'Re-assign' : 'Dispatch'}
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
+                                      Merge
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenDispatchModal(req)}
+                                      className="btn-teal rounded-full px-3.5 py-1 text-[11px] font-medium transition-all duration-200"
+                                    >
+                                      {req.volunteerId ? 'Re-assign' : 'Dispatch'}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
                             );
                           })
                         )}
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </section>
               </>
             )}
           </div>
         </div>
-
-        <footer className="ha-bt tx-muted flex h-9 flex-shrink-0 items-center justify-between bg-[var(--surface)] px-6 font-mono text-[10px] uppercase tracking-widest backdrop-blur-md">
-          <span>Data source: Assistance Requests API</span>
-          <span className="flex items-center gap-2">
-            Realtime feed
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                connection ? 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,1)]' : 'bg-slate-600'
-              }`}
-            />
-            <span className={connection ? 'text-[var(--pill-cyan-fg)]' : 'tx-muted'}>{connection ? 'On' : 'Off'}</span>
-          </span>
-        </footer>
       </main>
 
+      {/* Escalate Case Modal */}
       {escalateRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Escalate Case</h3>
-            <p className="text-sm text-slate-600">{escalateRequest.title}</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="ha-card w-full max-w-md space-y-4 rounded-3xl p-6">
+            <div>
+              <h3 className="tx-head text-lg font-semibold">Escalate case</h3>
+              <p className="tx-muted mt-1 text-sm">{escalateRequest.title}</p>
+            </div>
             <textarea
               value={escalationReason}
               onChange={(event) => setEscalationReason(event.target.value)}
               placeholder="Reason for escalation"
-              className="min-h-24 w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900"
+              className="min-h-24 w-full rounded-2xl border border-[var(--line-btn)] bg-[var(--surface-2)] p-3.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none focus:border-[var(--primary)]"
             />
-            {caseActionError && <p className="text-xs font-medium text-red-700">{caseActionError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEscalateRequest(null)} className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
-              <button type="button" onClick={() => void handleEscalate()} className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white">Confirm Escalation</button>
+            {caseActionError && <p className="fg-red text-xs font-medium">{caseActionError}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEscalateRequest(null)}
+                className="btn-ghost rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleEscalate()}
+                className="btn-red rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
+              >
+                Confirm escalation
+              </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* Merge Case Modal */}
       {mergeRequest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Merge Case</h3>
-            <p className="text-sm text-slate-600">Merge <strong>{mergeRequest.title}</strong> into an active request.</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="ha-card w-full max-w-md space-y-4 rounded-3xl p-6">
+            <div>
+              <h3 className="tx-head text-lg font-semibold">Merge case</h3>
+              <p className="tx-muted mt-1 text-sm">
+                Merge <strong className="tx-head font-medium">{mergeRequest.title}</strong> into an active request.
+              </p>
+            </div>
             <select
               value={mergeTargetId}
               onChange={(event) => setMergeTargetId(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 p-2.5 text-sm text-slate-900"
+              className="w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]"
             >
               <option value="">Select active target request</option>
-              {requests.filter((request) =>
-                request.id !== mergeRequest.id &&
-                !['Resolved', 'Closed'].includes(normalizeStatus(request.status)))
+              {requests
+                .filter((request) =>
+                  request.id !== mergeRequest.id &&
+                  !['Resolved', 'Closed'].includes(normalizeStatus(request.status)))
                 .map((request) => (
-                  <option key={request.id} value={request.id}>#{request.id.slice(0, 8)} - {request.title}</option>
+                  <option key={request.id} value={request.id}>
+                    #{request.id.slice(0, 8)} - {request.title}
+                  </option>
                 ))}
             </select>
-            {caseActionError && <p className="text-xs font-medium text-red-700">{caseActionError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setMergeRequest(null)} className="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600">Cancel</button>
-              <button type="button" onClick={() => void handleMerge()} className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white">Merge Case</button>
+            {caseActionError && <p className="fg-red text-xs font-medium">{caseActionError}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMergeRequest(null)}
+                className="btn-ghost rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleMerge()}
+                className="btn-teal rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
+              >
+                Merge case
+              </button>
             </div>
           </div>
         </div>
       )}
 
+      {/* Dispatch Volunteer Modal */}
       {selectedRequest && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-slate-900">Dispatch Volunteer</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="ha-card w-full max-w-md space-y-4 rounded-3xl p-6">
+            <div className="ha-bb flex items-center justify-between pb-3">
+              <h3 className="tx-head text-lg font-semibold">Dispatch volunteer</h3>
               <button
+                type="button"
                 onClick={handleCloseDispatchModal}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+                className="tx-muted hover:text-[var(--tx-head)] text-sm font-medium transition-colors"
+                aria-label="Close dispatch modal"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-2 text-sm text-slate-600">
-              <p><strong className="text-slate-900">Request ID:</strong> #{selectedRequest.id}</p>
-              <p><strong className="text-slate-900">Title:</strong> {selectedRequest.title}</p>
-              <p><strong className="text-slate-900">Description:</strong> {selectedRequest.description}</p>
+            <div className="ha-subcard space-y-1.5 rounded-2xl p-4 text-xs tx-body">
+              <p><span className="tx-muted">Request ID:</span> <span className="tx-head font-mono">#{selectedRequest.id}</span></p>
+              <p><span className="tx-muted">Title:</span> <span className="tx-head font-medium">{selectedRequest.title}</span></p>
+              <p><span className="tx-muted">Description:</span> {selectedRequest.description}</p>
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="volunteer-select" className="block text-sm font-semibold text-slate-700">
-                Select Available Volunteer
+              <label htmlFor="volunteer-select" className="tx-strong block text-xs font-medium">
+                Select available volunteer
               </label>
-              {volunteers.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId).length > 0 ? (
+              {availableVerifiedVolunteers.length > 0 ? (
                 <select
                   id="volunteer-select"
                   value={selectedVolunteerId}
                   onChange={(e) => setSelectedVolunteerId(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none text-slate-900"
+                  className="w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]"
                 >
-                  <option value="">-- Choose a Volunteer --</option>
-                  {volunteers.filter((volunteer) => volunteer.isVerified && volunteer.isAvailable && volunteer.userId).map((vol) => (
+                  <option value="">-- Choose a volunteer --</option>
+                  {availableVerifiedVolunteers.map((vol) => (
                     <option key={vol.userId} value={vol.userId ?? ''}>
                       {vol.fullName} (Available)
                     </option>
                   ))}
                 </select>
               ) : (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
+                <p className="ha-pill pill-amber rounded-2xl p-3 text-xs font-medium">
                   No available volunteers found.
                 </p>
               )}
             </div>
 
             {dispatchError && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-xs font-medium">
+              <div className="ha-pill pill-red rounded-2xl p-3 text-xs font-medium">
                 {dispatchError}
               </div>
             )}
 
             {dispatchSuccess && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium">
+              <div className="ha-pill pill-green rounded-2xl p-3 text-xs font-medium">
                 {dispatchSuccess}
               </div>
             )}
 
-            <div className="flex justify-end space-x-3 pt-2 border-t border-slate-100">
+            <div className="ha-bt flex justify-end gap-2 pt-3">
               <button
                 type="button"
                 onClick={handleCloseDispatchModal}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                className="btn-ghost rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
               >
                 Cancel
               </button>
@@ -947,14 +928,15 @@ export default function CoordinatorDashboard() {
                 type="button"
                 disabled={isDispatching}
                 onClick={handleDispatch}
-                className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-sm disabled:opacity-50"
+                className="btn-teal rounded-full px-5 py-2 text-xs font-medium transition-all duration-200 disabled:opacity-50"
               >
-                {isDispatching ? 'Dispatching...' : 'Confirm Dispatch'}
+                {isDispatching ? 'Dispatching...' : 'Confirm dispatch'}
               </button>
             </div>
           </div>
         </div>
       )}
+
       <CaseTimelineModal request={timelineRequest} onClose={() => setTimelineRequest(null)} />
     </div>
   );

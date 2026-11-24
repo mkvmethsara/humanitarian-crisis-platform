@@ -33,6 +33,13 @@ interface ToastNotification {
   message: string;
 }
 
+type StockStatusFilter = 'ALL' | InventoryItem['status'];
+
+const inputClass =
+  'w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+const textareaClass =
+  'w-full resize-none rounded-2xl border border-[var(--line-btn)] bg-[var(--surface-2)] p-3.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+
 export default function InventoryDashboard() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -41,6 +48,7 @@ export default function InventoryDashboard() {
   const [pendingResupplyIds, setPendingResupplyIds] = useState<string[]>([]);
   const [toast, setToast] = useState<ToastNotification | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StockStatusFilter>('ALL');
   const [ledgerItem, setLedgerItem] = useState<InventoryItem | null>(null);
   const [ledgerEntries, setLedgerEntries] = useState<ResourceTransaction[]>([]);
   const [isLedgerLoading, setIsLedgerLoading] = useState(false);
@@ -117,16 +125,32 @@ export default function InventoryDashboard() {
     };
   }, [toast]);
 
+  const inStockCount = inventory.filter((item) => item.status === 'In Stock').length;
   const lowStockCount = inventory.filter((item) => item.status === 'Low Stock').length;
   const depletedCount = inventory.filter((item) => item.status === 'Depleted').length;
   const criticalItems = [...inventory]
     .filter((item) => item.status === 'Low Stock' || item.status === 'Depleted')
     .sort((a, b) => a.available - b.available)
     .slice(0, 3);
-  const filteredInventory = inventory.filter((item) =>
-    item.name.toLowerCase().includes(searchQuery.toLowerCase())
-    || item.location.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  const hasShortages = criticalItems.length > 0;
+
+  const filteredInventory = inventory.filter((item) => {
+    const matchesStatus = statusFilter === 'ALL' || item.status === statusFilter;
+    const query = searchQuery.toLowerCase();
+    const matchesSearch =
+      !query ||
+      item.name.toLowerCase().includes(query) ||
+      item.location.toLowerCase().includes(query) ||
+      item.category.toLowerCase().includes(query);
+    return matchesStatus && matchesSearch;
+  });
+
+  const statusTabs: Array<{ key: StockStatusFilter; label: string; count: number }> = [
+    { key: 'ALL', label: 'All', count: inventory.length },
+    { key: 'In Stock', label: 'In Stock', count: inStockCount },
+    { key: 'Low Stock', label: 'Low Stock', count: lowStockCount },
+    { key: 'Depleted', label: 'Depleted', count: depletedCount },
+  ];
 
   const requestResupply = async (itemId: string) => {
     if (pendingResupplyIds.includes(itemId)) {
@@ -259,6 +283,7 @@ export default function InventoryDashboard() {
       setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '', unit: 'units' });
       setIsAddModalOpen(false);
       setErrorMessage(null);
+      setToast({ type: 'success', message: `${response.data.name} registered in inventory.` });
     } catch (error: unknown) {
       console.error('Unable to register inventory asset:', error);
       setErrorMessage('Unable to register asset. Please try again.');
@@ -309,25 +334,49 @@ export default function InventoryDashboard() {
     setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '', unit: 'units' });
   };
 
+  const kpiCards = [
+    {
+      label: 'Total unique assets',
+      value: inventory.length.toLocaleString(),
+      sub: `${inStockCount} healthy in stock`,
+      subClass: 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-teal-400/15',
+    },
+    {
+      label: 'Critical low stock',
+      value: lowStockCount.toLocaleString(),
+      sub: lowStockCount > 0 ? 'Below minimum threshold' : 'All thresholds met',
+      subClass: lowStockCount > 0 ? 'fg-amber' : 'tx-muted',
+      valueClass: lowStockCount > 0 ? 'fg-amber' : 'tx-head',
+      glow: 'bg-amber-400/15',
+    },
+    {
+      label: 'Depleted resources',
+      value: depletedCount.toLocaleString(),
+      sub: depletedCount > 0 ? 'Urgent resupply needed' : 'No depleted items',
+      subClass: depletedCount > 0 ? 'fg-red' : 'tx-muted',
+      valueClass: depletedCount > 0 ? 'fg-red' : 'tx-head',
+      glow: 'bg-red-400/15',
+    },
+  ];
+
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="inventory" />
-      <main className="relative flex flex-1 flex-col overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]"
-          aria-hidden="true"
-        ></div>
 
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Unified Top Header */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
-            <span className="tx-head font-medium">Logistics &amp; Resources</span>
+            <span className="tx-head font-medium">Inventory &amp; resources</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
               </span>
               System connected
             </span>
@@ -335,210 +384,284 @@ export default function InventoryDashboard() {
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--primary)]">
-                {'// Theater: Western Province'}
-              </p>
-              <h1 className="mt-2 text-[26px] font-semibold tracking-tight tx-head">Inventory &amp; Resources</h1>
-              <p className="mt-1 text-sm tx-muted">
-                Tactical supply visibility across the active humanitarian response grid.
-              </p>
+            {/* Page Title */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Inventory &amp; resources</h1>
+                <p className="tx-muted mt-1 text-sm">
+                  Monitor supply stock levels, allocate relief items, and track resupply history.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(true)}
+                className="btn-teal inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 4v16m8-8H4" />
+                </svg>
+                Register Asset
+              </button>
             </div>
 
-            <section className="grid gap-4 md:grid-cols-3" aria-label="Inventory telemetry">
-              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
-                  <span>Total Unique Assets</span>
+            {/* KPI Cards */}
+            <section className="grid gap-4 sm:grid-cols-3" aria-label="Inventory telemetry">
+              {kpiCards.map((card) => (
+                <div
+                  key={card.label}
+                  className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5"
+                >
+                  <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${card.glow}`} />
+                  <p className="relative z-10 text-xs font-medium uppercase tracking-wider tx-muted">{card.label}</p>
+                  <p className={`relative z-10 mt-3 text-3xl font-semibold leading-none tracking-tight tabular-nums ${card.valueClass}`}>
+                    {card.value}
+                  </p>
+                  <p className={`relative z-10 mt-3 text-xs font-medium ${card.subClass}`}>{card.sub}</p>
                 </div>
-                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums tx-head">
-                  {inventory.length}
-                </div>
-              </div>
-              
-              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
-                  <span>Critical Low Stock</span>
-                </div>
-                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums text-amber-500">
-                  {lowStockCount}
-                </div>
-              </div>
-              
-              <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                <div className="flex justify-between items-center text-xs font-medium uppercase tracking-wide tx-muted">
-                  <span>Depleted Resources</span>
-                </div>
-                <div className="mt-2 text-[28px] font-bold tracking-tight tabular-nums text-red-500">
-                  {depletedCount}
-                </div>
-              </div>
+              ))}
             </section>
 
-            <section className="ha-card flex flex-col gap-4 rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Critical inventory alert">
-              <div className="flex items-start gap-3">
-                <span className="mt-1.5 flex h-2 w-2 flex-shrink-0 rounded-full bg-red-500" aria-hidden="true"></span>
+            {/* Stock Status / Critical Shortage Banner */}
+            <section
+              className={`${hasShortages ? 'ha-attn' : 'ha-attn-calm'} flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between`}
+              aria-label="Critical inventory alert"
+            >
+              <div className="flex items-start gap-3.5">
+                <span className={`${hasShortages ? 'tile-red' : 'tile-teal'} flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl`}>
+                  {hasShortages ? (
+                    <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.5m0 3.5h.01M10.3 4.2 2.7 17.5A2 2 0 0 0 4.4 20.5h15.2a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+                    </svg>
+                  ) : (
+                    <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="m8.5 12.5 2.5 2.5 4.5-5" />
+                    </svg>
+                  )}
+                </span>
                 <div>
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-red-500">Critical shortage</p>
-                  {criticalItems.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="tx-head text-sm font-semibold">
+                      {hasShortages ? 'Critical shortages detected' : 'No critical shortages detected'}
+                    </h2>
+                    <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${hasShortages ? 'pill-red' : 'pill-teal'}`}>
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                      {hasShortages ? `${criticalItems.length} item${criticalItems.length === 1 ? '' : 's'} flagged` : 'All clear'}
+                    </span>
+                  </div>
+                  {hasShortages ? (
                     <>
-                      <h2 className="mt-1 text-sm font-semibold tx-head">
+                      <p className="tx-body mt-1 text-xs">
                         {criticalItems.map((item) => `${item.name} — ${item.location}`).join(' · ')}
-                      </h2>
-                      <p className="mt-1 text-[11px] font-medium tx-muted">
+                      </p>
+                      <p className="tx-muted mt-0.5 text-[11px]">
                         Available: {criticalItems.map((item) => `${item.available} ${item.unit}`).join(' · ')}
                       </p>
                     </>
                   ) : (
-                    <>
-                      <h2 className="mt-1 text-sm font-semibold tx-head">No critical shortages detected</h2>
-                      <p className="mt-1 text-[11px] font-medium tx-muted">All resources meet their minimum thresholds.</p>
-                    </>
+                    <p className="tx-muted mt-1 text-xs">
+                      All tracked resources currently meet their minimum stock thresholds.
+                    </p>
                   )}
                 </div>
               </div>
-              {criticalItems[0] ? (
+
+              {criticalItems[0] && (
                 <button
                   type="button"
                   onClick={() => setPartnerItem(criticalItems[0])}
-                  className="whitespace-nowrap rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-medium uppercase tracking-wide text-red-500 transition-colors hover:bg-red-500/20"
+                  className="btn-red shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
                 >
                   Request Partner Assistance
                 </button>
-              ) : null}
+              )}
             </section>
 
-            <section className="ha-card overflow-hidden rounded-2xl" aria-labelledby="inventory-table-heading">
-              <div className="flex flex-col gap-4 ha-bb px-6 py-5 sm:flex-row sm:items-center sm:justify-between bg-[var(--surface-2)]">
-                <div>
-                  <h2 id="inventory-table-heading" className="text-[15px] font-semibold tx-head">Logistics Data</h2>
-                  <p className="mt-0.5 text-xs tx-muted">Live resource allocation register</p>
-                </div>
-                <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            {/* Logistics Data Table */}
+            <section className="ha-card overflow-hidden rounded-3xl" aria-labelledby="inventory-table-heading">
+              <div className="ha-bb space-y-3.5 px-6 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h2 id="inventory-table-heading" className="tx-head text-[15px] font-semibold">Logistics register</h2>
+                    <p className="tx-muted mt-0.5 text-xs">Live resource stock, allocations, and warehouse locations</p>
+                  </div>
+
                   <label className="relative block w-full sm:w-72">
                     <span className="sr-only">Filter inventory</span>
-                    <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 tx-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <circle cx="11" cy="11" r="7"></circle>
-                      <path d="m20 20-4-4"></path>
+                    <svg className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 tx-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-4-4" />
                     </svg>
                     <input
                       type="search"
                       value={searchQuery}
                       onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Filter resources..."
-                      className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] py-2.5 pl-10 pr-4 text-sm tx-head outline-none transition-colors placeholder:tx-faint focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                      placeholder="Filter resources or location..."
+                      className="w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] py-2 pl-10 pr-4 text-xs tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]"
                     />
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddModalOpen(true)}
-                    className="flex items-center justify-center rounded-lg bg-[var(--primary)] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
-                  >
-                    + Register Asset
-                  </button>
+                </div>
+
+                <div className="ha-tabs inline-flex flex-wrap gap-1 rounded-full p-1" role="group" aria-label="Filter by stock status">
+                  {statusTabs.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`ha-tab ${statusFilter === tab.key ? 'ha-tab-active' : ''} flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition-all duration-200`}
+                    >
+                      {tab.label}
+                      <span className="ha-tab-count rounded-full px-1.5 text-[10px]">{tab.count}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
-              
+
               <div className="ops-scroll overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="ha-bb ha-thead">
+                <table className="w-full min-w-[980px] text-left text-sm">
+                  <thead className="ha-thead">
                     <tr>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Resource</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Category</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Total</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Allocated</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Available</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Min Threshold</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Status</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted">Location</th>
-                      <th className="px-6 py-4 text-xs font-medium uppercase tracking-wide tx-muted text-right">Action</th>
+                      <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Resource</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Category</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Total</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Allocated</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Available</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Min Threshold</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Status</th>
+                      <th className="tx-muted px-4 py-3 text-[11px] font-medium uppercase tracking-wider">Location</th>
+                      <th className="tx-muted px-6 py-3 text-right text-[11px] font-medium uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="ha-divide">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-10 text-center text-sm tx-faint">
+                        <td colSpan={9} className="tx-muted px-6 py-12 text-center text-sm">
                           Loading inventory...
                         </td>
                       </tr>
                     ) : errorMessage ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-10 text-center text-sm text-red-500">
+                        <td colSpan={9} className="fg-red px-6 py-12 text-center text-sm">
                           {errorMessage}
                         </td>
                       </tr>
                     ) : filteredInventory.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-10 text-center text-sm tx-faint">
-                          No inventory assets found.
+                        <td colSpan={9} className="px-6 py-14 text-center">
+                          <div className="mx-auto flex max-w-xs flex-col items-center">
+                            <div className="tile-teal mb-3 flex h-12 w-12 items-center justify-center rounded-full">
+                              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M4 7.5L12 3l8 4.5M4 7.5v9L12 21l8-4.5v-9M4 7.5l8 4.5m0 0l8-4.5M12 12v9" />
+                              </svg>
+                            </div>
+                            <p className="tx-head text-sm font-semibold">No inventory assets found</p>
+                            <p className="tx-muted mt-1 text-xs">
+                              {inventory.length === 0
+                                ? 'Register your first relief supply asset to start tracking stock.'
+                                : 'Try clearing your search query or changing the stock filter.'}
+                            </p>
+                            {inventory.length === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setIsAddModalOpen(true)}
+                                className="btn-teal mt-4 rounded-full px-4 py-2 text-xs font-medium"
+                              >
+                                + Register First Asset
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
-                    ) : (filteredInventory.map((item) => {
-                      const isPending = pendingResupplyIds.includes(item.id);
-                      const isStocked = item.status === 'In Stock';
-                      
-                      let pillClass = 'pill-green';
-                      if (item.status === 'Depleted') pillClass = 'pill-red';
-                      else if (item.status === 'Low Stock') pillClass = 'pill-amber';
+                    ) : (
+                      filteredInventory.map((item) => {
+                        const isPending = pendingResupplyIds.includes(item.id);
+                        const isStocked = item.status === 'In Stock';
 
-                      let dotClass = 'bg-emerald-500';
-                      if (item.status === 'Depleted') dotClass = 'bg-red-500';
-                      else if (item.status === 'Low Stock') dotClass = 'bg-amber-500';
+                        let pillClass = 'pill-green';
+                        let dotClass = 'bg-teal-400';
+                        if (item.status === 'Depleted') {
+                          pillClass = 'pill-red';
+                          dotClass = 'bg-red-400';
+                        } else if (item.status === 'Low Stock') {
+                          pillClass = 'pill-amber';
+                          dotClass = 'bg-amber-400';
+                        }
 
-                      return (
-                        <tr key={item.id} className="ha-row transition-colors group">
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <div className="font-semibold tx-head group-hover:text-[var(--primary)] transition-colors">{item.name}</div>
-                            <div className="mt-1 text-[11px] font-mono tx-muted">{item.id}</div>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.category}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.quantity} {item.unit}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.allocatedQuantity ?? 0} {item.unit}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold tx-head">{item.available ?? Math.max(0, item.quantity - (item.allocatedQuantity ?? 0))} {item.unit}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-xs tx-muted">{item.minimumThreshold}</td>
-                          <td className="whitespace-nowrap px-6 py-4">
-                            <span className={`ha-pill ${pillClass} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
-                              <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden="true"></span>
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm tx-body">{item.location}</td>
-                          <td className="whitespace-nowrap px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-3">
-                              <button
-                                type="button"
-                                onClick={() => openAllocateModal(item)}
-                                className="text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
-                              >
-                                Allocate
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void openLedger(item)}
-                                className="text-xs font-semibold uppercase tracking-wide tx-muted transition-colors hover:text-[var(--primary)]"
-                              >
-                                View Ledger
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestResupply(item.id)}
-                                disabled={isPending || isStocked}
-                                className="inline-flex items-center justify-end gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:text-[var(--tx-faint)]"
-                              >
-                                {isPending && (
-                                  <span
-                                    className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                {isPending ? 'Requesting...' : isStocked ? 'In Stock' : 'Request Resupply'}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    }))}
+                        return (
+                          <tr key={item.id} className="ha-row group transition-colors duration-150">
+                            <td className="whitespace-nowrap px-6 py-4">
+                              <div className="tx-head text-sm font-medium transition-colors group-hover:text-[var(--primary)]">
+                                {item.name}
+                              </div>
+                              <div className="mt-0.5 font-mono text-[10px] tx-muted" title={item.id}>
+                                {item.id.length > 12 ? item.id.slice(0, 8).toUpperCase() : item.id}
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4">
+                              <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                                {item.category}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-sm font-medium tabular-nums tx-head">
+                              {item.quantity} <span className="tx-muted text-xs font-normal">{item.unit}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-sm tabular-nums tx-body">
+                              {item.allocatedQuantity ?? 0} <span className="tx-muted text-xs">{item.unit}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-sm font-medium tabular-nums tx-head">
+                              {item.available ?? Math.max(0, item.quantity - (item.allocatedQuantity ?? 0))}{' '}
+                              <span className="tx-muted text-xs font-normal">{item.unit}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums tx-muted">
+                              {item.minimumThreshold}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4">
+                              <span className={`ha-pill ${pillClass} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} aria-hidden="true" />
+                                {item.status}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4 text-xs tx-body">{item.location}</td>
+                            <td className="whitespace-nowrap px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openAllocateModal(item)}
+                                  className="ha-pill pill-teal rounded-full px-3 py-1 text-[11px] font-medium transition hover:brightness-110"
+                                >
+                                  Allocate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void openLedger(item)}
+                                  className="btn-ghost rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
+                                >
+                                  Ledger
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void requestResupply(item.id)}
+                                  disabled={isPending || isStocked}
+                                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-45 ${
+                                    isStocked ? 'btn-ghost' : 'btn-amber'
+                                  }`}
+                                >
+                                  {isPending && (
+                                    <span
+                                      className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  {isPending ? 'Requesting...' : isStocked ? 'In Stock' : 'Resupply'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -547,27 +670,24 @@ export default function InventoryDashboard() {
         </div>
       </main>
 
+      {/* Toast Notification */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className={`ha-card fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-xs font-medium shadow-xl transition-all ${
-            toast.type === 'success'
-              ? 'border-emerald-500/40 text-emerald-500'
-              : 'border-red-500/40 text-red-500'
+          className={`ha-card fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl px-4 py-3 text-xs font-medium shadow-xl ${
+            toast.type === 'success' ? 'border-teal-500/35 tx-head' : 'border-red-500/35 tx-head'
           }`}
         >
           <span
-            className={`h-2 w-2 flex-shrink-0 rounded-full ${
-              toast.type === 'success' ? 'bg-emerald-500' : 'bg-red-500'
-            }`}
+            className={`h-2 w-2 flex-shrink-0 rounded-full ${toast.type === 'success' ? 'bg-teal-400' : 'bg-red-400'}`}
             aria-hidden="true"
           />
-          <span className="tx-head">{toast.message}</span>
+          <span>{toast.message}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="ml-2 rounded p-1 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
+            className="ml-1 rounded-full p-1 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
             aria-label="Dismiss notification"
           >
             <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -576,29 +696,38 @@ export default function InventoryDashboard() {
           </button>
         </div>
       )}
-      
+
+      {/* Register Incoming Asset Modal */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-xl rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="register-asset-heading">
-            <div className="flex items-center justify-between ha-bb px-6 py-5">
-              <h2 id="register-asset-heading" className="text-[15px] font-semibold tx-head">Register Incoming Asset</h2>
-              <button type="button" onClick={closeAssetModal} className="rounded-lg p-1.5 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]" aria-label="Close modal">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-xl rounded-3xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="register-asset-heading">
+            <div className="ha-bb flex items-center justify-between px-6 py-5">
+              <div>
+                <h2 id="register-asset-heading" className="tx-head text-lg font-semibold">Register incoming asset</h2>
+                <p className="tx-muted mt-0.5 text-xs">Add a new relief supply or equipment entry to the register</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeAssetModal}
+                className="rounded-full p-1.5 tx-muted transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--tx-head)]"
+                aria-label="Close modal"
+              >
                 <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <path d="M18 6 6 18M6 6l12 12" />
                 </svg>
               </button>
             </div>
-            
-            <form onSubmit={handleSubmit} className="space-y-5 p-6">
+
+            <form onSubmit={handleSubmit} className="space-y-4 p-6">
               <label className="block">
-                <span className="mb-2 block text-xs font-medium tx-strong">Asset Name <span className="text-[var(--primary)]">*</span></span>
-                <input name="name" required value={formData.name} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
+                <span className="mb-1.5 block text-xs font-medium tx-muted">Asset Name <span className="fg-teal">*</span></span>
+                <input name="name" required placeholder="e.g. Emergency Medical Kits" value={formData.name} onChange={handleFormChange} className={inputClass} />
               </label>
-              
-              <div className="grid gap-5 sm:grid-cols-2">
+
+              <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-2 block text-xs font-medium tx-strong">Category <span className="text-[var(--primary)]">*</span></span>
-                  <select name="category" value={formData.category} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]">
+                  <span className="mb-1.5 block text-xs font-medium tx-muted">Category <span className="fg-teal">*</span></span>
+                  <select name="category" value={formData.category} onChange={handleFormChange} className={inputClass}>
                     <option>Food</option>
                     <option>Water</option>
                     <option>Medical</option>
@@ -607,25 +736,25 @@ export default function InventoryDashboard() {
                     <option>Specialist Equipment</option>
                   </select>
                 </label>
-                
+
                 <label className="block">
-                  <span className="mb-2 block text-xs font-medium tx-strong">Location <span className="text-[var(--primary)]">*</span></span>
-                  <input name="location" required value={formData.location} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
-                </label>
-                
-                <label className="block">
-                  <span className="mb-2 block text-xs font-medium tx-strong">Quantity <span className="text-[var(--primary)]">*</span></span>
-                  <input name="quantity" required min="0" type="number" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
-                </label>
-                
-                <label className="block">
-                  <span className="mb-2 block text-xs font-medium tx-strong">Minimum Threshold <span className="text-[var(--primary)]">*</span></span>
-                  <input name="minimumThreshold" required min="0" type="number" value={formData.minimumThreshold} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]" />
+                  <span className="mb-1.5 block text-xs font-medium tx-muted">Location <span className="fg-teal">*</span></span>
+                  <input name="location" required placeholder="e.g. Colombo Central Depot" value={formData.location} onChange={handleFormChange} className={inputClass} />
                 </label>
 
                 <label className="block">
-                  <span className="mb-2 block text-xs font-medium tx-strong">Unit</span>
-                  <select name="unit" value={formData.unit} onChange={handleFormChange} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]">
+                  <span className="mb-1.5 block text-xs font-medium tx-muted">Quantity <span className="fg-teal">*</span></span>
+                  <input name="quantity" required min="0" type="number" placeholder="100" value={formData.quantity} onChange={handleFormChange} className={inputClass} />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium tx-muted">Minimum Threshold <span className="fg-teal">*</span></span>
+                  <input name="minimumThreshold" required min="0" type="number" placeholder="25" value={formData.minimumThreshold} onChange={handleFormChange} className={inputClass} />
+                </label>
+
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-xs font-medium tx-muted">Unit</span>
+                  <select name="unit" value={formData.unit} onChange={handleFormChange} className={inputClass}>
                     <option value="units">units</option>
                     <option value="packs">packs</option>
                     <option value="litres">litres</option>
@@ -633,83 +762,86 @@ export default function InventoryDashboard() {
                   </select>
                 </label>
               </div>
-              
-              <div className="flex justify-end gap-3 ha-bt pt-5 mt-2">
-                <button type="button" onClick={closeAssetModal} className="btn-ghost rounded-lg px-5 py-2.5 text-sm font-medium">Cancel</button>
-                <button type="submit" className="rounded-lg bg-[var(--primary)] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]">Commit to Database</button>
+
+              <div className="ha-bt mt-2 flex justify-end gap-2 pt-5">
+                <button type="button" onClick={closeAssetModal} className="btn-ghost rounded-full px-5 py-2 text-xs font-medium">Cancel</button>
+                <button type="submit" className="btn-teal rounded-full px-5 py-2 text-xs font-medium">Register Asset</button>
               </div>
             </form>
           </section>
         </div>
       )}
 
+      {/* Allocate Resource Modal */}
       {allocateItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-md rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="allocate-heading">
-            <div className="flex items-center justify-between ha-bb px-6 py-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-3xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="allocate-heading">
+            <div className="ha-bb flex items-center justify-between px-6 py-5">
               <div>
-                <h2 id="allocate-heading" className="text-[15px] font-semibold tx-head">Allocate Resource</h2>
-                <p className="mt-1 text-xs tx-muted">{allocateItem.name} · {allocateItem.id}</p>
+                <h2 id="allocate-heading" className="tx-head text-lg font-semibold">Allocate resource</h2>
+                <p className="mt-0.5 text-xs tx-muted">{allocateItem.name}</p>
               </div>
               <button
                 type="button"
                 onClick={closeAllocateModal}
                 disabled={isAllocating}
-                className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)] disabled:cursor-not-allowed"
+                className="btn-ghost rounded-full px-3 py-1 text-xs disabled:cursor-not-allowed"
                 aria-label="Close allocation modal"
               >
-                ×
+                Close
               </button>
             </div>
-            <form onSubmit={submitAllocation} className="space-y-5 p-6">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
-                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Total</p>
-                  <p className="mt-1 text-lg font-semibold tx-head">{allocateItem.quantity} {allocateItem.unit}</p>
+            <form onSubmit={submitAllocation} className="space-y-4 p-6">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="ha-subcard rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wider tx-muted">Total</p>
+                  <p className="mt-1 text-base font-semibold tabular-nums tx-head">{allocateItem.quantity} {allocateItem.unit}</p>
                 </div>
-                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
-                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Allocated</p>
-                  <p className="mt-1 text-lg font-semibold tx-head">{allocateItem.allocatedQuantity ?? 0} {allocateItem.unit}</p>
+                <div className="ha-subcard rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wider tx-muted">Allocated</p>
+                  <p className="mt-1 text-base font-semibold tabular-nums tx-head">{allocateItem.allocatedQuantity ?? 0} {allocateItem.unit}</p>
                 </div>
-                <div className="ha-card rounded-xl border border-[var(--line-btn)] p-3 text-center">
-                  <p className="text-[10px] font-medium uppercase tracking-wide tx-muted">Available</p>
-                  <p className="mt-1 text-lg font-semibold text-emerald-500">
+                <div className="ha-subcard rounded-2xl p-3 text-center">
+                  <p className="text-[10px] font-medium uppercase tracking-wider tx-muted">Available</p>
+                  <p className="fg-teal mt-1 text-base font-semibold tabular-nums">
                     {allocateItem.available ?? Math.max(0, allocateItem.quantity - (allocateItem.allocatedQuantity ?? 0))} {allocateItem.unit}
                   </p>
                 </div>
               </div>
 
               <label className="block">
-                <span className="mb-2 block text-xs font-medium tx-strong">Quantity *</span>
+                <span className="mb-1.5 block text-xs font-medium tx-muted">Quantity <span className="fg-teal">*</span></span>
                 <input
                   required
                   min="1"
                   type="number"
                   value={allocateQuantity}
                   onChange={(event) => setAllocateQuantity(event.target.value)}
-                  className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                  className={inputClass}
                 />
               </label>
 
               <label className="block">
-                <span className="mb-2 block text-xs font-medium tx-strong">Notes</span>
+                <span className="mb-1.5 block text-xs font-medium tx-muted">Notes</span>
                 <textarea
                   value={allocateNotes}
                   onChange={(event) => setAllocateNotes(event.target.value)}
                   rows={3}
-                  className="w-full resize-none rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                  className={textareaClass}
                 />
               </label>
 
               {allocateError && (
-                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-500">
+                <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium">
                   {allocateError}
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 ha-bt pt-4">
-                <button type="button" onClick={closeAllocateModal} disabled={isAllocating} className="btn-ghost rounded-lg px-4 py-2 text-sm disabled:cursor-not-allowed">Cancel</button>
-                <button type="submit" disabled={isAllocating} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60">
+              <div className="ha-bt flex justify-end gap-2 pt-4">
+                <button type="button" onClick={closeAllocateModal} disabled={isAllocating} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium disabled:cursor-not-allowed">
+                  Cancel
+                </button>
+                <button type="submit" disabled={isAllocating} className="btn-teal rounded-full px-5 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60">
                   {isAllocating ? 'Allocating...' : 'Allocate'}
                 </button>
               </div>
@@ -718,35 +850,41 @@ export default function InventoryDashboard() {
         </div>
       )}
 
+      {/* Resource Ledger Modal */}
       {ledgerItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-2xl rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ledger-heading">
-            <div className="flex items-center justify-between ha-bb px-6 py-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-2xl rounded-3xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="ledger-heading">
+            <div className="ha-bb flex items-center justify-between px-6 py-5">
               <div>
-                <h2 id="ledger-heading" className="text-[15px] font-semibold tx-head">Resource Ledger</h2>
-                <p className="mt-1 text-xs tx-muted">{ledgerItem.name} · {ledgerItem.id}</p>
+                <h2 id="ledger-heading" className="tx-head text-lg font-semibold">Resource ledger</h2>
+                <p className="mt-0.5 text-xs tx-muted">{ledgerItem.name} · {ledgerItem.location}</p>
               </div>
-              <button type="button" onClick={() => setLedgerItem(null)} className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)]" aria-label="Close ledger">
-                ×
+              <button
+                type="button"
+                onClick={() => setLedgerItem(null)}
+                className="btn-ghost rounded-full px-3 py-1 text-xs"
+                aria-label="Close ledger"
+              >
+                Close
               </button>
             </div>
-            <div className="max-h-[420px] overflow-auto p-6">
+            <div className="ops-scroll max-h-[420px] overflow-auto p-6">
               {isLedgerLoading ? (
-                <p className="text-sm tx-muted">Loading ledger...</p>
+                <p className="tx-muted py-6 text-center text-sm">Loading ledger...</p>
               ) : ledgerEntries.length === 0 ? (
-                <p className="text-sm tx-muted">No resource transactions recorded.</p>
+                <p className="ha-subcard tx-muted rounded-2xl p-6 text-center text-sm">No resource transactions recorded.</p>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {ledgerEntries.map((entry) => (
-                    <div key={entry.id} className="ha-card rounded-xl border border-[var(--line-btn)] p-4">
+                    <div key={entry.id} className="ha-subcard rounded-2xl p-4">
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <p className="text-sm font-semibold tx-head">{entry.transactionType}</p>
+                          <p className="tx-head text-sm font-semibold">{entry.transactionType}</p>
                           {entry.notes && <p className="mt-1 text-xs tx-muted">{entry.notes}</p>}
                           {entry.performedBy && <p className="mt-1 text-[11px] tx-faint">By {entry.performedBy}</p>}
                         </div>
                         <div className="text-right">
-                          <p className="text-sm font-semibold tx-head">{entry.quantityChanged} {ledgerItem.unit}</p>
+                          <p className="tx-head text-sm font-semibold tabular-nums">{entry.quantityChanged} {ledgerItem.unit}</p>
                           <p className="mt-1 text-[11px] tx-muted">{new Date(entry.createdAt).toLocaleString()}</p>
                         </div>
                       </div>
@@ -759,26 +897,40 @@ export default function InventoryDashboard() {
         </div>
       )}
 
+      {/* Request Partner Assistance Modal */}
       {partnerItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-md rounded-2xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="partner-heading">
-            <div className="flex items-center justify-between ha-bb px-6 py-5">
-              <h2 id="partner-heading" className="text-[15px] font-semibold tx-head">Request Partner Assistance</h2>
-              <button type="button" onClick={() => setPartnerItem(null)} className="rounded-lg p-1.5 tx-muted hover:bg-[var(--surface-2)]" aria-label="Close partner assistance modal">×</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-3xl shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="partner-heading">
+            <div className="ha-bb flex items-center justify-between px-6 py-5">
+              <h2 id="partner-heading" className="tx-head text-lg font-semibold">Request partner assistance</h2>
+              <button
+                type="button"
+                onClick={() => setPartnerItem(null)}
+                className="btn-ghost rounded-full px-3 py-1 text-xs"
+                aria-label="Close partner assistance modal"
+              >
+                Close
+              </button>
             </div>
             <form onSubmit={requestPartnerAssistance} className="space-y-4 p-6">
-              <p className="text-xs tx-muted">Resource: <span className="font-semibold tx-head">{partnerItem.name}</span></p>
+              <p className="ha-subcard rounded-2xl px-4 py-3 text-xs tx-muted">
+                Resource: <span className="font-semibold tx-head">{partnerItem.name}</span>
+              </p>
               <label className="block">
-                <span className="mb-2 block text-xs font-medium tx-strong">Partner Organization *</span>
-                <input required value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]" />
+                <span className="mb-1.5 block text-xs font-medium tx-muted">Partner Organization <span className="fg-teal">*</span></span>
+                <input required value={partnerName} onChange={(event) => setPartnerName(event.target.value)} className={inputClass} />
               </label>
               <label className="block">
-                <span className="mb-2 block text-xs font-medium tx-strong">Notes</span>
-                <textarea value={partnerNotes} onChange={(event) => setPartnerNotes(event.target.value)} rows={3} className="w-full resize-none rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-4 py-2.5 text-sm tx-head outline-none focus:border-[var(--primary)]" />
+                <span className="mb-1.5 block text-xs font-medium tx-muted">Notes</span>
+                <textarea value={partnerNotes} onChange={(event) => setPartnerNotes(event.target.value)} rows={3} className={textareaClass} />
               </label>
-              <div className="flex justify-end gap-3 ha-bt pt-4">
-                <button type="button" onClick={() => setPartnerItem(null)} className="btn-ghost rounded-lg px-4 py-2 text-sm">Cancel</button>
-                <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white">Submit Request</button>
+              <div className="ha-bt flex justify-end gap-2 pt-4">
+                <button type="button" onClick={() => setPartnerItem(null)} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">
+                  Cancel
+                </button>
+                <button type="submit" className="btn-teal rounded-full px-5 py-2 text-xs font-medium">
+                  Submit Request
+                </button>
               </div>
             </form>
           </section>

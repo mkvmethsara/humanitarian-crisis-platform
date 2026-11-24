@@ -94,6 +94,11 @@ interface TransparencyReport {
   }[];
 }
 
+const inputClass =
+  'w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+const textareaClass =
+  'w-full resize-none rounded-2xl border border-[var(--line-btn)] bg-[var(--surface-2)] p-3.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data: unknown = error.response?.data;
@@ -109,11 +114,27 @@ function formatAmount(amount: number): string {
   return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function KpiCard({ label, value, tone }: { label: string; value: string; tone: string }) {
+function KpiCard({
+  label,
+  value,
+  tone,
+  glow = 'bg-teal-400/15',
+  sub,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+  glow?: string;
+  sub?: string;
+}) {
   return (
-    <div className="ha-card rounded-2xl p-5">
-      <p className="tx-muted text-xs font-medium uppercase tracking-wide">{label}</p>
-      <p className={`mt-3 text-[26px] font-semibold tracking-tight tabular-nums ${tone}`}>{value}</p>
+    <div className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5">
+      <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${glow}`} />
+      <p className="relative z-10 text-xs font-medium uppercase tracking-wider tx-muted">{label}</p>
+      <p className={`relative z-10 mt-3 text-[26px] font-semibold leading-none tracking-tight tabular-nums ${tone}`}>
+        {value}
+      </p>
+      {sub && <p className="relative z-10 mt-2.5 text-xs tx-muted">{sub}</p>}
     </div>
   );
 }
@@ -363,103 +384,174 @@ export default function DonationsDashboard() {
     .filter((donation) => donation.donationType === 'Monetary' && donation.status !== 'Pledged')
     .reduce((total, donation) => total + (donation.amount ?? 0), 0);
   const pendingPledges = donationData.summary.countByStatus.Pledged;
+  const pendingFlaggedCount = donationData.donations.filter(
+    (donation) => donation.isFlagged && donation.reviewStatus === 'PendingReview',
+  ).length;
+
+  const navTabs: Array<{ key: 'campaigns' | 'donations' | 'mine' | 'flagged' | 'transparency'; label: string; count?: number }> = [
+    { key: 'campaigns', label: 'Campaigns', count: campaigns.length },
+    ...(isCoordinator ? [{ key: 'donations' as const, label: 'Donation Records', count: donationData.donations.length }] : []),
+    ...(isCoordinator ? [{ key: 'flagged' as const, label: 'Flagged for Review', count: pendingFlaggedCount }] : []),
+    ...(isDonor ? [{ key: 'mine' as const, label: 'My Donations', count: myDonations.length }] : []),
+    { key: 'transparency', label: 'Transparency Report' },
+  ];
+
+  const campaignStatusPill = (status: Campaign['status']) => {
+    if (status === 'Completed') return 'pill-blue';
+    if (status === 'Paused') return 'pill-amber';
+    return 'pill-green';
+  };
 
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="donations" />
+
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+        {/* Unified Top Header */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
             <span className="tx-head font-medium">Donations</span>
           </div>
-          <div className="flex items-center gap-3"><HeaderActions /></div>
+          <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
+              </span>
+              System connected
+            </span>
+            <HeaderActions />
+          </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
-            <div>
-              <h1 className="tx-head text-[26px] font-semibold tracking-tight">Donor &amp; Donation Management</h1>
-              <p className="tx-muted mt-1 text-sm">Record community contributions and track fulfillment.</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {[
-                ['campaigns', 'Campaigns'],
-                ...(isCoordinator ? [['donations', 'Donation Records']] : []),
-                ...(isCoordinator ? [['flagged', `Flagged for Review (${donationData.donations.filter((donation) => donation.isFlagged && donation.reviewStatus === 'PendingReview').length})`]] : []),
-                ...(isDonor ? [['mine', 'My Donations']] : []),
-                ['transparency', 'Transparency Report'],
-              ].map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setActiveTab(key as 'campaigns' | 'donations' | 'mine' | 'flagged' | 'transparency')}
-                  className={`rounded-lg px-4 py-2 text-xs font-medium ${
-                    activeTab === key ? 'bg-[var(--primary)] text-white' : 'btn-ghost'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            {/* Page Title */}
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Donor &amp; donation management</h1>
+                <p className="tx-muted mt-1 text-sm">Record community contributions, manage campaigns, and track fulfillment.</p>
+              </div>
               {isCoordinator && (
-                <button type="button" onClick={() => setIsCampaignModalOpen(true)} className="ml-auto rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white">
-                  + Create Campaign
+                <button
+                  type="button"
+                  onClick={() => setIsCampaignModalOpen(true)}
+                  className="btn-teal inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
+                >
+                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  Create Campaign
                 </button>
               )}
             </div>
 
+            {/* Segmented Pill Tabs */}
+            <div className="ha-tabs inline-flex flex-wrap gap-1 rounded-full p-1" role="tablist" aria-label="Donation views">
+              {navTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`ha-tab ${activeTab === tab.key ? 'ha-tab-active' : ''} flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200`}
+                >
+                  {tab.label}
+                  {tab.count !== undefined && (
+                    <span className="ha-tab-count rounded-full px-1.5 text-[10px]">{tab.count}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+
             {errorMessage && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-[var(--tile-red-bg)] px-4 py-3 text-sm fg-red">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
             {successMessage && (
-              <div role="status" className="rounded-xl border border-emerald-500/30 bg-[var(--tile-green-bg)] px-4 py-3 text-sm fg-green">
+              <div role="status" className="ha-pill pill-teal rounded-2xl px-5 py-3.5 text-sm font-medium">
                 {successMessage}
               </div>
             )}
-            {isLoading && <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">Loading donations...</div>}
+            {isLoading && (
+              <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm tx-muted">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
+                Loading donations...
+              </div>
+            )}
 
+            {/* Campaigns Tab */}
             {activeTab === 'campaigns' && (
-              <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Active fundraising campaigns">
+              <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3" aria-label="Active fundraising campaigns">
                 {campaigns.map((campaign) => {
                   const progress = campaign.targetAmount > 0
                     ? Math.min(100, (campaign.raisedAmount / campaign.targetAmount) * 100)
                     : 0;
                   return (
-                    <article key={campaign.id} className="ha-card rounded-2xl p-5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--primary)]">Active campaign</p>
-                          <h2 className="mt-1 text-sm font-semibold tx-head">{campaign.title}</h2>
+                    <article key={campaign.id} className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-6">
+                      <div aria-hidden="true" className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-teal-400/10 blur-2xl" />
+
+                      <div className="relative z-10">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="fg-teal text-[10px] font-medium uppercase tracking-wider">Fundraising campaign</p>
+                            <h2 className="tx-head mt-1 text-[15px] font-semibold leading-snug">{campaign.title}</h2>
+                          </div>
+                          <span className={`ha-pill ${campaignStatusPill(campaign.status)} inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium`}>
+                            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                            {campaign.status}
+                          </span>
                         </div>
-                        <span className="ha-pill pill-green rounded-full px-2.5 py-1 text-[11px]">{campaign.status}</span>
+
+                        <p className="tx-muted mt-3 text-xs leading-relaxed">{campaign.description}</p>
+
+                        <div className="mt-5">
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="tx-head font-semibold tabular-nums">
+                              {formatAmount(campaign.raisedAmount)}{' '}
+                              <span className="tx-muted font-normal">raised</span>
+                            </span>
+                            <span className="fg-teal font-medium tabular-nums">{progress.toFixed(0)}%</span>
+                          </div>
+                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-400 transition-[width] duration-500"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <div className="mt-1.5 flex justify-between text-[11px] tx-faint tabular-nums">
+                            <span>Target: {formatAmount(campaign.targetAmount)}</span>
+                          </div>
+                        </div>
+
+                        <div className="ha-subcard mt-4 grid grid-cols-2 gap-2 rounded-2xl px-3.5 py-2.5 text-[11px]">
+                          <div>
+                            <span className="tx-muted block">Available</span>
+                            <span className="tx-head font-semibold tabular-nums">{formatAmount(campaign.availableFunds)}</span>
+                          </div>
+                          <div>
+                            <span className="tx-muted block">Spent</span>
+                            <span className="tx-strong font-medium tabular-nums">{formatAmount(campaign.totalExpenditures)}</span>
+                          </div>
+                        </div>
                       </div>
-                      <p className="mt-3 text-xs leading-relaxed tx-muted">{campaign.description}</p>
-                      <div className="mt-4">
-                        <div className="flex justify-between text-xs tx-muted">
-                          <span>{formatAmount(campaign.raisedAmount)} raised</span>
-                          <span>{formatAmount(campaign.targetAmount)} target</span>
-                        </div>
-                        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
-                          <div className="h-full rounded-full bg-[var(--primary)]" style={{ width: `${progress}%` }} />
-                        </div>
-                        <p className="mt-2 text-[11px] tx-faint">
-                          Available: {formatAmount(campaign.availableFunds)} · Spent: {formatAmount(campaign.totalExpenditures)}
-                        </p>
-                      </div>
+
                       {isCoordinator && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExpenditureCampaignId(campaign.id);
-                            setIsExpenditureModalOpen(true);
-                          }}
-                          className="mt-4 rounded-lg border border-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary)]"
-                        >
-                          Record Expenditure
-                        </button>
+                        <div className="relative z-10 mt-5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpenditureCampaignId(campaign.id);
+                              setIsExpenditureModalOpen(true);
+                            }}
+                            className="ha-pill pill-teal rounded-full px-4 py-1.5 text-xs font-medium transition hover:brightness-110"
+                          >
+                            Record Expenditure
+                          </button>
+                        </div>
                       )}
                     </article>
                   );
@@ -467,10 +559,13 @@ export default function DonationsDashboard() {
               </section>
             )}
 
+            {/* Transparency Report Tab */}
             {activeTab === 'transparency' && (
               <section className="space-y-5" aria-label="Transparency report">
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" onClick={() => window.print()} className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium">Print</button>
+                  <button type="button" onClick={() => window.print()} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">
+                    Print
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -495,44 +590,51 @@ export default function DonationsDashboard() {
                       link.click();
                       URL.revokeObjectURL(url);
                     }}
-                    className="rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white"
+                    className="btn-teal rounded-full px-5 py-2 text-xs font-medium"
                   >
                     Export CSV
                   </button>
                 </div>
+
                 {transparencyReport ? (
                   <>
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                      <KpiCard label="Monetary received" value={formatAmount(transparencyReport.totalMonetaryReceived)} tone="fg-green" />
-                      <KpiCard label="Material received" value={transparencyReport.totalMaterialItemsReceived.toLocaleString()} tone="fg-blue" />
-                      <KpiCard label="Total allocated" value={formatAmount(transparencyReport.totalAllocated)} tone="fg-amber" />
-                      <KpiCard label="Unallocated balance" value={formatAmount(transparencyReport.unallocatedBalance)} tone="fg-orange" />
+                      <KpiCard label="Monetary received" value={formatAmount(transparencyReport.totalMonetaryReceived)} tone="fg-teal" glow="bg-teal-400/15" />
+                      <KpiCard label="Material received" value={transparencyReport.totalMaterialItemsReceived.toLocaleString()} tone="fg-blue" glow="bg-sky-400/15" />
+                      <KpiCard label="Total allocated" value={formatAmount(transparencyReport.totalAllocated)} tone="fg-amber" glow="bg-amber-400/15" />
+                      <KpiCard label="Unallocated balance" value={formatAmount(transparencyReport.unallocatedBalance)} tone="fg-orange" glow="bg-orange-400/15" />
                     </div>
-                    <section className="ha-card rounded-2xl p-5">
+
+                    <section className="ha-card rounded-3xl p-6">
                       <h2 className="tx-head text-[15px] font-semibold">Campaign funding and expenditure</h2>
-                      <div className="mt-4 grid gap-3 md:grid-cols-2">
+                      <div className="mt-4 grid gap-3.5 md:grid-cols-2">
                         {transparencyReport.campaigns.map((campaign) => (
-                          <article key={campaign.campaignId} className="ha-card rounded-xl border border-[var(--line)] p-4">
-                            <p className="text-sm font-semibold tx-head">{campaign.title}</p>
-                            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tx-muted">
-                              <span>Raised: {formatAmount(campaign.raisedAmount)}</span>
-                              <span>Target: {formatAmount(campaign.targetAmount)}</span>
-                              <span>Allocated: {formatAmount(campaign.allocatedAmount)}</span>
-                              <span>Spent: {formatAmount(campaign.totalExpenditure)}</span>
-                              <span>Available: {formatAmount(campaign.availableBalance)}</span>
-                              <span>Utilization: {campaign.utilizationPercentage.toFixed(2)}%</span>
+                          <article key={campaign.campaignId} className="ha-subcard rounded-2xl p-4">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-semibold tx-head">{campaign.title}</p>
+                              <span className="ha-pill pill-teal rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums">
+                                {campaign.utilizationPercentage.toFixed(1)}% used
+                              </span>
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-2 text-xs tx-muted tabular-nums">
+                              <span>Raised: <strong className="tx-head font-medium">{formatAmount(campaign.raisedAmount)}</strong></span>
+                              <span>Target: <strong className="tx-head font-medium">{formatAmount(campaign.targetAmount)}</strong></span>
+                              <span>Allocated: <strong className="tx-head font-medium">{formatAmount(campaign.allocatedAmount)}</strong></span>
+                              <span>Spent: <strong className="tx-head font-medium">{formatAmount(campaign.totalExpenditure)}</strong></span>
+                              <span>Available: <strong className="fg-teal font-medium">{formatAmount(campaign.availableBalance)}</strong></span>
                             </div>
                           </article>
                         ))}
                       </div>
                     </section>
-                    <section className="ha-card rounded-2xl p-5">
+
+                    <section className="ha-card rounded-3xl p-6">
                       <h2 className="tx-head text-[15px] font-semibold">Expenditure by category</h2>
-                      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         {transparencyReport.expenditureByCategory.map((category) => (
-                          <div key={category.category} className="ha-card rounded-xl border border-[var(--line)] p-3">
+                          <div key={category.category} className="ha-subcard rounded-2xl p-4">
                             <p className="text-xs tx-muted">{category.category}</p>
-                            <p className="mt-1 text-lg font-semibold tx-head">{formatAmount(category.amount)}</p>
+                            <p className="mt-1.5 text-lg font-semibold tabular-nums tx-head">{formatAmount(category.amount)}</p>
                           </div>
                         ))}
                         {transparencyReport.expenditureByCategory.length === 0 && (
@@ -542,24 +644,25 @@ export default function DonationsDashboard() {
                     </section>
                   </>
                 ) : (
-                  <p className="ha-card rounded-xl p-5 text-sm tx-muted">Loading transparency report...</p>
+                  <p className="ha-card rounded-2xl p-5 text-sm tx-muted">Loading transparency report...</p>
                 )}
               </section>
             )}
 
+            {/* Flagged for Review Tab */}
             {activeTab === 'flagged' && isCoordinator && (
-              <section className="ha-card overflow-hidden rounded-2xl">
+              <section className="ha-card overflow-hidden rounded-3xl">
                 <div className="ha-bb px-6 py-4">
-                  <h2 className="tx-head text-[15px] font-semibold">Flagged for Review</h2>
-                  <p className="tx-muted mt-1 text-xs">Review suspicious donations and allocations.</p>
+                  <h2 className="tx-head text-[15px] font-semibold">Flagged for review</h2>
+                  <p className="tx-muted mt-0.5 text-xs">Review suspicious donations and allocations.</p>
                 </div>
-                <div className="divide-y divide-[var(--line)]">
+                <div className="space-y-3 p-4">
                   {donationData.donations.filter((donation) => donation.isFlagged).map((donation) => (
-                    <article key={donation.id} className="grid gap-4 px-6 py-5 md:grid-cols-[1fr_280px]">
+                    <article key={donation.id} className="ha-subcard grid gap-4 rounded-2xl p-5 md:grid-cols-[1fr_290px]">
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="text-sm font-semibold tx-head">{donation.donorName}</p>
-                          <span className="ha-pill pill-red rounded-full px-2.5 py-1 text-[11px]">Flagged</span>
+                          <span className="ha-pill pill-red rounded-full px-2.5 py-0.5 text-[11px] font-medium">Flagged</span>
                         </div>
                         <p className="mt-1 text-xs tx-muted">{donation.flagReason || 'Manual review required'}</p>
                         <p className="mt-2 text-xs tx-body">
@@ -575,41 +678,73 @@ export default function DonationsDashboard() {
                           value={reviewNotes[donation.id] ?? ''}
                           onChange={(event) => setReviewNotes((current) => ({ ...current, [donation.id]: event.target.value }))}
                           placeholder="Optional review notes"
-                          className="ha-card tx-head w-full rounded-lg px-3 py-2 text-xs"
+                          className={inputClass}
                         />
                         {donation.reviewStatus === 'PendingReview' && (
                           <div className="flex gap-2">
-                            <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void reviewDonation(donation, 'Cleared')} className="flex-1 rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-medium fg-green">Clear</button>
-                            <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void reviewDonation(donation, 'Rejected')} className="flex-1 rounded-lg border border-red-500/40 px-3 py-2 text-xs font-medium fg-red">Reject</button>
+                            <button
+                              type="button"
+                              disabled={updatingDonationId === donation.id}
+                              onClick={() => void reviewDonation(donation, 'Cleared')}
+                              className="ha-pill pill-green flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition hover:brightness-110"
+                            >
+                              Clear
+                            </button>
+                            <button
+                              type="button"
+                              disabled={updatingDonationId === donation.id}
+                              onClick={() => void reviewDonation(donation, 'Rejected')}
+                              className="btn-red flex-1 rounded-full px-3 py-1.5 text-xs font-medium"
+                            >
+                              Reject
+                            </button>
                           </div>
                         )}
-                        <button type="button" disabled={updatingDonationId === donation.id} onClick={() => void flagDonation(donation)} className="w-full rounded-lg border border-[var(--line)] px-3 py-2 text-xs tx-muted">Update Manual Flag</button>
+                        <button
+                          type="button"
+                          disabled={updatingDonationId === donation.id}
+                          onClick={() => void flagDonation(donation)}
+                          className="btn-ghost w-full rounded-full px-3 py-1.5 text-xs font-medium"
+                        >
+                          Update Manual Flag
+                        </button>
                       </div>
                     </article>
                   ))}
                   {donationData.donations.filter((donation) => donation.isFlagged).length === 0 && (
-                    <p className="tx-muted px-6 py-12 text-center text-sm">No donations are flagged for review.</p>
+                    <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
+                      <div className="tile-teal mb-3 flex h-12 w-12 items-center justify-center rounded-full">
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                        </svg>
+                      </div>
+                      <p className="tx-head text-sm font-semibold">No flagged donations</p>
+                      <p className="tx-muted mt-1 text-xs">All donation records are clear of review flags.</p>
+                    </div>
                   )}
                 </div>
               </section>
             )}
 
+            {/* Donor My Donations Tab */}
             {activeTab === 'mine' && isDonor && (
-              <section className="ha-card overflow-hidden rounded-2xl">
+              <section className="ha-card overflow-hidden rounded-3xl">
                 <div className="ha-bb px-6 py-4">
-                  <h2 className="tx-head text-[15px] font-semibold">My Donations</h2>
-                  <p className="tx-muted mt-1 text-xs">Track pledges through receipt and allocation.</p>
+                  <h2 className="tx-head text-[15px] font-semibold">My donations</h2>
+                  <p className="tx-muted mt-0.5 text-xs">Track pledges through receipt and allocation.</p>
                 </div>
-                <div className="divide-y divide-[var(--line)]">
+                <div className="space-y-2.5 p-4">
                   {myDonations.map((donation) => (
-                    <article key={donation.id} className="grid gap-3 px-6 py-4 md:grid-cols-[1fr_auto]">
+                    <article key={donation.id} className="ha-subcard flex flex-wrap items-start justify-between gap-3 rounded-2xl px-5 py-4">
                       <div>
-                        <p className="text-sm font-semibold tx-head">
+                        <p className="text-sm font-semibold tx-head tabular-nums">
                           {donation.donationType === 'Monetary'
-                            ? `${formatAmount(donation.amount ?? 0)}`
+                            ? formatAmount(donation.amount ?? 0)
                             : `${donation.itemDescription} · ${donation.quantity}`}
                         </p>
-                        <p className="mt-1 text-xs tx-muted">{donation.category}{donation.campaignId ? ` · Campaign #${donation.campaignId}` : ''}</p>
+                        <p className="mt-1 text-xs tx-muted">
+                          {donation.category}{donation.campaignId ? ` · Campaign #${donation.campaignId}` : ''}
+                        </p>
                         {donation.status === 'Allocated' && (
                           <p className="mt-2 text-xs tx-body">
                             Allocated to {donation.allocatedTargetType}: {donation.allocatedTargetName}
@@ -617,29 +752,34 @@ export default function DonationsDashboard() {
                           </p>
                         )}
                       </div>
-                      <span className={`ha-pill h-fit rounded-full px-3 py-1 text-[11px] font-medium ${
+                      <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium ${
                         donation.status === 'Pledged' ? 'pill-amber' : donation.status === 'Received' ? 'pill-green' : 'pill-blue'
-                      }`}>{donation.status}</span>
+                      }`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        {donation.status}
+                      </span>
                     </article>
                   ))}
                   {myDonations.length === 0 && (
-                    <p className="tx-muted px-6 py-12 text-center text-sm">You have not made any donations yet.</p>
+                    <p className="tx-muted px-6 py-10 text-center text-sm">You have not made any donations yet.</p>
                   )}
                 </div>
               </section>
             )}
 
+            {/* Donation Summary KPIs */}
             <section aria-label="Donation summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="Total monetary pledged" value={formatAmount(monetaryPledged)} tone="fg-amber" />
-              <KpiCard label="Total monetary received" value={formatAmount(monetaryReceived)} tone="fg-green" />
-              <KpiCard label="Total supply donations" value={donationData.summary.totalSupplyItems.toLocaleString()} tone="fg-blue" />
-              <KpiCard label="Pending pledges" value={pendingPledges.toLocaleString()} tone="fg-orange" />
+              <KpiCard label="Total monetary pledged" value={formatAmount(monetaryPledged)} tone="fg-amber" glow="bg-amber-400/15" />
+              <KpiCard label="Total monetary received" value={formatAmount(monetaryReceived)} tone="fg-teal" glow="bg-teal-400/15" />
+              <KpiCard label="Total supply donations" value={donationData.summary.totalSupplyItems.toLocaleString()} tone="fg-blue" glow="bg-sky-400/15" />
+              <KpiCard label="Pending pledges" value={pendingPledges.toLocaleString()} tone="fg-orange" glow="bg-orange-400/15" />
             </section>
 
-            <section className="ha-card rounded-2xl p-6">
-              <div className="mb-5">
-                <h2 className="tx-head text-[15px] font-semibold">Record Donation</h2>
-                <p className="tx-muted mt-1 text-xs">Anonymous donors may submit a pledge; coordinators manage its status.</p>
+            {/* Record Donation Form */}
+            <section className="ha-card rounded-3xl p-6">
+              <div className="ha-bb mb-5 pb-4">
+                <h2 className="tx-head text-[15px] font-semibold">Record donation</h2>
+                <p className="tx-muted mt-0.5 text-xs">Anonymous donors may submit a pledge; coordinators manage its status.</p>
               </div>
               <form onSubmit={(event) => void handleSubmit(event)} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <div>
@@ -648,9 +788,10 @@ export default function DonationsDashboard() {
                     id="donor-name"
                     required
                     maxLength={200}
+                    placeholder="Full name or organisation"
                     value={form.donorName}
                     onChange={(event) => setForm((current) => ({ ...current, donorName: event.target.value }))}
-                    className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -659,9 +800,10 @@ export default function DonationsDashboard() {
                     id="donor-email"
                     type="email"
                     maxLength={320}
+                    placeholder="donor@example.com"
                     value={form.donorEmail}
                     onChange={(event) => setForm((current) => ({ ...current, donorEmail: event.target.value }))}
-                    className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
@@ -670,7 +812,7 @@ export default function DonationsDashboard() {
                     id="donation-type"
                     value={form.donationType}
                     onChange={(event) => setForm((current) => ({ ...current, donationType: event.target.value as DonationType }))}
-                    className="btn-ghost w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                    className={inputClass}
                   >
                     <option value="Monetary">Monetary</option>
                     <option value="Supply">Supply</option>
@@ -682,7 +824,7 @@ export default function DonationsDashboard() {
                     id="donation-category"
                     value={form.category}
                     onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}
-                    className="btn-ghost w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                    className={inputClass}
                   >
                     <option>General Relief</option>
                     <option>Food</option>
@@ -697,12 +839,13 @@ export default function DonationsDashboard() {
                     id="donation-campaign"
                     value={form.campaignId}
                     onChange={(event) => setForm((current) => ({ ...current, campaignId: event.target.value }))}
-                    className="btn-ghost w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                    className={inputClass}
                   >
                     <option value="">No campaign</option>
                     {campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.title}</option>)}
                   </select>
                 </div>
+
                 {form.donationType === 'Monetary' ? (
                   <div>
                     <label htmlFor="donation-amount" className="tx-muted mb-1.5 block text-xs font-medium">Amount</label>
@@ -712,9 +855,10 @@ export default function DonationsDashboard() {
                       min="0.01"
                       step="0.01"
                       required
+                      placeholder="0.00"
                       value={form.amount}
                       onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))}
-                      className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                      className={inputClass}
                     />
                   </div>
                 ) : (
@@ -725,9 +869,10 @@ export default function DonationsDashboard() {
                         id="donation-description"
                         required
                         maxLength={500}
+                        placeholder="e.g. Bottled Water Packs"
                         value={form.itemDescription}
                         onChange={(event) => setForm((current) => ({ ...current, itemDescription: event.target.value }))}
-                        className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                        className={inputClass}
                       />
                     </div>
                     <div>
@@ -738,18 +883,20 @@ export default function DonationsDashboard() {
                         min="1"
                         step="1"
                         required
+                        placeholder="1"
                         value={form.quantity}
                         onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))}
-                        className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                        className={inputClass}
                       />
                     </div>
                   </>
                 )}
+
                 <div className="flex items-end">
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="w-full rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="btn-teal w-full rounded-full px-5 py-2.5 text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isSaving ? 'Recording...' : 'Record Donation'}
                   </button>
@@ -757,57 +904,68 @@ export default function DonationsDashboard() {
               </form>
             </section>
 
-            <section className="ha-card overflow-hidden rounded-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+            {/* Donation Records Table */}
+            <section className="ha-card overflow-hidden rounded-3xl">
+              <div className="ha-bb flex flex-wrap items-center justify-between gap-3 px-6 py-4">
                 <div>
                   <h2 className="tx-head text-[15px] font-semibold">Donation records</h2>
-                  <p className="tx-muted mt-1 text-xs">Newest donations appear first.</p>
+                  <p className="tx-muted mt-0.5 text-xs">Newest donations appear first.</p>
                 </div>
-                <span className="ha-card tx-muted rounded-full px-3 py-1 text-xs">
+                <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
                   {donationData.donations.length.toLocaleString()} records
                 </span>
               </div>
-              <div className="ops-scroll ha-bt overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left">
-                  <thead className="ha-thead ha-bb">
+
+              <div className="ops-scroll overflow-x-auto">
+                <table className="w-full min-w-[880px] text-left">
+                  <thead className="ha-thead">
                     <tr>
                       {['Donor', 'Donation', 'Status', 'Recorded', 'Actions'].map((heading) => (
-                        <th key={heading} scope="col" className="tx-muted px-6 py-3 text-xs font-medium">{heading}</th>
+                        <th
+                          key={heading}
+                          scope="col"
+                          className={`tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider ${heading === 'Actions' ? 'text-right' : ''}`}
+                        >
+                          {heading}
+                        </th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="ha-divide">
                     {donationData.donations.map((donation) => (
-                      <tr key={donation.id} className="ha-row">
+                      <tr key={donation.id} className="ha-row transition-colors duration-150">
                         <td className="tx-head px-6 py-4 text-sm">
                           <span className="block font-medium">{donation.donorName}</span>
-                          {donation.donorEmail && <span className="tx-muted mt-1 block text-xs">{donation.donorEmail}</span>}
+                          {donation.donorEmail && <span className="tx-muted mt-0.5 block text-xs">{donation.donorEmail}</span>}
                         </td>
                         <td className="tx-body px-6 py-4 text-sm">
-                          <span className="ha-pill pill-blue inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium">
+                          <span className="ha-pill pill-teal inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium">
                             {donation.donationType}
                           </span>
-                          <span className="tx-head ml-2">
+                          <span className="tx-head ml-2 font-medium tabular-nums">
                             {donation.donationType === 'Monetary'
                               ? formatAmount(donation.amount ?? 0)
                               : `${donation.itemDescription ?? 'Supply'} · ${donation.quantity ?? 0}`}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`ha-pill inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                          <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                             donation.status === 'Pledged' ? 'pill-amber' : donation.status === 'Received' ? 'pill-green' : 'pill-blue'
                           }`}>
+                            <span className="h-1.5 w-1.5 rounded-full bg-current" />
                             {donation.status}
                           </span>
                         </td>
-                        <td className="tx-muted whitespace-nowrap px-6 py-4 text-xs">{new Date(donation.createdAt).toLocaleString()}</td>
-                        <td className="px-6 py-4">
+                        <td className="tx-muted whitespace-nowrap px-6 py-4 text-xs">
+                          {new Date(donation.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-6 py-4 text-right">
                           {donation.status === 'Pledged' ? (
                             <button
                               type="button"
                               disabled={updatingDonationId === donation.id}
                               onClick={() => void updateStatus(donation, 'Received')}
-                              className="rounded-lg bg-[var(--tile-green-fg)] px-3 py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                              className="ha-pill pill-green rounded-full px-3.5 py-1.5 text-xs font-medium transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Mark Received
                             </button>
@@ -823,7 +981,7 @@ export default function DonationsDashboard() {
                                   allocatedAmount: donation.amount ? String(donation.amount) : '',
                                 });
                               }}
-                              className="rounded-lg bg-[var(--primary)] px-3 py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                              className="btn-teal rounded-full px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               Mark Allocated
                             </button>
@@ -834,7 +992,11 @@ export default function DonationsDashboard() {
                       </tr>
                     ))}
                     {!isLoading && !errorMessage && donationData.donations.length === 0 && (
-                      <tr><td colSpan={5} className="tx-muted px-6 py-12 text-center text-sm">No donations recorded yet.</td></tr>
+                      <tr>
+                        <td colSpan={5} className="tx-muted px-6 py-12 text-center text-sm">
+                          No donations recorded yet.
+                        </td>
+                      </tr>
                     )}
                   </tbody>
                 </table>
@@ -843,49 +1005,135 @@ export default function DonationsDashboard() {
           </div>
         </div>
       </main>
+
+      {/* Create Campaign Modal */}
       {isCampaignModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-lg rounded-2xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="campaign-modal-heading">
-            <h2 id="campaign-modal-heading" className="tx-head text-lg font-semibold">Create Campaign</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-lg rounded-3xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="campaign-modal-heading">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 id="campaign-modal-heading" className="tx-head text-lg font-semibold">Create campaign</h2>
+              <button type="button" onClick={() => setIsCampaignModalOpen(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
+            </div>
             <form onSubmit={(event) => void createCampaign(event)} className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="sm:col-span-2"><span className="tx-muted mb-1 block text-xs">Title</span><input required value={campaignForm.title} onChange={(event) => setCampaignForm((c) => ({ ...c, title: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label className="sm:col-span-2"><span className="tx-muted mb-1 block text-xs">Description</span><textarea required rows={3} value={campaignForm.description} onChange={(event) => setCampaignForm((c) => ({ ...c, description: event.target.value }))} className="ha-card tx-head w-full resize-none rounded-lg px-3 py-2 text-sm" /></label>
-              <label><span className="tx-muted mb-1 block text-xs">Target Amount</span><input required type="number" min="0.01" step="0.01" value={campaignForm.targetAmount} onChange={(event) => setCampaignForm((c) => ({ ...c, targetAmount: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label><span className="tx-muted mb-1 block text-xs">Raised Amount</span><input type="number" min="0" step="0.01" value={campaignForm.raisedAmount} onChange={(event) => setCampaignForm((c) => ({ ...c, raisedAmount: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label><span className="tx-muted mb-1 block text-xs">Start Date</span><input required type="datetime-local" value={campaignForm.startDate} onChange={(event) => setCampaignForm((c) => ({ ...c, startDate: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label><span className="tx-muted mb-1 block text-xs">End Date</span><input required type="datetime-local" value={campaignForm.endDate} onChange={(event) => setCampaignForm((c) => ({ ...c, endDate: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label className="sm:col-span-2"><span className="tx-muted mb-1 block text-xs">Status</span><select value={campaignForm.status} onChange={(event) => setCampaignForm((c) => ({ ...c, status: event.target.value }))} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm"><option>Active</option><option>Paused</option><option>Completed</option></select></label>
-              <div className="flex justify-end gap-3 sm:col-span-2">
-                <button type="button" onClick={() => setIsCampaignModalOpen(false)} className="btn-ghost rounded-lg px-4 py-2 text-sm">Cancel</button>
-                <button type="submit" disabled={isSaving} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm text-white">Create Campaign</button>
+              <label className="sm:col-span-2">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Title</span>
+                <input required value={campaignForm.title} onChange={(event) => setCampaignForm((c) => ({ ...c, title: event.target.value }))} className={inputClass} />
+              </label>
+              <label className="sm:col-span-2">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Description</span>
+                <textarea required rows={3} value={campaignForm.description} onChange={(event) => setCampaignForm((c) => ({ ...c, description: event.target.value }))} className={textareaClass} />
+              </label>
+              <label>
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Target Amount</span>
+                <input required type="number" min="0.01" step="0.01" value={campaignForm.targetAmount} onChange={(event) => setCampaignForm((c) => ({ ...c, targetAmount: event.target.value }))} className={inputClass} />
+              </label>
+              <label>
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Raised Amount</span>
+                <input type="number" min="0" step="0.01" value={campaignForm.raisedAmount} onChange={(event) => setCampaignForm((c) => ({ ...c, raisedAmount: event.target.value }))} className={inputClass} />
+              </label>
+              <label>
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Start Date</span>
+                <input required type="datetime-local" value={campaignForm.startDate} onChange={(event) => setCampaignForm((c) => ({ ...c, startDate: event.target.value }))} className={inputClass} />
+              </label>
+              <label>
+                <span className="tx-muted mb-1.5 block text-xs font-medium">End Date</span>
+                <input required type="datetime-local" value={campaignForm.endDate} onChange={(event) => setCampaignForm((c) => ({ ...c, endDate: event.target.value }))} className={inputClass} />
+              </label>
+              <label className="sm:col-span-2">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Status</span>
+                <select value={campaignForm.status} onChange={(event) => setCampaignForm((c) => ({ ...c, status: event.target.value }))} className={inputClass}>
+                  <option>Active</option>
+                  <option>Paused</option>
+                  <option>Completed</option>
+                </select>
+              </label>
+              <div className="ha-bt flex justify-end gap-2 pt-4 sm:col-span-2">
+                <button type="button" onClick={() => setIsCampaignModalOpen(false)} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">Cancel</button>
+                <button type="submit" disabled={isSaving} className="btn-teal rounded-full px-5 py-2 text-xs font-medium">Create Campaign</button>
               </div>
             </form>
           </section>
         </div>
       )}
+
+      {/* Record Expenditure Modal */}
       {isExpenditureModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-md rounded-2xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="expenditure-heading">
-            <h2 id="expenditure-heading" className="tx-head text-lg font-semibold">Record Expenditure</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-3xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="expenditure-heading">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 id="expenditure-heading" className="tx-head text-lg font-semibold">Record expenditure</h2>
+              <button type="button" onClick={() => setIsExpenditureModalOpen(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
+            </div>
             <form onSubmit={(event) => void recordExpenditure(event)} className="mt-5 space-y-4">
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Category</span><select value={expenditureForm.category} onChange={(event) => setExpenditureForm((c) => ({ ...c, category: event.target.value }))} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm"><option>Food</option><option>Medical</option><option>Shelter</option><option>Logistics</option><option>Operations</option></select></label>
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Amount</span><input required type="number" min="0.01" step="0.01" value={expenditureForm.amount} onChange={(event) => setExpenditureForm((c) => ({ ...c, amount: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Description</span><textarea required rows={3} value={expenditureForm.description} onChange={(event) => setExpenditureForm((c) => ({ ...c, description: event.target.value }))} className="ha-card tx-head w-full resize-none rounded-lg px-3 py-2 text-sm" /></label>
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Recipient / Vendor</span><input required value={expenditureForm.recipientOrVendor} onChange={(event) => setExpenditureForm((c) => ({ ...c, recipientOrVendor: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              <div className="flex justify-end gap-3"><button type="button" onClick={() => setIsExpenditureModalOpen(false)} className="btn-ghost rounded-lg px-4 py-2 text-sm">Cancel</button><button type="submit" disabled={isSaving} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm text-white">Record</button></div>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Category</span>
+                <select value={expenditureForm.category} onChange={(event) => setExpenditureForm((c) => ({ ...c, category: event.target.value }))} className={inputClass}>
+                  <option>Food</option>
+                  <option>Medical</option>
+                  <option>Shelter</option>
+                  <option>Logistics</option>
+                  <option>Operations</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Amount</span>
+                <input required type="number" min="0.01" step="0.01" value={expenditureForm.amount} onChange={(event) => setExpenditureForm((c) => ({ ...c, amount: event.target.value }))} className={inputClass} />
+              </label>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Description</span>
+                <textarea required rows={3} value={expenditureForm.description} onChange={(event) => setExpenditureForm((c) => ({ ...c, description: event.target.value }))} className={textareaClass} />
+              </label>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Recipient / Vendor</span>
+                <input required value={expenditureForm.recipientOrVendor} onChange={(event) => setExpenditureForm((c) => ({ ...c, recipientOrVendor: event.target.value }))} className={inputClass} />
+              </label>
+              <div className="ha-bt flex justify-end gap-2 pt-4">
+                <button type="button" onClick={() => setIsExpenditureModalOpen(false)} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">Cancel</button>
+                <button type="submit" disabled={isSaving} className="btn-teal rounded-full px-5 py-2 text-xs font-medium">Record</button>
+              </div>
             </form>
           </section>
         </div>
       )}
+
+      {/* Allocate Donation Modal */}
       {donationToAllocate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <section className="ha-card w-full max-w-md rounded-2xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="allocation-heading">
-            <h2 id="allocation-heading" className="tx-head text-lg font-semibold">Allocate Donation</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <section className="ha-card w-full max-w-md rounded-3xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="allocation-heading">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 id="allocation-heading" className="tx-head text-lg font-semibold">Allocate donation</h2>
+              <button type="button" onClick={() => setDonationToAllocate(null)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
+            </div>
             <form onSubmit={(event) => void submitAllocation(event)} className="mt-5 space-y-4">
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Target Type</span><select value={allocationForm.allocatedTargetType} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedTargetType: event.target.value }))} className="btn-ghost w-full rounded-lg px-3 py-2 text-sm"><option>Shelter</option><option>Inventory</option><option>AssistanceRequest</option><option>Campaign</option></select></label>
-              <label className="block"><span className="tx-muted mb-1 block text-xs">Target Shelter / Inventory / Request</span><input required value={allocationForm.allocatedTargetName} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedTargetName: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>
-              {donationToAllocate.donationType === 'Monetary' && <label className="block"><span className="tx-muted mb-1 block text-xs">Allocated Amount</span><input required type="number" min="0.01" step="0.01" value={allocationForm.allocatedAmount} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedAmount: event.target.value }))} className="ha-card tx-head w-full rounded-lg px-3 py-2 text-sm" /></label>}
-              <div className="flex justify-end gap-3"><button type="button" onClick={() => setDonationToAllocate(null)} className="btn-ghost rounded-lg px-4 py-2 text-sm">Cancel</button><button type="submit" disabled={isSaving} className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm text-white">Allocate</button></div>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Target Type</span>
+                <select value={allocationForm.allocatedTargetType} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedTargetType: event.target.value }))} className={inputClass}>
+                  <option>Shelter</option>
+                  <option>Inventory</option>
+                  <option>AssistanceRequest</option>
+                  <option>Campaign</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="tx-muted mb-1.5 block text-xs font-medium">Target Shelter / Inventory / Request</span>
+                <input required value={allocationForm.allocatedTargetName} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedTargetName: event.target.value }))} className={inputClass} />
+              </label>
+              {donationToAllocate.donationType === 'Monetary' && (
+                <label className="block">
+                  <span className="tx-muted mb-1.5 block text-xs font-medium">Allocated Amount</span>
+                  <input required type="number" min="0.01" step="0.01" value={allocationForm.allocatedAmount} onChange={(event) => setAllocationForm((c) => ({ ...c, allocatedAmount: event.target.value }))} className={inputClass} />
+                </label>
+              )}
+              <div className="ha-bt flex justify-end gap-2 pt-4">
+                <button type="button" onClick={() => setDonationToAllocate(null)} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">Cancel</button>
+                <button type="submit" disabled={isSaving} className="btn-teal rounded-full px-5 py-2 text-xs font-medium">Allocate</button>
+              </div>
             </form>
           </section>
         </div>
