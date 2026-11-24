@@ -3,6 +3,9 @@ import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 
+const inputClasses =
+  'w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 transition focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20';
+
 export default function Register() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
@@ -72,207 +75,261 @@ export default function Register() {
   };
 
   return (
-    <main className='min-h-screen flex items-center justify-center bg-[#050b17] relative overflow-hidden font-sans'>
-      <div className='pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_100%_100%_at_50%_50%,#000_60%,transparent_100%)]' aria-hidden='true'></div>
-      <div className='absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-cyan-500/20 rounded-full blur-[120px] pointer-events-none' aria-hidden='true'></div>
-      <section
-        aria-labelledby='register-title'
-        className='relative z-10 max-h-[90vh] w-full max-w-[420px] overflow-y-auto bg-[#0a1628]/90 border border-[#13283d] rounded-2xl backdrop-blur-xl p-6 shadow-2xl'
-      >
-        <p className='font-mono text-[10px] uppercase tracking-[0.3em] text-cyan-400/80 mb-2'>
-          // SYSTEM ACCESS REQUEST
-        </p>
-        <h1 id='register-title' className='mb-3 text-3xl font-semibold text-slate-200'>
-          Register
-        </h1>
-        <p className='mb-6 text-slate-400'>Create an account to report crises or manage household information.</p>
+    <main className='min-h-screen flex items-center justify-center bg-slate-950 p-4 sm:p-6 font-sans text-slate-100'>
+      <div className='w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl grid grid-cols-1 lg:grid-cols-12'>
+        {/* Left Brand Panel */}
+        <aside className='relative lg:col-span-4 flex flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-teal-950 p-8 sm:p-10 border-b lg:border-b-0 lg:border-r border-slate-800/80'>
+          <div className='relative z-10'>
+            <div className='flex items-center gap-2.5 text-lg font-bold tracking-tight text-white'>
+              <div className='flex h-9 w-9 items-center justify-center rounded-xl bg-teal-600/20 border border-teal-500/30 text-teal-400'>
+                <svg className='h-5 w-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>
+                  <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='2.2' d='M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' />
+                </svg>
+              </div>
+              Human Aid
+            </div>
 
-        <form onSubmit={handleSubmit} className='grid gap-4 text-left'>
-          <div>
-            <label htmlFor='register-full-name' className='text-sm text-slate-400'>
-              Full Name
-            </label>
-            <input
-              id='register-full-name'
-              type='text'
-              value={fullName}
-              onChange={(event) => setFullName(event.target.value)}
-              autoComplete='name'
-              placeholder='Your full name'
-              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-            />
+            <div className='mt-8 lg:mt-14'>
+              <h2 className='text-2xl sm:text-3xl font-bold tracking-tight text-white'>
+                Join the response network.
+              </h2>
+              <p className='mt-3 text-sm leading-relaxed text-slate-400'>
+                Create an account to report crises, volunteer in the field, manage shelters, or support relief efforts.
+              </p>
+              <Link
+                to='/'
+                className='mt-6 inline-flex items-center gap-2 rounded-full border border-slate-700 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-teal-500/50 hover:text-white'
+              >
+                <span aria-hidden='true'>←</span> Back to Crisis Reporting
+              </Link>
+            </div>
           </div>
 
-          <div>
-            <label htmlFor='register-contact-number' className='text-sm text-slate-400'>
-              Contact Number
-            </label>
-            <input
-              id='register-contact-number'
-              type='tel'
-              value={contactNumber}
-              onChange={(event) => setContactNumber(event.target.value)}
-              autoComplete='tel'
-              placeholder='Your contact number'
-              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-            />
-          </div>
+          <svg
+            aria-hidden='true'
+            className='pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 text-teal-500/15'
+            viewBox='0 0 200 200'
+            fill='none'
+          >
+            <circle cx='100' cy='100' r='90' stroke='currentColor' strokeWidth='1.5' />
+            <circle cx='120' cy='120' r='70' stroke='currentColor' strokeWidth='1.5' />
+          </svg>
+        </aside>
 
-          <div>
-            <label htmlFor='register-email' className='text-sm text-slate-400'>
-              Email
-            </label>
-            <input
-              id='register-email'
-              type='email'
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete='email'
-              placeholder='you@example.com'
-              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-              required
-            />
-          </div>
+        {/* Right Form Panel */}
+        <section aria-labelledby='register-title' className='lg:col-span-8 p-8 sm:p-10'>
+          <div className='mx-auto w-full max-w-xl'>
+            <h1 id='register-title' className='text-2xl font-bold tracking-tight text-white'>
+              Create an account
+            </h1>
+            <p className='mt-1.5 text-sm text-slate-400'>
+              Select your role and enter your details to get started.
+            </p>
 
-          <div>
-            <label htmlFor='register-password' className='text-sm text-slate-400'>
-              Password
-            </label>
-            <input
-              id='register-password'
-              type='password'
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete='new-password'
-              placeholder='Create a password'
-              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-              required
-            />
-          </div>
+            <form onSubmit={handleSubmit} className='mt-6 space-y-4'>
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                <div>
+                  <label htmlFor='register-full-name' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                    Full Name
+                  </label>
+                  <input
+                    id='register-full-name'
+                    type='text'
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    autoComplete='name'
+                    placeholder='Your full name'
+                    className={inputClasses}
+                  />
+                </div>
 
-          <div>
-            <label htmlFor='register-role' className='text-sm text-slate-400'>
-              Role
-            </label>
-            <select
-              id='register-role'
-              value={role}
-              onChange={(event) => {
-                const selectedRole = event.target.value;
-                if (selectedRole === 'Citizen' || selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager' || selectedRole === 'Donor') {
-                  setRole(selectedRole);
-                }
-              }}
-              className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-            >
-              <option value='Citizen'>Citizen</option>
-              <option value='FieldVolunteer'>FieldVolunteer</option>
-              <option value='ShelterManager'>ShelterManager</option>
-              <option value='Donor'>Donor</option>
-            </select>
-          </div>
+                <div>
+                  <label htmlFor='register-contact-number' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                    Contact Number
+                  </label>
+                  <input
+                    id='register-contact-number'
+                    type='tel'
+                    value={contactNumber}
+                    onChange={(event) => setContactNumber(event.target.value)}
+                    autoComplete='tel'
+                    placeholder='+94 77 123 4567'
+                    className={inputClasses}
+                  />
+                </div>
+              </div>
 
-          {role === 'FieldVolunteer' && (
-            <>
-              <div>
-                <label htmlFor='register-skills' className='text-sm text-slate-400'>
-                  Skills
-                </label>
-                <input
-                  id='register-skills'
-                  type='text'
-                  value={skills}
-                  onChange={(event) => setSkills(event.target.value)}
-                  placeholder='First aid, logistics, rescue'
-                  className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-                />
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                <div>
+                  <label htmlFor='register-email' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                    Email address
+                  </label>
+                  <input
+                    id='register-email'
+                    type='email'
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    autoComplete='email'
+                    placeholder='you@example.com'
+                    className={inputClasses}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor='register-password' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                    Password
+                  </label>
+                  <input
+                    id='register-password'
+                    type='password'
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete='new-password'
+                    placeholder='Create a password'
+                    className={inputClasses}
+                    required
+                  />
+                </div>
               </div>
 
               <div>
-                <label htmlFor='register-certifications' className='text-sm text-slate-400'>
-                  Certifications
-                </label>
-                <input
-                  id='register-certifications'
-                  type='text'
-                  value={certifications}
-                  onChange={(event) => setCertifications(event.target.value)}
-                  placeholder='First aid, EMT, etc.'
-                  className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 placeholder-slate-600 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
-                />
-              </div>
-
-              <fieldset className='grid grid-cols-2 gap-3'>
-                <legend className='col-span-2 text-sm text-slate-400'>Base location (optional)</legend>
-                <div>
-                  <label htmlFor='register-latitude' className='text-xs text-slate-500'>Latitude</label>
-                  <input
-                    id='register-latitude'
-                    type='number'
-                    step='any'
-                    value={latitude}
-                    onChange={(event) => setLatitude(event.target.value)}
-                    className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500/50'
-                  />
-                </div>
-                <div>
-                  <label htmlFor='register-longitude' className='text-xs text-slate-500'>Longitude</label>
-                  <input
-                    id='register-longitude'
-                    type='number'
-                    step='any'
-                    value={longitude}
-                    onChange={(event) => setLongitude(event.target.value)}
-                    className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-3 py-2 focus:outline-none focus:border-cyan-500/50'
-                  />
-                </div>
-              </fieldset>
-
-              <div>
-                <label htmlFor='register-shift' className='text-sm text-slate-400'>
-                  Preferred availability shift
+                <label htmlFor='register-role' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                  Role
                 </label>
                 <select
-                  id='register-shift'
-                  value={availableShift}
-                  onChange={(event) => setAvailableShift(event.target.value)}
-                  className='mt-1 w-full bg-[#050b17] border border-[#1a3049] text-slate-100 rounded-lg px-4 py-2.5 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30 transition-all'
+                  id='register-role'
+                  value={role}
+                  onChange={(event) => {
+                    const selectedRole = event.target.value;
+                    if (selectedRole === 'Citizen' || selectedRole === 'FieldVolunteer' || selectedRole === 'ShelterManager' || selectedRole === 'Donor') {
+                      setRole(selectedRole);
+                    }
+                  }}
+                  className={inputClasses}
                 >
-                  <option value=''>Select a shift (optional)</option>
-                  <option value='Morning (06:00-14:00)'>Morning (06:00-14:00)</option>
-                  <option value='Afternoon (14:00-22:00)'>Afternoon (14:00-22:00)</option>
-                  <option value='Night (22:00-06:00)'>Night (22:00-06:00)</option>
-                  <option value='24/7 On-Call'>24/7 On-Call</option>
+                  <option value='Citizen' className='bg-slate-900 text-slate-100'>Citizen</option>
+                  <option value='FieldVolunteer' className='bg-slate-900 text-slate-100'>Field Volunteer</option>
+                  <option value='ShelterManager' className='bg-slate-900 text-slate-100'>Shelter Manager</option>
+                  <option value='Donor' className='bg-slate-900 text-slate-100'>Donor</option>
                 </select>
               </div>
-            </>
-          )}
 
-          {errorMessage && (
-            <div
-              role='alert'
-              className='rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300'
-            >
-              {errorMessage}
-            </div>
-          )}
+              {role === 'FieldVolunteer' && (
+                <div className='space-y-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4'>
+                  <p className='text-xs font-semibold uppercase tracking-wider text-teal-400'>
+                    Field Volunteer Details
+                  </p>
 
-          <button
-            type='submit'
-            disabled={isSubmitting}
-            className='w-full mt-6 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-mono text-xs font-bold tracking-widest uppercase rounded-lg py-3 transition-colors shadow-[0_0_15px_rgba(6,182,212,0.2)] disabled:cursor-not-allowed disabled:opacity-60'
-          >
-            {isSubmitting ? 'Registering...' : 'Register'}
-          </button>
-        </form>
+                  <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+                    <div>
+                      <label htmlFor='register-skills' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                        Skills
+                      </label>
+                      <input
+                        id='register-skills'
+                        type='text'
+                        value={skills}
+                        onChange={(event) => setSkills(event.target.value)}
+                        placeholder='First aid, logistics, rescue'
+                        className={inputClasses}
+                      />
+                    </div>
 
-        <p className='mt-5 text-center text-sm text-slate-500'>
-          Already have an account?{' '}
-          <Link to='/login' className='text-cyan-400 hover:text-cyan-300'>
-            Sign in
-          </Link>
-        </p>
-      </section>
+                    <div>
+                      <label htmlFor='register-certifications' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                        Certifications
+                      </label>
+                      <input
+                        id='register-certifications'
+                        type='text'
+                        value={certifications}
+                        onChange={(event) => setCertifications(event.target.value)}
+                        placeholder='First aid, EMT, etc.'
+                        className={inputClasses}
+                      />
+                    </div>
+                  </div>
+
+                  <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+                    <div>
+                      <label htmlFor='register-latitude' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                        Base Latitude <span className='font-normal text-slate-500'>(opt.)</span>
+                      </label>
+                      <input
+                        id='register-latitude'
+                        type='number'
+                        step='any'
+                        value={latitude}
+                        onChange={(event) => setLatitude(event.target.value)}
+                        placeholder='6.9271'
+                        className={inputClasses}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor='register-longitude' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                        Base Longitude <span className='font-normal text-slate-500'>(opt.)</span>
+                      </label>
+                      <input
+                        id='register-longitude'
+                        type='number'
+                        step='any'
+                        value={longitude}
+                        onChange={(event) => setLongitude(event.target.value)}
+                        placeholder='79.8612'
+                        className={inputClasses}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor='register-shift' className='block text-xs font-semibold text-slate-300 mb-1.5'>
+                        Preferred Shift
+                      </label>
+                      <select
+                        id='register-shift'
+                        value={availableShift}
+                        onChange={(event) => setAvailableShift(event.target.value)}
+                        className={inputClasses}
+                      >
+                        <option value='' className='bg-slate-900 text-slate-100'>Optional</option>
+                        <option value='Morning (06:00-14:00)' className='bg-slate-900 text-slate-100'>Morning (06:00-14:00)</option>
+                        <option value='Afternoon (14:00-22:00)' className='bg-slate-900 text-slate-100'>Afternoon (14:00-22:00)</option>
+                        <option value='Night (22:00-06:00)' className='bg-slate-900 text-slate-100'>Night (22:00-06:00)</option>
+                        <option value='24/7 On-Call' className='bg-slate-900 text-slate-100'>24/7 On-Call</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {errorMessage && (
+                <div
+                  role='alert'
+                  className='rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-medium text-red-300'
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              <button
+                type='submit'
+                disabled={isSubmitting}
+                className='mt-2 w-full rounded-xl bg-teal-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40 disabled:cursor-not-allowed disabled:opacity-60'
+              >
+                {isSubmitting ? 'Creating account...' : 'Create account'}
+              </button>
+            </form>
+
+            <p className='mt-6 text-center text-sm text-slate-400'>
+              Already have an account?{' '}
+              <Link to='/login' className='font-semibold text-teal-400 transition hover:text-teal-300'>
+                Sign in
+              </Link>
+            </p>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }
