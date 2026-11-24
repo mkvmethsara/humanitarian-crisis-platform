@@ -133,6 +133,13 @@ const registrationMarkerIcon = L.divIcon({
   iconAnchor: [12, 12],
 });
 
+export async function deleteShelter(id: number) {
+  const token = localStorage.getItem('jwt');
+  return axiosClient.delete(`/Shelters/${id}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+}
+
 export default function ShelterDashboard() {
   const { userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
@@ -147,6 +154,10 @@ export default function ShelterDashboard() {
   const [registrationLocation, setRegistrationLocation] = useState<[number, number] | null>(null);
   const [selectedShelter, setSelectedShelter] = useState<Shelter | null>(null);
   const [editShelter, setEditShelter] = useState<Shelter | null>(null);
+  const [deleteShelterTarget, setDeleteShelterTarget] = useState<Shelter | null>(null);
+  const [isDeletingShelter, setIsDeletingShelter] = useState(false);
+  const [deleteShelterError, setDeleteShelterError] = useState<string | null>(null);
+  const [deleteFeedback, setDeleteFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [allocationShelter, setAllocationShelter] = useState<Shelter | null>(null);
   const [allocations, setAllocations] = useState<ShelterAllocation[]>([]);
   const [allocationError, setAllocationError] = useState<string | null>(null);
@@ -456,6 +467,41 @@ export default function ShelterDashboard() {
     }
   };
 
+  const confirmDeleteShelter = async () => {
+    if (!deleteShelterTarget) return;
+    setIsDeletingShelter(true);
+    setDeleteShelterError(null);
+    try {
+      await deleteShelter(deleteShelterTarget.id);
+      setShelters((current) => current.filter((shelter) => shelter.id !== deleteShelterTarget.id));
+      shelterMarkerRefs.current[deleteShelterTarget.id] = null;
+      if (selectedShelter?.id === deleteShelterTarget.id) setSelectedShelter(null);
+      setDeleteFeedback({
+        type: 'success',
+        message: `${deleteShelterTarget.name} was deleted successfully.`,
+      });
+      setDeleteShelterTarget(null);
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const data = error.response?.data;
+        const message = typeof data === 'string'
+          ? data
+          : (data as { message?: string; detail?: string; title?: string })?.detail
+            ?? (data as { message?: string; detail?: string; title?: string })?.message
+            ?? (data as { message?: string; detail?: string; title?: string })?.title
+            ?? 'Unable to delete the shelter.';
+        setDeleteShelterError(message);
+        setDeleteFeedback({ type: 'error', message });
+      } else {
+        const message = 'Unable to delete the shelter unexpectedly.';
+        setDeleteShelterError(message);
+        setDeleteFeedback({ type: 'error', message });
+      }
+    } finally {
+      setIsDeletingShelter(false);
+    }
+  };
+
   const saveShelterEdit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editShelter) return;
@@ -588,8 +634,124 @@ export default function ShelterDashboard() {
   }
 
   return (
-    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+    <div className="ha-page shelter-command-center flex h-screen overflow-hidden font-sans antialiased">
       <style>{`
+        .shelter-command-center {
+          --primary: #10b981;
+          --primary-hover: #059669;
+          --primary-soft: rgba(16, 185, 129, 0.12);
+          --shelter-teal: #14b8a6;
+        }
+        :root[data-theme="light"] .shelter-command-center {
+          --page: linear-gradient(135deg, #f8fafc 0%, #eefbf8 58%, #f1f5f9 100%);
+          --surface: rgba(255, 255, 255, 0.94);
+          --surface-2: #f1f7f6;
+          --line: rgba(13, 148, 136, 0.16);
+          --line-soft: rgba(148, 163, 184, 0.18);
+          --line-btn: rgba(148, 163, 184, 0.38);
+          --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+        }
+        :root[data-theme="dark"] .shelter-command-center {
+          --page: #0b1120;
+          --header-bg: rgba(11, 17, 32, 0.88);
+          --surface: #0f172a;
+          --surface-2: #111d2d;
+          --line: rgba(45, 212, 191, 0.12);
+          --line-soft: rgba(148, 163, 184, 0.09);
+          --line-btn: rgba(45, 212, 191, 0.16);
+          --shadow: 0 18px 44px rgba(2, 44, 44, 0.24), 0 0 0 1px rgba(45, 212, 191, 0.025);
+        }
+        .shelter-command-center {
+          background:
+            radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.08), transparent 26rem),
+            radial-gradient(circle at 8% 82%, rgba(20, 184, 166, 0.055), transparent 22rem),
+            var(--page);
+        }
+        .shelter-command-center .ha-header {
+          border-bottom-color: var(--line);
+          backdrop-filter: blur(18px);
+        }
+        .shelter-command-center .ha-card {
+          background: var(--surface);
+          border-color: var(--line);
+          box-shadow: var(--shadow);
+        }
+        .shelter-command-center .ha-card.rounded-2xl {
+          backdrop-filter: blur(10px);
+        }
+        .shelter-command-center input:not([type="checkbox"]),
+        .shelter-command-center select {
+          border-radius: 0.75rem;
+          transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+        }
+        .shelter-command-center input:not([type="checkbox"]):focus,
+        .shelter-command-center select:focus {
+          border-color: rgba(20, 184, 166, 0.78) !important;
+          box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14);
+          outline: none;
+        }
+        .shelter-command-center button.bg-\[var\(--primary\)\] {
+          border-radius: 9999px;
+          background: linear-gradient(90deg, #059669, #10b981);
+          box-shadow: 0 10px 24px rgba(16, 185, 129, 0.18);
+        }
+        .shelter-command-center button.bg-\[var\(--primary\)\]:hover {
+          background: linear-gradient(90deg, #10b981, #14b8a6);
+          box-shadow: 0 12px 28px rgba(20, 184, 166, 0.28);
+        }
+        .shelter-command-center .shelter-kpi-grid > .ha-card {
+          position: relative;
+          min-height: 128px;
+          overflow: hidden;
+          border-radius: 1.25rem;
+        }
+        .shelter-command-center .shelter-kpi-grid > .ha-card::before {
+          position: absolute;
+          inset: 0 auto 0 0;
+          width: 3px;
+          content: "";
+          background: linear-gradient(180deg, #14b8a6, #10b981);
+        }
+        .shelter-command-center .shelter-kpi-grid > .ha-card:nth-child(3)::before {
+          background: linear-gradient(180deg, #f59e0b, #fbbf24);
+        }
+        .shelter-command-center .shelter-kpi-grid > .ha-card:nth-child(4)::before {
+          background: linear-gradient(180deg, #ef4444, #f87171);
+        }
+        .shelter-command-center .ha-thead {
+          background: var(--surface-2);
+        }
+        .shelter-command-center .ha-row {
+          border-bottom: 1px solid var(--line-soft);
+        }
+        .shelter-command-center .ha-row:last-child {
+          border-bottom: 0;
+        }
+        .shelter-command-center .ha-row:hover {
+          background: rgba(16, 185, 129, 0.035);
+        }
+        .shelter-command-center h1 {
+          letter-spacing: -0.035em;
+        }
+        .shelter-command-center .leaflet-control-geosearch form {
+          border-radius: 9999px !important;
+          border-color: rgba(20, 184, 166, 0.24) !important;
+          box-shadow: 0 12px 30px rgba(2, 44, 44, 0.18) !important;
+        }
+        .shelter-command-center .leaflet-control-geosearch form input {
+          height: 38px;
+        }
+        .shelter-command-center .btn-ghost {
+          border-radius: 9999px;
+          border: 1px solid var(--line-btn);
+        }
+        :root[data-theme="dark"] .shelter-command-center .shelters-map,
+        :root[data-theme="dark"] .shelter-command-center #register-form,
+        :root[data-theme="dark"] .shelter-command-center .shelter-directory {
+          background: rgba(15, 23, 42, 0.96);
+          border-color: rgba(45, 212, 191, 0.13);
+          box-shadow: 0 22px 50px rgba(2, 44, 44, 0.18);
+        }
         .shelters-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
         .shelters-map .leaflet-tile-pane { filter: grayscale(0.2) saturate(0.8); }
         :root[data-theme="dark"] .shelters-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6); }
@@ -665,7 +827,7 @@ export default function ShelterDashboard() {
               System connected
             </span>
             {userRole === 'Coordinator' && (
-              <button type="button" onClick={() => void openSupplyReview()} className="ha-card rounded-lg px-3 py-1.5 text-xs font-medium tx-head">
+              <button type="button" onClick={() => void openSupplyReview()} className="ha-card rounded-full border-teal-500/20 px-4 py-2 text-xs font-medium tx-head transition-all hover:border-teal-400/40 hover:text-teal-500">
                 Review Supply Requests
               </button>
             )}
@@ -693,7 +855,7 @@ export default function ShelterDashboard() {
                 )}
                 <button
                   onClick={() => document.getElementById('register-form')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="flex items-center rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)]"
+                  className="flex items-center rounded-full bg-[var(--primary)] px-5 py-2.5 text-xs font-medium text-white shadow-lg shadow-emerald-500/20 transition-all hover:-translate-y-0.5 hover:bg-[var(--primary-hover)] hover:shadow-emerald-400/30"
                 >
                   <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
@@ -716,7 +878,7 @@ export default function ShelterDashboard() {
             )}
 
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="shelter-kpi-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
                   <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
                     <span>Registered Shelters</span>
@@ -1160,7 +1322,7 @@ export default function ShelterDashboard() {
                         <button
                           type="submit"
                           disabled={isSubmitting}
-                          className="flex w-full items-center justify-center rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-50"
+                          className="flex w-full items-center justify-center rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-emerald-500/20 transition-all hover:from-emerald-500 hover:to-teal-400 hover:shadow-emerald-400/30 disabled:opacity-50"
                         >
                           {isSubmitting ? (
                             <span className="flex items-center">
@@ -1179,7 +1341,7 @@ export default function ShelterDashboard() {
             )}
 
             {!isLoading && !errorMessage && (
-              <section className="ha-card overflow-hidden rounded-2xl">
+              <section className="shelter-directory ha-card overflow-hidden rounded-2xl">
                 <div className="flex flex-col justify-between gap-3 ha-bb px-6 py-5 sm:flex-row sm:items-center">
                   <div>
                     <h3 className="tx-head text-[15px] font-semibold">Shelter Directory & Live Capacity</h3>
@@ -1274,6 +1436,16 @@ export default function ShelterDashboard() {
                                   >
                                     Inspect
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteShelterError(null);
+                                      setDeleteShelterTarget(shelter);
+                                    }}
+                                    className="inline-flex items-center rounded-full border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:border-red-500/45 hover:bg-red-500/15 dark:text-red-300"
+                                  >
+                                    Delete
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -1288,6 +1460,68 @@ export default function ShelterDashboard() {
           </div>
         </div>
       </main>
+
+      {deleteFeedback && (
+        <div
+          role="status"
+          className={`fixed bottom-6 right-6 z-[120] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-xl backdrop-blur ${
+            deleteFeedback.type === 'success'
+              ? 'border-emerald-500/25 bg-emerald-950/95 text-emerald-100'
+              : 'border-red-500/30 bg-red-950/95 text-red-100'
+          }`}
+        >
+          <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${deleteFeedback.type === 'success' ? 'bg-emerald-400' : 'bg-red-400'}`} />
+          <span className="flex-1">{deleteFeedback.message}</span>
+          <button type="button" onClick={() => setDeleteFeedback(null)} className="ml-2 text-xs opacity-70 hover:opacity-100">Close</button>
+        </div>
+      )}
+
+      {deleteShelterTarget && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="delete-shelter-title">
+          <div className="ha-card w-full max-w-md rounded-2xl p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-500">
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                </svg>
+              </span>
+              <div>
+                <h2 id="delete-shelter-title" className="tx-head text-lg font-semibold">Delete shelter?</h2>
+                <p className="mt-1.5 text-sm tx-muted">
+                  <span className="font-medium tx-head">{deleteShelterTarget.name}</span> will be permanently removed.
+                  This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            {deleteShelterError && (
+              <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-sm text-red-600 dark:text-red-300">
+                {deleteShelterError}
+              </div>
+            )}
+            <div className="mt-6 flex justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isDeletingShelter}
+                onClick={() => {
+                  setDeleteShelterTarget(null);
+                  setDeleteShelterError(null);
+                }}
+                className="btn-ghost rounded-full px-4 py-2 text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingShelter}
+                onClick={() => void confirmDeleteShelter()}
+                className="rounded-full border border-red-500/35 bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-red-500/15 transition-colors hover:bg-red-500 disabled:opacity-50"
+              >
+                {isDeletingShelter ? 'Deleting...' : 'Delete Shelter'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editShelter && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
