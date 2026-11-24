@@ -315,7 +315,7 @@ export default function Overview() {
   ];
 
   const metrics = [
-    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Current', up: true, tile: 'tile-blue', trend: 'fg-blue', icon: Icons.Inbox },
+    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Current', up: true, tile: 'tile-teal', trend: 'fg-teal', icon: Icons.Inbox },
     { label: 'High priority', value: highPriorityCount.toLocaleString(), delta: 'Current', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Alert },
     { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Current', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
   ];
@@ -352,16 +352,16 @@ export default function Overview() {
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top bar */}
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
             <span className="tx-head font-medium">Operations center</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
               </span>
               System connected
             </span>
@@ -377,25 +377,25 @@ export default function Overview() {
                 <h1 className="tx-head text-[26px] font-semibold tracking-tight">Operations center</h1>
                 <p className="tx-muted mt-1 text-sm">Monitor response activity and coordinate emergency assistance.</p>
               </div>
-              <div className="ha-card tx-body flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm">
+              <div className="ha-card tx-body flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium">
                 {Icons.Calendar}
                 {today}
               </div>
             </div>
 
             {loading && (
-              <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">
+              <div role="status" className="ha-card tx-muted rounded-2xl px-4 py-3 text-sm">
                 Loading live assistance requests...
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+              <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
                 {errorMessage}
               </div>
             )}
 
             {/* Needs attention */}
-            <section className="ha-attn rounded-2xl p-5">
+            <section className="ha-attn rounded-3xl p-5">
               <div className="mb-4 flex items-center gap-3">
                 <span className="tile-orange-strong flex h-9 w-9 items-center justify-center rounded-xl">{Icons.Alert}</span>
                 <div>
@@ -446,7 +446,7 @@ export default function Overview() {
                     },
                   },
                 ].map((item) => (
-                  <div key={item.title} className="ha-card flex items-start gap-3.5 rounded-xl p-4">
+                  <div key={item.title} className="ha-card flex items-start gap-3.5 rounded-2xl p-4">
                     <span className={`${item.tile} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl`}>{item.icon}</span>
                     <div className="min-w-0">
                       <h3 className="tx-head text-sm font-semibold">{item.title}</h3>
@@ -454,7 +454,7 @@ export default function Overview() {
                       <button
                         type="button"
                         onClick={() => navigate('/requests', { state: item.navigationState })}
-                        className={`${item.btn} mt-3 rounded-lg px-3.5 py-1.5 text-xs font-medium transition`}
+                        className={`${item.btn} mt-3 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200`}
                       >
                         {item.cta}
                       </button>
@@ -482,7 +482,7 @@ export default function Overview() {
 
             {/* Issues + map */}
             <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <div className="ha-card flex flex-col overflow-hidden rounded-2xl">
+              <div className="ha-card flex flex-col overflow-hidden rounded-3xl">
                 <div className="flex items-center justify-between px-6 py-4">
                   <div className="flex items-center gap-2.5">
                     <h2 className="tx-head text-[15px] font-semibold">High-priority issues</h2>
@@ -511,7 +511,7 @@ export default function Overview() {
                         onClick={() => navigate('/requests', {
                           state: { filter: 'request', selectedRequestId: issue.id, action: 'assign' },
                         })}
-                        className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
+                        className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
                       >
                         Assign {Icons.Chevron}
                       </button>
@@ -532,9 +532,9 @@ export default function Overview() {
                 </div>
               </div>
 
-              <div className="ha-card ops-map flex flex-col overflow-hidden rounded-2xl">
+              <div className="ha-card ops-map flex flex-col overflow-hidden rounded-3xl">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-                  <div>
+                  <div className="space-y-2">
                     <h2 className="tx-head text-[15px] font-semibold">Live map</h2>
                     <MapLayerToggles
                       layers={mapLayers}
@@ -581,7 +581,7 @@ export default function Overview() {
                   {[
                     ['bg-red-500', `${highPriorityCount} High-priority incidents`],
                     ['bg-emerald-500', `${requests.filter((request) => normalizeStatus(request.status) === 'IN PROGRESS').length} In progress`],
-                    ['bg-blue-500', `${openIssues} Open requests`],
+                    ['bg-teal-400', `${openIssues} Open requests`],
                   ].map(([color, text]) => (
                     <span key={text} className="flex items-center gap-2">
                       <span className={`h-2 w-2 rounded-full ${color}`} /> {text}
@@ -592,7 +592,7 @@ export default function Overview() {
             </section>
 
             {/* Recent reports */}
-            <section className="ha-card overflow-hidden rounded-2xl">
+            <section className="ha-card overflow-hidden rounded-3xl">
               <div className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
                 <div className="flex flex-wrap items-center gap-5">
                   <h2 className="tx-head text-[15px] font-semibold">Recent reports</h2>
@@ -601,7 +601,7 @@ export default function Overview() {
                       <button
                         key={tab.key}
                         onClick={() => setActiveTab(tab.key)}
-                        className={`ha-tab ${activeTab === tab.key ? 'ha-tab-active' : ''} flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition`}
+                        className={`ha-tab ${activeTab === tab.key ? 'ha-tab-active' : ''} flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200`}
                       >
                         {tab.label}
                         <span className="ha-tab-count rounded-full px-1.5 text-[10px]">{tab.count}</span>

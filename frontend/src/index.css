@@ -19,8 +19,10 @@
     --eoc-shadow: 0 2px 8px rgb(15 23 42 / 8%);
   }
 
-  html, body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+html, body {
+    @apply antialiased;
+    background: var(--page, #020617);
+    color: var(--tx-body, #cbd5e1);
     min-width: 320px;
     margin: 0;
     padding: 0;

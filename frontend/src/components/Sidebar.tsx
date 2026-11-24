@@ -123,8 +123,8 @@ const NAVIGATION_MENU: Array<{
   },
 ];
 
-const baseLinkClass = 'ha-sb-link flex items-center px-4 py-3 rounded-xl text-sm transition-colors';
-const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-4 py-3 rounded-xl text-sm font-medium';
+const baseLinkClass = 'ha-sb-link flex items-center px-3.5 py-2.5 rounded-xl text-sm transition-all duration-200';
+const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200';
 const defaultWorkspaceName = 'Western Province Floods';
 
 export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: SidebarProps) {
@@ -164,19 +164,32 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
   }, []);
 
   return (
-    <aside className="ha-sb w-64 flex flex-col justify-between flex-shrink-0 z-20">
-      <div>
-        <div className="ha-sb-brand flex items-center px-6 py-6">
-          <div className="ha-sb-logo w-9 h-9 rounded-xl flex items-center justify-center mr-3">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+    <aside className="ha-sb relative w-64 flex flex-col justify-between flex-shrink-0 overflow-hidden z-20">
+      {/* Subtle luminous geometric arcs matching Login/Register brand panel */}
+      <svg
+        aria-hidden="true"
+        className="ha-sb-arcs pointer-events-none absolute -bottom-24 -left-24 h-72 w-72"
+        viewBox="0 0 200 200"
+        fill="none"
+      >
+        <circle cx="100" cy="100" r="90" stroke="currentColor" strokeWidth="1" />
+        <circle cx="122" cy="118" r="72" stroke="currentColor" strokeWidth="1" />
+      </svg>
+
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <div className="ha-sb-brand flex items-center px-6 py-5">
+          <div className="ha-sb-logo w-9 h-9 rounded-full flex items-center justify-center mr-3 shrink-0">
+            <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
           </div>
           <div>
-            <h1 className="tx-head font-semibold text-[17px] leading-tight">Human Aid</h1>
-            <p className="tx-muted text-xs">Response Coordination</p>
+            <h1 className="tx-head font-semibold text-[16px] leading-tight tracking-tight">Human Aid</h1>
+            <p className="tx-muted text-[11px]">Response Coordination</p>
           </div>
         </div>
 
-        <nav className="p-4 space-y-1.5">
+        <nav className="ops-scroll flex-1 overflow-y-auto p-3.5 space-y-1">
           {NAVIGATION_MENU
             .filter((item) =>
               item.allowedRoles.some((role) => role.toLowerCase() === userRole.toLowerCase()),
@@ -188,13 +201,13 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
               className={`${getLinkClass(item.activeTab)}${item.label === 'Requests' ? ' justify-between' : ''}`}
             >
               <span className="flex items-center">
-                <svg className="ha-sb-icon w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d={item.iconPath}></path>
+                <svg className="ha-sb-icon w-[18px] h-[18px] mr-3 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d={item.iconPath} />
                 </svg>
                 {item.label}
               </span>
               {item.label === 'Requests' && criticalRequestsCount > 0 && (
-                <span className="bg-red-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full">
+                <span className="bg-red-500/90 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full shadow-sm shadow-red-500/30">
                   {criticalRequestsCount}
                 </span>
               )}
@@ -203,13 +216,13 @@ export default function Sidebar({ activeTab, criticalRequestsCount = 0 }: Sideba
         </nav>
       </div>
 
-      <div className="p-4 space-y-4">
-        <div className="ha-sb-card rounded-xl p-4">
-          <p className="tx-muted text-xs font-medium mb-1">Active response</p>
-          <p className="tx-head text-sm font-semibold mb-2">{workspaceName}</p>
+      <div className="relative z-10 p-3.5">
+        <div className="ha-sb-card rounded-2xl p-4">
+          <p className="tx-muted text-[11px] font-medium uppercase tracking-wider mb-1">Active response</p>
+          <p className="tx-head text-sm font-semibold mb-2 leading-snug">{workspaceName}</p>
           <div className="tx-body flex items-center text-xs">
-            <div className="ha-sb-dot w-2 h-2 rounded-full mr-2"></div>
-            {operationalArea}
+            <div className="ha-sb-dot w-2 h-2 rounded-full mr-2 shrink-0" />
+            <span className="truncate">{operationalArea}</span>
           </div>
         </div>
       </div>

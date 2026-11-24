@@ -13,9 +13,9 @@ function readInitial(): Theme {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
   } catch {
-    /* storage unavailable: fall back to light */
+    /* storage unavailable: fall back to dark */
   }
-  return 'light';
+  return 'dark';
 }
 
 let current: Theme = readInitial();
