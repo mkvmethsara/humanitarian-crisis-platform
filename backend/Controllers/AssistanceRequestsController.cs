@@ -55,7 +55,7 @@ public class AssistanceRequestsController : ControllerBase
     [AllowAnonymous]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult> UploadEvidence(
-        [FromForm] IFormFile? file,
+        IFormFile? file,
         CancellationToken cancellationToken)
     {
         if (file is null || file.Length == 0)
