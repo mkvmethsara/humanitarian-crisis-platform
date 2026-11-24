@@ -1,12 +1,13 @@
 import L from 'leaflet';
 import { Circle, Marker, Polyline, Popup } from 'react-leaflet';
 
-export type MapLayerKey = 'requests' | 'shelters' | 'serviceCentres' | 'operationalZones' | 'coverageRings';
+export type MapLayerKey = 'requests' | 'shelters' | 'serviceCentres' | 'volunteers' | 'operationalZones' | 'coverageRings';
 
 export interface MapLayerVisibility {
   requests: boolean;
   shelters: boolean;
   serviceCentres: boolean;
+  volunteers: boolean;
   operationalZones: boolean;
   coverageRings: boolean;
 }
@@ -15,6 +16,7 @@ export const initialMapLayerVisibility: MapLayerVisibility = {
   requests: true,
   shelters: true,
   serviceCentres: true,
+  volunteers: false,
   operationalZones: true,
   coverageRings: false,
 };
@@ -45,6 +47,17 @@ export interface MapOperationalZone {
   radiusKm: number | null;
 }
 
+export interface MapVolunteer {
+  id: number;
+  fullName: string;
+  contactNumber: string | null;
+  skills: string | null;
+  isVerified: boolean;
+  isAvailable: boolean;
+  latitude: number;
+  longitude: number;
+}
+
 export interface CalculatedRoute {
   distanceKm: number;
   durationMinutes: number;
@@ -62,6 +75,10 @@ const shelterHouseSvg = `
 
 const medicalCrossSvg = `
   <path d="M6.1 2.5h4.8v3.6h3.6v4.8h-3.6v3.6H6.1v-3.6H2.5V6.1h3.6V2.5Z" fill="#fff"/>`;
+
+const volunteerPersonSvg = `
+  <circle cx="8.5" cy="5" r="2.4" fill="#fff"/>
+  <path d="M3.3 14.5c0-3 2.2-5.2 5.2-5.2s5.2 2.2 5.2 5.2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`;
 
 const markerSvg = (color: string, iconSvg: string, critical = false) => `
   <span class="tactical-marker-wrap${critical ? ' tactical-marker-critical' : ''}" aria-hidden="true">
@@ -116,6 +133,28 @@ export const serviceCentreMarkerIcon = L.divIcon({
   popupAnchor: [0, -42],
 });
 
+export function getVolunteerMarkerIcon(isAvailable: boolean) {
+  return L.divIcon({
+    className: 'ops-tactical-marker',
+    html: markerSvg(isAvailable ? '#8b5cf6' : '#f59e0b', volunteerPersonSvg),
+    iconSize: [38, 48],
+    iconAnchor: [19, 46],
+    popupAnchor: [0, -42],
+  });
+}
+
+export function isMappableVolunteer(
+  volunteer: MapVolunteer,
+): volunteer is MapVolunteer & { latitude: number; longitude: number } {
+  return volunteer.isVerified &&
+    Number.isFinite(volunteer.latitude) &&
+    Number.isFinite(volunteer.longitude) &&
+    volunteer.latitude !== 0 &&
+    volunteer.longitude !== 0 &&
+    Math.abs(volunteer.latitude) <= 90 &&
+    Math.abs(volunteer.longitude) <= 180;
+}
+
 export function RoutePolyline({ route }: { route: CalculatedRoute | null }) {
   if (!route) return null;
 
@@ -136,15 +175,18 @@ export function MapLayerToggles({
   layers,
   onToggle,
   showCoverageRings = false,
+  showVolunteers = false,
 }: {
   layers: MapLayerVisibility;
   onToggle: (key: MapLayerKey) => void;
   showCoverageRings?: boolean;
+  showVolunteers?: boolean;
 }) {
   const options: { key: MapLayerKey; label: string }[] = [
     { key: 'requests', label: 'Assistance Requests' },
     { key: 'shelters', label: 'Shelters' },
     { key: 'serviceCentres', label: 'Service Centres' },
+    ...(showVolunteers ? [{ key: 'volunteers' as const, label: 'Volunteers' }] : []),
     { key: 'operationalZones', label: 'Operational Area Zones' },
     ...(showCoverageRings ? [{ key: 'coverageRings' as const, label: 'Coverage Rings' }] : []),
   ];
@@ -178,6 +220,15 @@ export function MapLayerToggles({
         <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
           <path d="M9 17S2 11.5 2 7a7 7 0 0 1 14 0c0 4.5-7 10-7 10Z" fill="#2563eb" stroke="#2563eb"/>
           <path d="M7.4 4.7h3.2v2.4h2.4v3.2h-2.4v2.4H7.4v-2.4H5V7.1h2.4V4.7Z" fill="#fff"/>
+        </svg>
+      );
+    }
+    if (key === 'volunteers') {
+      return (
+        <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
+          <path d="M9 17S2 11.5 2 7a7 7 0 0 1 14 0c0 4.5-7 10-7 10Z" fill="#8b5cf6" stroke="#8b5cf6"/>
+          <circle cx="9" cy="6" r="2" fill="#fff"/>
+          <path d="M5.5 12.7c0-2.1 1.5-3.7 3.5-3.7s3.5 1.6 3.5 3.7" stroke="#fff" strokeWidth="1.5" strokeLinecap="round"/>
         </svg>
       );
     }
@@ -223,12 +274,14 @@ export function OperationalMapOverlays({
   layers,
   shelters,
   serviceCentres,
+  volunteers = [],
   zones,
   coverageRadiusKm = 10,
 }: {
   layers: MapLayerVisibility;
   shelters: MapShelter[];
   serviceCentres: MapServiceCentre[];
+  volunteers?: MapVolunteer[];
   zones: MapOperationalZone[];
   coverageRadiusKm?: number;
 }) {
@@ -273,6 +326,20 @@ export function OperationalMapOverlays({
           <Popup>
             <strong>{centre.name}</strong>
             <div>{centre.centreType}</div>
+          </Popup>
+        </Marker>
+      ))}
+      {layers.volunteers && volunteers.filter(isMappableVolunteer).map((volunteer) => (
+        <Marker
+          key={`volunteer-layer-${volunteer.id}`}
+          position={[volunteer.latitude, volunteer.longitude]}
+          icon={getVolunteerMarkerIcon(volunteer.isAvailable)}
+        >
+          <Popup>
+            <strong>{volunteer.fullName}</strong>
+            <div className="ha-popup-sub">{volunteer.isAvailable ? 'Standby' : 'Deployed'}</div>
+            <div>Skills: {volunteer.skills || 'Not listed'}</div>
+            <div>Contact: {volunteer.contactNumber || 'Not provided'}</div>
           </Popup>
         </Marker>
       ))}

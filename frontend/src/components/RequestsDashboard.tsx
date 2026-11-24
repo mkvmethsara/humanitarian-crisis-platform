@@ -27,6 +27,7 @@ import {
   type MapOperationalZone,
   type MapServiceCentre,
   type MapShelter,
+  type MapVolunteer,
 } from './OperationalMapLayers';
 
 interface AssistanceRequest {
@@ -73,6 +74,8 @@ interface Volunteer {
   id: number;
   userId: string | null;
   fullName: string;
+  contactNumber: string | null;
+  skills: string | null;
   isAvailable: boolean;
   isVerified: boolean;
   latitude: number;
@@ -385,6 +388,7 @@ export default function RequestsDashboard() {
   const [map, setMap] = useState<L.Map | null>(null);
   const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
   const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
+  const [mapVolunteers, setMapVolunteers] = useState<MapVolunteer[]>([]);
   const [operationalZones, setOperationalZones] = useState<MapOperationalZone[]>([]);
   const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(initialMapLayerVisibility);
   const [mapDataError, setMapDataError] = useState<string | null>(null);
@@ -607,7 +611,7 @@ export default function RequestsDashboard() {
   }, [resourceMatchRequestId]);
 
   useEffect(() => {
-    if (!isCoordinator || !token) {
+    if (isFieldVolunteer || !token) {
       return;
     }
 
@@ -619,24 +623,29 @@ export default function RequestsDashboard() {
           signal: controller.signal,
         });
 
-        setVolunteers(
-          Array.isArray(response.data)
-            ? response.data.filter((volunteer) => Boolean(volunteer.userId))
-            : [],
-        );
+        const fetchedVolunteers = Array.isArray(response.data) ? response.data : [];
+        setMapVolunteers(fetchedVolunteers);
+        setVolunteers(fetchedVolunteers.filter((volunteer) => Boolean(volunteer.userId)));
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;
         }
 
-        console.error('Unable to load volunteers:', error);
-        setErrorMessage('Unable to load volunteers for dispatch. Please try again.');
+        setMapVolunteers([]);
+        const permissionDenied = axios.isAxiosError(error) &&
+          [401, 403].includes(error.response?.status ?? 0);
+        if (isCoordinator) {
+          console.error('Unable to load volunteers:', error);
+          setErrorMessage('Unable to load volunteers for dispatch. Please try again.');
+        } else if (!permissionDenied) {
+          console.error('Unable to load volunteers for the live map:', error);
+        }
       }
     };
 
     void fetchVolunteers();
     return () => controller.abort();
-  }, [isCoordinator, token]);
+  }, [isCoordinator, isFieldVolunteer, token]);
 
   const handleDispatch = async (requestId: string, volunteerId: string) => {
     if (normalizeRequestStatus(requests.find((request) => request.id === requestId)?.status) === 'CLOSED') {
@@ -1545,7 +1554,7 @@ export default function RequestsDashboard() {
                         Live
                       </span>
                     </div>
-                    <MapLayerToggles layers={mapLayers} onToggle={toggleMapLayer} />
+                    <MapLayerToggles layers={mapLayers} onToggle={toggleMapLayer} showVolunteers />
                   </div>
 
                   <div className="relative min-h-[420px] flex-1">
@@ -1581,6 +1590,7 @@ export default function RequestsDashboard() {
                         layers={mapLayers}
                         shelters={mapShelters}
                         serviceCentres={mapServiceCentres}
+                        volunteers={mapVolunteers}
                         zones={operationalZones}
                       />
                     </MapContainer>
