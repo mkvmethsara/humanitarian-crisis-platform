@@ -787,7 +787,7 @@ export default function AnalyticsDashboard() {
                           center={[7.8731, 80.7718]}
                           zoom={7}
                           scrollWheelZoom
-                          className="h-full w-full"
+                          className="analytics-map h-full w-full"
                         >
                           <TileLayer
                             attribution="&copy; OpenStreetMap contributors"
