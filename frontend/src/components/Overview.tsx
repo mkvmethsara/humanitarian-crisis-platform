@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import axios from 'axios';
-import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
@@ -12,6 +11,7 @@ import {
   initialMapLayerVisibility,
   MapLayerToggles,
   OperationalMapOverlays,
+  getRequestMarkerIcon,
   type MapLayerKey,
   type MapLayerVisibility,
   type MapOperationalZone,
@@ -98,8 +98,6 @@ const statusPill: Record<Status, string> = { OPEN: 'pill-red', 'IN PROGRESS': 'p
 const statusLabel: Record<Status, string> = { OPEN: 'Open', 'IN PROGRESS': 'In progress', RESOLVED: 'Resolved' };
 const priorityFg: Record<Priority, string> = { High: 'fg-red', Medium: 'fg-amber', Low: 'fg-slate' };
 const priorityTile: Record<Priority, string> = { High: 'tile-red', Medium: 'tile-amber', Low: 'tile-violet' };
-const pinColor: Record<Priority, string> = { High: '#dc2626', Medium: '#f59e0b', Low: '#8b5cf6' };
-
 const linkClass = 'ha-link flex items-center gap-1 text-xs font-medium transition';
 
 const StatusPill = ({ status }: { status: Status }) => (
@@ -115,15 +113,6 @@ const PriorityTag = ({ priority }: { priority: Priority }) => (
     {priority}
   </span>
 );
-
-const pinIcon = (priority: Priority) =>
-  L.divIcon({
-    className: 'ops-pin',
-    html: `<svg width="30" height="38" viewBox="0 0 30 38" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(15,23,42,.35))"><path d="M15 36C15 36 2 24 2 14a13 13 0 0 1 26 0c0 10-13 22-13 22Z" fill="${pinColor[priority]}" style="stroke:var(--pin-stroke)" stroke-width="2"/><circle cx="15" cy="14" r="4.5" fill="#fff"/></svg>`,
-    iconSize: [30, 38],
-    iconAnchor: [15, 36],
-    popupAnchor: [0, -32],
-  });
 
 const normalizePriority = (severity: number | string): Priority => {
   if (typeof severity === 'string') {
@@ -497,7 +486,7 @@ export default function Overview() {
                       <Marker
                         key={request.id}
                         position={[request.latitude, request.longitude]}
-                        icon={pinIcon(normalizePriority(request.severity))}
+                        icon={getRequestMarkerIcon(request.severity)}
                       >
                         <Popup>
                           <div className="font-semibold">{request.title}</div>

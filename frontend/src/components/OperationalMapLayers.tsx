@@ -1,4 +1,5 @@
-import { Circle, CircleMarker, Polyline, Popup } from 'react-leaflet';
+import L from 'leaflet';
+import { Circle, Marker, Polyline, Popup } from 'react-leaflet';
 
 export type MapLayerKey = 'requests' | 'shelters' | 'serviceCentres' | 'operationalZones' | 'coverageRings';
 
@@ -51,6 +52,70 @@ export interface CalculatedRoute {
   source: 'OSRM' | 'HaversineFallback';
 }
 
+const requestAlertSvg = `
+  <circle cx="8.5" cy="8.5" r="6.5" stroke="#fff" stroke-width="1.5"/>
+  <path d="M8.5 4.5v5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="8.5" cy="12.5" r="1" fill="#fff"/>`;
+
+const shelterHouseSvg = `
+  <path d="M3 7.2 8.5 2.8 14 7.2v6.1H10.6v-4H6.4v4H3V7.2Z" fill="#fff" stroke="#fff" stroke-width=".7" stroke-linejoin="round"/>`;
+
+const medicalCrossSvg = `
+  <path d="M6.1 2.5h4.8v3.6h3.6v4.8h-3.6v3.6H6.1v-3.6H2.5V6.1h3.6V2.5Z" fill="#fff"/>`;
+
+const markerSvg = (color: string, iconSvg: string, critical = false) => `
+  <span class="tactical-marker-wrap${critical ? ' tactical-marker-critical' : ''}" aria-hidden="true">
+    ${critical ? '<span class="tactical-marker-pulse"></span>' : ''}
+    <svg class="tactical-marker-svg" width="38" height="48" viewBox="0 0 38 48" fill="none">
+      <path d="M19 46S3.5 33.2 3.5 18.2C3.5 8.6 10.4 2 19 2s15.5 6.6 15.5 16.2C34.5 33.2 19 46 19 46Z" fill="${color}" stroke="#fff" stroke-width="2.5"/>
+      <g transform="translate(10.5 9.5)" fill="none">${iconSvg}</g>
+    </svg>
+  </span>`;
+
+export function getRequestMarkerIcon(severity: number | string) {
+  const numericSeverity = typeof severity === 'string'
+    ? ({
+        low: 0,
+        medium: 1,
+        high: 2,
+        critical: 3,
+        '0': 0,
+        '1': 1,
+        '2': 2,
+        '3': 3,
+      }[severity.toLowerCase()] ?? 0)
+    : severity;
+  const colors: Record<number, string> = {
+    0: '#3b82f6',
+    1: '#eab308',
+    2: '#f97316',
+    3: '#ef4444',
+  };
+  return L.divIcon({
+    className: 'ops-tactical-marker',
+    html: markerSvg(colors[numericSeverity] ?? colors[0], requestAlertSvg, numericSeverity === 3),
+    iconSize: [38, 48],
+    iconAnchor: [19, 46],
+    popupAnchor: [0, -42],
+  });
+}
+
+export const shelterMarkerIcon = L.divIcon({
+  className: 'ops-tactical-marker',
+  html: markerSvg('#10b981', shelterHouseSvg),
+  iconSize: [38, 48],
+  iconAnchor: [19, 46],
+  popupAnchor: [0, -42],
+});
+
+export const serviceCentreMarkerIcon = L.divIcon({
+  className: 'ops-tactical-marker',
+  html: markerSvg('#2563eb', medicalCrossSvg),
+  iconSize: [38, 48],
+  iconAnchor: [19, 46],
+  popupAnchor: [0, -42],
+});
+
 export function RoutePolyline({ route }: { route: CalculatedRoute | null }) {
   if (!route) return null;
 
@@ -84,19 +149,71 @@ export function MapLayerToggles({
     ...(showCoverageRings ? [{ key: 'coverageRings' as const, label: 'Coverage Rings' }] : []),
   ];
 
+  const legendIcon = (key: MapLayerKey) => {
+    if (key === 'requests') {
+      return (
+        <svg
+          aria-hidden="true"
+          className="h-[18px] w-[18px] shrink-0"
+          viewBox="0 0 18 18"
+          fill="none"
+        >
+          <path d="M9 17S2 11.5 2 7a7 7 0 0 1 14 0c0 4.5-7 10-7 10Z" fill="#ef4444" stroke="#ef4444" strokeWidth="1"/>
+          <circle cx="9" cy="7" r="4" fill="#fff"/>
+          <path d="M9 4.8v3" stroke="#ef4444" strokeWidth="1.4" strokeLinecap="round"/>
+          <circle cx="9" cy="9.4" r=".7" fill="#ef4444"/>
+        </svg>
+      );
+    }
+    if (key === 'shelters') {
+      return (
+        <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
+          <path d="M9 17S2 11.5 2 7a7 7 0 0 1 14 0c0 4.5-7 10-7 10Z" fill="#10b981" stroke="#10b981"/>
+          <path d="M5.5 7.2 9 4.5l3.5 2.7v4H10v-2.6H8v2.6H5.5v-4Z" fill="#fff" stroke="#fff" strokeWidth=".4" strokeLinejoin="round"/>
+        </svg>
+      );
+    }
+    if (key === 'serviceCentres') {
+      return (
+        <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
+          <path d="M9 17S2 11.5 2 7a7 7 0 0 1 14 0c0 4.5-7 10-7 10Z" fill="#2563eb" stroke="#2563eb"/>
+          <path d="M7.4 4.7h3.2v2.4h2.4v3.2h-2.4v2.4H7.4v-2.4H5V7.1h2.4V4.7Z" fill="#fff"/>
+        </svg>
+      );
+    }
+    if (key === 'operationalZones') {
+      return (
+        <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
+          <circle cx="9" cy="9" r="7" fill="#f59e0b" fillOpacity=".14" stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="3 2"/>
+          <circle cx="9" cy="9" r="2.5" fill="#f59e0b" fillOpacity=".28" stroke="#f59e0b" strokeWidth="1"/>
+        </svg>
+      );
+    }
+    return (
+      <svg aria-hidden="true" className="h-[18px] w-[18px] shrink-0" viewBox="0 0 18 18" fill="none">
+        <circle cx="9" cy="9" r="7" fill="#2563eb" fillOpacity=".05" stroke="#2563eb" strokeWidth="1"/>
+      </svg>
+    );
+  };
+
   return (
-    <fieldset className="flex flex-wrap gap-x-3 gap-y-1.5">
+    <fieldset className="flex flex-wrap items-center gap-1.5">
       <legend className="sr-only">Map layers</legend>
       {options.map((option) => (
-        <label key={option.key} className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] tx-muted">
-          <input
-            type="checkbox"
-            checked={layers[option.key]}
-            onChange={() => onToggle(option.key)}
-            className="accent-[var(--primary)]"
-          />
+        <button
+          key={option.key}
+          type="button"
+          aria-pressed={layers[option.key]}
+          onClick={() => onToggle(option.key)}
+          className={`inline-flex min-h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1 text-[10px] font-semibold transition-all duration-200 ${
+            layers[option.key]
+              ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head shadow-sm'
+              : 'border-[var(--line)] bg-[var(--surface)] tx-muted opacity-50'
+          }`}
+        >
+          {legendIcon(option.key)}
           {option.label}
-        </label>
+        </button>
       ))}
     </fieldset>
   );
@@ -126,11 +243,10 @@ export function OperationalMapOverlays({
         />
       ))}
       {layers.shelters && shelters.map((shelter) => (
-        <CircleMarker
+        <Marker
           key={`shelter-layer-${shelter.id}`}
-          center={[shelter.latitude, shelter.longitude]}
-          radius={8}
-          pathOptions={{ color: '#15803d', fillColor: '#22c55e', fillOpacity: 0.9, weight: 2 }}
+          position={[shelter.latitude, shelter.longitude]}
+          icon={shelterMarkerIcon}
         >
           <Popup>
             <strong>{shelter.name}</strong>
@@ -138,7 +254,7 @@ export function OperationalMapOverlays({
               <div>{shelter.remainingCapacity} spaces remaining</div>
             )}
           </Popup>
-        </CircleMarker>
+        </Marker>
       ))}
       {layers.serviceCentres && layers.coverageRings && serviceCentres.map((centre) => (
         <Circle
@@ -149,17 +265,16 @@ export function OperationalMapOverlays({
         />
       ))}
       {layers.serviceCentres && serviceCentres.map((centre) => (
-        <CircleMarker
+        <Marker
           key={`centre-layer-${centre.id}`}
-          center={[centre.latitude, centre.longitude]}
-          radius={7}
-          pathOptions={{ color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 0.9, weight: 2 }}
+          position={[centre.latitude, centre.longitude]}
+          icon={serviceCentreMarkerIcon}
         >
           <Popup>
             <strong>{centre.name}</strong>
             <div>{centre.centreType}</div>
           </Popup>
-        </CircleMarker>
+        </Marker>
       ))}
       {layers.operationalZones && zones
         .filter((zone) =>

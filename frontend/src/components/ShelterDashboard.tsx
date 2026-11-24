@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MutableRefObject } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { GeoSearchControl, OpenStreetMapProvider } from 'leaflet-geosearch';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
@@ -13,6 +13,8 @@ import {
   MapLayerToggles,
   OperationalMapOverlays,
   RoutePolyline,
+  getRequestMarkerIcon,
+  shelterMarkerIcon,
   type CalculatedRoute,
   type MapLayerKey,
   type MapLayerVisibility,
@@ -464,20 +466,6 @@ export default function ShelterDashboard() {
     };
   };
 
-  const getShelterIcon = (shelter: Shelter) => {
-    const status = getAvailabilityStatus(shelter).label;
-    const markerColor =
-      status === 'Full' ? '#ef4444' : status === 'Near Capacity' ? '#f59e0b' : '#10b981';
-
-    return L.divIcon({
-      className: 'shelter-tactical-marker',
-      html: `<span class="shelter-marker-ring" style="--marker-color: ${markerColor}"><span class="shelter-marker-dot"></span></span>`,
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
-      popupAnchor: [0, -16],
-    });
-  };
-
   if (isShelterManager) {
     return (
       <ShelterManagerDashboard
@@ -718,7 +706,7 @@ export default function ShelterDashboard() {
                         <Marker
                           key={shelter.id}
                           position={[shelter.latitude, shelter.longitude]}
-                          icon={getShelterIcon(shelter)}
+                          icon={shelterMarkerIcon}
                           ref={(marker) => {
                             shelterMarkerRefs.current[shelter.id] = marker;
                           }}
@@ -741,19 +729,13 @@ export default function ShelterDashboard() {
                         </Marker>
                       ))}
                       {mapLayers.requests && routeRequests.map((request) => (
-                        <CircleMarker
+                        <Marker
                           key={`request-${request.id}`}
-                          center={[request.latitude, request.longitude]}
-                          radius={request.id === selectedRouteRequestId ? 9 : 6}
-                          pathOptions={{
-                            color: request.severity === 3 ? '#b91c1c' : '#c2410c',
-                            fillColor: request.severity === 3 ? '#ef4444' : '#f97316',
-                            fillOpacity: 0.9,
-                            weight: 2,
-                          }}
+                          position={[request.latitude, request.longitude]}
+                          icon={getRequestMarkerIcon(request.severity)}
                         >
                           <Popup>{request.title}</Popup>
-                        </CircleMarker>
+                        </Marker>
                       ))}
                       <OperationalMapOverlays
                         layers={mapLayers}

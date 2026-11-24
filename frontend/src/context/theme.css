@@ -28,6 +28,7 @@
 
   --primary: #2563eb;
   --primary-hover: #1d4ed8;
+  --primary-soft: rgba(37, 99, 235, 0.09);
   --link: #2563eb;
   --link-hover: #1d4ed8;
 
@@ -95,6 +96,7 @@
 
   --primary: #3b6fe0;
   --primary-hover: #5483ea;
+  --primary-soft: rgba(84, 131, 234, 0.16);
   --link: #7aa7ff;
   --link-hover: #a3c0ff;
 
@@ -211,6 +213,40 @@
 
 /* ---------- Map ---------- */
 .ops-pin { background: transparent; border: 0; }
+.ops-tactical-marker { background: transparent; border: 0; }
+.tactical-marker-wrap {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 48px;
+  transform-origin: 50% 92%;
+  transition: transform 180ms cubic-bezier(.2,.8,.2,1), filter 180ms ease;
+  filter: drop-shadow(0 4px 5px rgba(15,23,42,.34));
+}
+.tactical-marker-wrap:hover {
+  transform: scale(1.12);
+  filter: drop-shadow(0 6px 8px rgba(15,23,42,.42));
+}
+.tactical-marker-svg { display: block; }
+.tactical-marker-pulse {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #ef4444;
+  border-radius: 50%;
+  animation: tactical-critical-pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes tactical-critical-pulse {
+  0% { transform: scale(.65); opacity: .9; }
+  72%, 100% { transform: scale(1.75); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tactical-marker-pulse { animation: none; opacity: .45; }
+  .tactical-marker-wrap { transition: none; }
+}
 .ops-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
 :root[data-theme="dark"] .ops-map .leaflet-tile-pane {
   /* same OpenStreetMap detail, converted to a low-glare dark map */
