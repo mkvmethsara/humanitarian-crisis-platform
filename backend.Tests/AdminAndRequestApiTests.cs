@@ -57,6 +57,60 @@ public class AdminAndRequestApiTests
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task AssistanceRequestReadEndpoints_AreRestrictedToStaffAndTrackingRemainsPublic()
+    {
+        using var factory = new TestApiFactory();
+        var requestId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            context.AssistanceRequests.Add(new AssistanceRequest
+            {
+                Id = requestId,
+                Title = "Authorization test",
+                Description = "A test request",
+                CrisisType = "Flood",
+                Severity = CrisisSeverity.High
+            });
+            await context.SaveChangesAsync();
+        }
+
+        using var anonymousClient = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymousClient.GetAsync("/api/AssistanceRequests")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymousClient.GetAsync($"/api/AssistanceRequests/{requestId}")).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await anonymousClient.GetAsync($"/api/AssistanceRequests/{requestId}/track")).StatusCode);
+
+        foreach (var role in new[] { "Citizen", "Donor" })
+        {
+            using var client = CreateAuthenticatedClient(factory, role);
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await client.GetAsync("/api/AssistanceRequests")).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.Forbidden,
+                (await client.GetAsync($"/api/AssistanceRequests/{requestId}")).StatusCode);
+        }
+
+        foreach (var role in new[] { "Coordinator", "FieldVolunteer", "ShelterManager" })
+        {
+            using var client = CreateAuthenticatedClient(factory, role);
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.GetAsync("/api/AssistanceRequests")).StatusCode);
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await client.GetAsync($"/api/AssistanceRequests/{requestId}")).StatusCode);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task AssistanceRequest_CanProgressThroughLifecycle()
     {
         using var factory = new TestApiFactory();
