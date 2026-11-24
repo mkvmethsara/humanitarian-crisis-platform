@@ -5,7 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'rea
 import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
-import { normalizeRequestStatus } from '../utils/requestStatus';
+import { countUnresolvedCriticalRequests, normalizeRequestStatus } from '../utils/requestStatus';
 import axiosClient from '../api/axiosClient';
 import { useSignalR } from '../hooks/useSignalR';
 import {
@@ -346,10 +346,7 @@ export default function Overview() {
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar
         activeTab="dashboard"
-        criticalRequestsCount={requests.filter((request) =>
-          normalizeStatus(request.status) !== 'RESOLVED' &&
-          normalizePriority(request.severity) === 'High'
-        ).length}
+        criticalRequestsCount={countUnresolvedCriticalRequests(requests)}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
