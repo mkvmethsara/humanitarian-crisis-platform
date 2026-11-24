@@ -5,7 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'rea
 import { Link, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
-import { countUnresolvedCriticalRequests, normalizeRequestStatus } from '../utils/requestStatus';
+import { normalizeRequestStatus } from '../utils/requestStatus';
 import axiosClient from '../api/axiosClient';
 import { useSignalR } from '../hooks/useSignalR';
 import {
@@ -44,6 +44,7 @@ const Icons = {
   Inbox: <Svg><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7M4 13l2 6h12l2-6M4 13h5l1 2h4l1-2h5" /></Svg>,
   Bolt: <Svg><path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z" /></Svg>,
   Check: <Svg><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></Svg>,
+  CheckLg: <Svg className="h-6 w-6"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></Svg>,
   Calendar: <Svg><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M8 3v4m8-4v4M3.5 10h17" /></Svg>,
   Chevron: <Svg className="h-3.5 w-3.5"><path d="m6 9 6 6 6-6" /></Svg>,
   More: <Svg><circle cx="12" cy="5.5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="18.5" r="1" /></Svg>,
@@ -100,7 +101,7 @@ const statusPill: Record<Status, string> = { OPEN: 'pill-red', 'IN PROGRESS': 'p
 const statusLabel: Record<Status, string> = { OPEN: 'Open', 'IN PROGRESS': 'In progress', RESOLVED: 'Resolved' };
 const priorityFg: Record<Priority, string> = { High: 'fg-red', Medium: 'fg-amber', Low: 'fg-slate' };
 const priorityTile: Record<Priority, string> = { High: 'tile-red', Medium: 'tile-amber', Low: 'tile-violet' };
-const linkClass = 'ha-link flex items-center gap-1 text-xs font-medium transition';
+const linkClass = 'ha-link inline-flex items-center gap-1 text-xs font-medium transition-colors';
 
 const StatusPill = ({ status }: { status: Status }) => (
   <span className={`ha-pill ${statusPill[status]} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
@@ -306,6 +307,7 @@ export default function Overview() {
   const needsAttentionCount = activeRequests.filter((request) =>
     normalizePriority(request.severity) === 'High' || !request.volunteerId
   ).length;
+  const isAllClear = needsAttentionCount === 0;
 
   const tabs = [
     { key: 'ALL' as const, label: 'All', count: requests.length },
@@ -315,9 +317,9 @@ export default function Overview() {
   ];
 
   const metrics = [
-    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Current', up: true, tile: 'tile-teal', trend: 'fg-teal', icon: Icons.Inbox },
-    { label: 'High priority', value: highPriorityCount.toLocaleString(), delta: 'Current', up: true, tile: 'tile-red', trend: 'fg-red', icon: Icons.Alert },
-    { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Current', up: true, tile: 'tile-orange', trend: 'fg-orange', icon: Icons.Users },
+    { label: 'Open issues', value: openIssues.toLocaleString(), delta: 'Current', tile: 'tile-teal', trend: 'fg-teal', glow: 'bg-teal-400/15', icon: Icons.Inbox },
+    { label: 'High priority', value: highPriorityCount.toLocaleString(), delta: 'Current', tile: 'tile-red', trend: 'fg-red', glow: 'bg-red-400/15', icon: Icons.Alert },
+    { label: 'Unassigned', value: unassigned.toLocaleString(), delta: 'Current', tile: 'tile-orange', trend: 'fg-orange', glow: 'bg-orange-400/15', icon: Icons.Users },
   ];
 
   const toggleMapLayer = (key: MapLayerKey) =>
@@ -344,7 +346,10 @@ export default function Overview() {
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar
         activeTab="dashboard"
-        criticalRequestsCount={countUnresolvedCriticalRequests(requests)}
+        criticalRequestsCount={requests.filter((request) =>
+          normalizeStatus(request.status) !== 'RESOLVED' &&
+          normalizePriority(request.severity) === 'High'
+        ).length}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -366,7 +371,7 @@ export default function Overview() {
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
             {/* Title */}
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -381,30 +386,47 @@ export default function Overview() {
             </div>
 
             {loading && (
-              <div role="status" className="ha-card tx-muted rounded-2xl px-4 py-3 text-sm">
+              <div role="status" className="ha-card tx-muted rounded-2xl px-5 py-3.5 text-sm">
                 Loading live assistance requests...
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
-            {/* Needs attention */}
-            <section className="ha-attn rounded-3xl p-5">
-              <div className="mb-4 flex items-center gap-3">
-                <span className="tile-orange-strong flex h-9 w-9 items-center justify-center rounded-xl">{Icons.Alert}</span>
+            {/* Needs attention / All clear */}
+            <section className={`${isAllClear ? 'ha-attn-calm' : 'ha-attn'} rounded-3xl p-5 sm:p-6`}>
+              <div className="mb-4 flex items-center gap-3.5">
+                <span className={`${isAllClear ? 'tile-teal' : 'tile-orange-strong'} flex h-10 w-10 items-center justify-center rounded-2xl`}>
+                  {isAllClear ? Icons.Check : Icons.Alert}
+                </span>
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <h2 className="tx-head text-[15px] font-semibold">Needs attention</h2>
-                    <span className="badge-orange rounded-full px-2.5 py-0.5 text-[11px] font-medium">Action required</span>
+                    <h2 className="tx-head text-[15px] font-semibold">
+                      {isAllClear ? 'Response status' : 'Needs attention'}
+                    </h2>
+                    {isAllClear ? (
+                      <span className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        All clear
+                      </span>
+                    ) : (
+                      <span className="badge-orange rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                        Action required
+                      </span>
+                    )}
                   </div>
-                  <p className="tx-muted text-xs">{needsAttentionCount} items need action right now</p>
+                  <p className="tx-muted mt-0.5 text-xs">
+                    {isAllClear
+                      ? '0 items need action right now — all active queues are clear.'
+                      : `${needsAttentionCount} ${needsAttentionCount === 1 ? 'item needs' : 'items need'} action right now`}
+                  </p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                 {[
                   {
                     icon: Icons.Alert,
@@ -443,15 +465,15 @@ export default function Overview() {
                     },
                   },
                 ].map((item) => (
-                  <div key={item.title} className="ha-card flex items-start gap-3.5 rounded-2xl p-4">
-                    <span className={`${item.tile} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl`}>{item.icon}</span>
-                    <div className="min-w-0">
+                  <div key={item.title} className="ha-subcard flex items-start gap-3.5 rounded-2xl p-4">
+                    <span className={`${item.tile} flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl`}>{item.icon}</span>
+                    <div className="min-w-0 flex-1">
                       <h3 className="tx-head text-sm font-semibold">{item.title}</h3>
                       <p className="tx-muted mt-0.5 text-xs leading-relaxed">{item.body}</p>
                       <button
                         type="button"
                         onClick={() => navigate('/requests', { state: item.navigationState })}
-                        className={`${item.btn} mt-3 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200`}
+                        className={`${item.btn} mt-3.5 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200`}
                       >
                         {item.cta}
                       </button>
@@ -462,13 +484,14 @@ export default function Overview() {
             </section>
 
             {/* Metrics */}
-            <section className="grid grid-cols-2 gap-4 md:grid-cols-3">
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {metrics.map((m) => (
-                <div key={m.label} className="ha-card flex items-center gap-4 rounded-2xl p-5">
-                  <span className={`${m.tile} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}>{m.icon}</span>
-                  <div className="min-w-0">
-                    <p className="tx-muted truncate text-xs uppercase tracking-wide">{m.label}</p>
-                    <p className="tx-head mt-0.5 text-[22px] font-semibold tracking-tight">{m.value}</p>
+                <div key={m.label} className="ha-card ha-card-lift relative flex items-center gap-4 overflow-hidden rounded-3xl p-5">
+                  <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${m.glow}`} />
+                  <span className={`${m.tile} relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl`}>{m.icon}</span>
+                  <div className="relative z-10 min-w-0">
+                    <p className="tx-muted truncate text-[11px] font-medium uppercase tracking-wider">{m.label}</p>
+                    <p className="tx-head mt-0.5 text-[26px] font-semibold leading-tight tracking-tight">{m.value}</p>
                     <p className={`mt-0.5 text-xs font-medium ${m.trend}`}>
                       <span className="tx-muted font-normal">{m.delta} data</span>
                     </p>
@@ -491,54 +514,72 @@ export default function Overview() {
                 </div>
 
                 <div className="ha-divide ha-bt flex-1">
-                  {issues.map((issue) => (
-                    <div key={issue.id} className="ha-row flex items-center gap-3 px-5 py-3.5 transition">
-                      <span className={`${priorityTile[issue.priority]} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl`}>{issue.icon}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="tx-head text-sm font-medium leading-snug">{issue.title}</p>
-                        <p className="tx-muted mt-0.5 text-xs">{issue.coordinates}</p>
+                  {issues.length > 0 ? (
+                    issues.map((issue) => (
+                      <div key={issue.id} className="ha-row flex items-center gap-3 px-6 py-3.5 transition-colors duration-150">
+                        <span className={`${priorityTile[issue.priority]} flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl`}>{issue.icon}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="tx-head text-sm font-medium leading-snug">{issue.title}</p>
+                          <p className="tx-muted mt-0.5 text-xs">{issue.coordinates}</p>
+                        </div>
+                        <div className="hidden w-[60px] shrink-0 md:block"><PriorityTag priority={issue.priority} /></div>
+                        <span className="tx-muted hidden w-[64px] shrink-0 items-center gap-1.5 whitespace-nowrap text-xs md:flex">
+                          {Icons.ClockSm}{issue.time}
+                        </span>
+                        <div className="hidden w-[96px] shrink-0 md:block"><StatusPill status={issue.status} /></div>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/requests', {
+                            state: { filter: 'request', selectedRequestId: issue.id, action: 'assign' },
+                          })}
+                          className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
+                        >
+                          Assign {Icons.Chevron}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/requests')}
+                          className="ha-kebab shrink-0 transition"
+                          aria-label="More"
+                        >
+                          {Icons.More}
+                        </button>
                       </div>
-                      <div className="hidden w-[60px] shrink-0 md:block"><PriorityTag priority={issue.priority} /></div>
-                      <span className="tx-muted hidden w-[64px] shrink-0 items-center gap-1.5 whitespace-nowrap text-xs md:flex">
-                        {Icons.ClockSm}{issue.time}
-                      </span>
-                      <div className="hidden w-[96px] shrink-0 md:block"><StatusPill status={issue.status} /></div>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/requests', {
-                          state: { filter: 'request', selectedRequestId: issue.id, action: 'assign' },
-                        })}
-                        className="btn-ghost flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200"
+                    ))
+                  ) : (
+                    <div className="flex h-full min-h-[320px] flex-col items-center justify-center px-6 py-12 text-center">
+                      <div className="tile-teal mb-4 flex h-14 w-14 items-center justify-center rounded-full shadow-lg shadow-teal-500/10">
+                        {Icons.CheckLg}
+                      </div>
+                      <h3 className="tx-head text-sm font-semibold">No high-priority issues</h3>
+                      <p className="tx-muted mt-1 max-w-xs text-xs leading-relaxed">
+                        All critical and high-severity assistance requests are currently resolved.
+                      </p>
+                      <Link
+                        to="/requests"
+                        className="btn-ghost mt-5 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200"
                       >
-                        Assign {Icons.Chevron}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate('/requests')}
-                        className="ha-kebab shrink-0 transition"
-                        aria-label="More"
-                      >
-                        {Icons.More}
-                      </button>
+                        Browse all requests {Icons.Arrow}
+                      </Link>
                     </div>
-                  ))}
+                  )}
                 </div>
 
-                <div className="ha-bt tx-muted px-6 py-3 text-xs">
+                <div className="ha-bt tx-muted px-6 py-3.5 text-xs">
                   Showing {issues.length} of {highPriorityCount} unresolved high-priority requests
                 </div>
               </div>
 
               <div className="ha-card ops-map flex flex-col overflow-hidden rounded-3xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-                  <div className="space-y-2">
+                <div className="space-y-3 px-6 py-4">
+                  <div className="flex items-center justify-between gap-3">
                     <h2 className="tx-head text-[15px] font-semibold">Live map</h2>
-                    <MapLayerToggles
-                      layers={mapLayers}
-                      onToggle={toggleMapLayer}
-                    />
+                    <Link to="/requests" className={linkClass}>View full map {Icons.Arrow}</Link>
                   </div>
-                  <Link to="/requests" className={linkClass}>View full map {Icons.Arrow}</Link>
+                  <MapLayerToggles
+                    layers={mapLayers}
+                    onToggle={toggleMapLayer}
+                  />
                 </div>
                 <div className="ha-bt ha-bb relative z-0 min-h-[380px] flex-1">
                   <MapContainer center={[6.9271, 79.8612]} zoom={12} zoomControl={false} className="absolute inset-0 h-full w-full">
@@ -576,8 +617,8 @@ export default function Overview() {
                 )}
                 <div className="tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3.5 text-xs">
                   {[
-                    ['bg-red-500', `${highPriorityCount} High-priority incidents`],
-                    ['bg-emerald-500', `${requests.filter((request) => normalizeStatus(request.status) === 'IN PROGRESS').length} In progress`],
+                    ['bg-red-400', `${highPriorityCount} High-priority incidents`],
+                    ['bg-amber-400', `${requests.filter((request) => normalizeStatus(request.status) === 'IN PROGRESS').length} In progress`],
                     ['bg-teal-400', `${openIssues} Open requests`],
                   ].map(([color, text]) => (
                     <span key={text} className="flex items-center gap-2">
@@ -612,22 +653,22 @@ export default function Overview() {
               <div className="ops-scroll ha-bt overflow-x-auto">
                 <table className="w-full min-w-[900px] text-left">
                   <thead>
-                    <tr className="ha-thead ha-bb">
+                    <tr className="ha-thead">
                       {['Issue', 'Location', 'Category', 'Status', 'Priority', 'Reported', 'Age'].map((h) => (
-                        <th key={h} className="tx-muted px-6 py-3 text-xs font-medium">{h}</th>
+                        <th key={h} className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="ha-divide">
                     {rows.map((row) => (
-                      <tr key={row.id} className="ha-row transition">
-                        <td className="tx-head px-6 py-3.5 text-sm font-medium">{row.issue}</td>
-                        <td className="tx-body px-6 py-3.5 text-sm">{row.location}</td>
-                        <td className="tx-body px-6 py-3.5 text-sm">{row.category}</td>
-                        <td className="px-6 py-3.5"><StatusPill status={row.status} /></td>
-                        <td className="px-6 py-3.5"><PriorityTag priority={row.priority} /></td>
-                        <td className="tx-muted px-6 py-3.5 text-sm">{row.reported}</td>
-                        <td className="tx-muted px-6 py-3.5 text-sm">{row.age}</td>
+                      <tr key={row.id} className="ha-row transition-colors duration-150">
+                        <td className="tx-head px-6 py-4 text-sm font-medium">{row.issue}</td>
+                        <td className="tx-body px-6 py-4 text-sm">{row.location}</td>
+                        <td className="tx-body px-6 py-4 text-sm">{row.category}</td>
+                        <td className="px-6 py-4"><StatusPill status={row.status} /></td>
+                        <td className="px-6 py-4"><PriorityTag priority={row.priority} /></td>
+                        <td className="tx-muted px-6 py-4 text-sm">{row.reported}</td>
+                        <td className="tx-muted px-6 py-4 text-sm">{row.age}</td>
                       </tr>
                     ))}
                     {rows.length === 0 && (

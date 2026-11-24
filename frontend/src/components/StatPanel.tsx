@@ -2,54 +2,63 @@ import { type ReactNode } from 'react';
 
 interface StatPanelProps {
   label: string;
-  code: string;
-  tone: 'cyan' | 'red';
+  code?: string;
+  tone: 'cyan' | 'teal' | 'red';
   value: number;
   pulse?: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 const toneStyles = {
   cyan: {
-    border: 'border-[var(--pill-cyan-ring)]',
-    glow: 'shadow-[0_0_24px_rgba(34,211,238,0.08)]',
-    value: 'text-[var(--pill-cyan-fg)]',
+    glow: 'bg-teal-400/15',
+    value: 'tx-head',
+    dot: 'bg-teal-400',
+  },
+  teal: {
+    glow: 'bg-teal-400/15',
+    value: 'tx-head',
+    dot: 'bg-teal-400',
   },
   red: {
-    border: 'border-[var(--pill-red-ring)]',
-    glow: 'shadow-[0_0_24px_rgba(248,113,113,0.1)]',
-    value: 'text-[var(--pill-red-fg)]',
+    glow: 'bg-red-400/15',
+    value: 'fg-red',
+    dot: 'bg-red-400',
   },
 } as const;
 
 export default function StatPanel({
   label,
-  code,
   tone,
   value,
   pulse = false,
   children,
 }: StatPanelProps) {
   const styles = toneStyles[tone];
+  const valueClass = tone === 'red' && value > 0 ? styles.value : 'tx-head';
 
   return (
-    <section
-      className={`ops-stat-panel relative overflow-hidden rounded-xl border ${styles.border} p-5 backdrop-blur-md ${styles.glow}`}
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="tx-muted font-mono text-[10px] uppercase tracking-[0.2em]">{code}</p>
-          <h2 className="tx-body mt-2 text-sm font-medium">{label}</h2>
-        </div>
+    <section className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${styles.glow}`}
+      />
+
+      <div className="relative z-10 flex items-center justify-between gap-3">
+        <h2 className="tx-muted text-xs font-medium uppercase tracking-wider">{label}</h2>
         {pulse && (
-          <span
-            className="mt-1 h-2 w-2 animate-pulse rounded-full bg-red-400 shadow-[0_0_10px_rgba(248,113,113,0.9)]"
-            aria-label="Active critical requests"
-          />
+          <span className="relative flex h-2.5 w-2.5" aria-label="Active critical requests">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400/75" />
+            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${styles.dot}`} />
+          </span>
         )}
       </div>
-      <p className={`mt-4 text-4xl font-semibold tracking-tight ${styles.value}`}>{value}</p>
-      <div className="mt-4">{children}</div>
+
+      <p className={`relative z-10 mt-3 text-3xl font-semibold tracking-tight tabular-nums ${valueClass}`}>
+        {value.toLocaleString()}
+      </p>
+
+      {children && <div className="relative z-10 mt-4">{children}</div>}
     </section>
   );
 }

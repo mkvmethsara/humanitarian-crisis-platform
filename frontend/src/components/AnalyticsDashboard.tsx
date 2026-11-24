@@ -128,10 +128,10 @@ interface BreakdownItem {
 }
 
 const severityBreakdown: BreakdownItem[] = [
-  { label: 'Critical', count: 0, color: 'bg-red-500' },
-  { label: 'High', count: 0, color: 'bg-orange-500' },
-  { label: 'Medium', count: 0, color: 'bg-amber-500' },
-  { label: 'Low', count: 0, color: 'bg-blue-500' },
+  { label: 'Critical', count: 0, color: 'bg-red-400' },
+  { label: 'High', count: 0, color: 'bg-orange-400' },
+  { label: 'Medium', count: 0, color: 'bg-amber-400' },
+  { label: 'Low', count: 0, color: 'bg-teal-400' },
 ];
 
 const normalizeSeverity = (severity: number | string): string => {
@@ -174,18 +174,18 @@ const normalizeInventoryStatus = (item: InventoryItem): 'In Stock' | 'Low Stock'
   return item.quantity < item.minimumThreshold ? 'Low Stock' : 'In Stock';
 };
 
-const riskBadgeClass = (risk: DemandForecast['stockOutRisk']) => {
+const riskPillClass = (risk: DemandForecast['stockOutRisk']) => {
   switch (risk) {
     case 'Critical':
-      return 'bg-[var(--tile-red-bg)] text-red-600';
+      return 'pill-red';
     case 'High':
-      return 'bg-[var(--tile-amber-bg)] text-amber-700 dark:text-amber-300';
+      return 'pill-orange';
     case 'Moderate':
-      return 'bg-[var(--tile-amber-bg)] text-amber-700 dark:text-amber-300';
+      return 'pill-amber';
     case 'Low':
-      return 'bg-[var(--tile-green-bg)] text-emerald-700 dark:text-emerald-300';
+      return 'pill-green';
     default:
-      return 'bg-[var(--surface-2)] tx-muted';
+      return 'pill-slate';
   }
 };
 
@@ -201,10 +201,10 @@ function BreakdownPanel({
   total: number;
 }) {
   return (
-    <section className="ha-card rounded-2xl p-6">
+    <section className="ha-card rounded-3xl p-6">
       <div className="mb-5">
         <h2 className="tx-head text-[15px] font-semibold">{title}</h2>
-        <p className="tx-muted mt-1 text-xs">{description}</p>
+        <p className="tx-muted mt-0.5 text-xs">{description}</p>
       </div>
       <div className="space-y-4">
         {items.map((item) => {
@@ -212,20 +212,20 @@ function BreakdownPanel({
           return (
             <div key={item.label}>
               <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
-                <span className="tx-body">{item.label}</span>
+                <span className="tx-body font-medium">{item.label}</span>
                 <span className="tx-muted tabular-nums">
                   {item.count.toLocaleString()} <span className="tx-faint">({percentage.toFixed(0)}%)</span>
                 </span>
               </div>
               <div
-                className="h-2 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700/70"
+                className="h-2 overflow-hidden rounded-full bg-[var(--surface-2)]"
                 role="progressbar"
                 aria-label={`${item.label}: ${item.count} of ${total}`}
                 aria-valuemin={0}
                 aria-valuemax={total}
                 aria-valuenow={item.count}
               >
-                <div className={`${item.color} h-full rounded-full transition-[width]`} style={{ width: `${percentage}%` }} />
+                <div className={`${item.color} h-full rounded-full transition-[width] duration-300`} style={{ width: `${percentage}%` }} />
               </div>
             </div>
           );
@@ -393,6 +393,7 @@ export default function AnalyticsDashboard() {
     ...item,
     count: data.requests.filter((request) => normalizeSeverity(request.severity) === item.label).length,
   }));
+
   const statusItems = useMemo(() => {
     const counts = new Map<string, number>([['Open', 0], ['In progress', 0], ['Resolved', 0]]);
     data.requests.forEach((request) => {
@@ -412,9 +413,10 @@ export default function AnalyticsDashboard() {
       .map(([label, count], index) => ({
         label,
         count,
-        color: ['bg-blue-500', 'bg-amber-500', 'bg-emerald-500'][index % 3],
+        color: ['bg-sky-400', 'bg-amber-400', 'bg-teal-400'][index % 3],
       }));
   }, [data.requests]);
+
   const crisisItems = useMemo(() => {
     const counts = new Map<string, number>();
     data.requests.forEach((request) => {
@@ -426,7 +428,7 @@ export default function AnalyticsDashboard() {
       .map(([label, count], index) => ({
         label,
         count,
-        color: ['bg-cyan-500', 'bg-violet-500', 'bg-blue-500', 'bg-teal-500', 'bg-indigo-500'][index % 5],
+        color: ['bg-teal-400', 'bg-violet-400', 'bg-sky-400', 'bg-amber-400', 'bg-emerald-400'][index % 5],
       }));
   }, [data.requests]);
 
@@ -449,33 +451,70 @@ export default function AnalyticsDashboard() {
   const toggleCoverageMapLayer = (key: MapLayerKey) =>
     setCoverageMapLayers((current) => ({ ...current, [key]: !current[key] }));
 
+  const executiveKpis = [
+    {
+      label: 'Unresolved cases',
+      value: operationalKpis?.unresolvedCasesCount.toLocaleString() ?? '—',
+      detail: 'Awaiting resolution',
+      glow: 'bg-red-400/15',
+    },
+    {
+      label: 'Avg response time',
+      value: operationalKpis ? `${operationalKpis.averageResponseTimeMinutes.toFixed(1)} min` : '—',
+      detail: 'Creation to acceptance',
+      glow: 'bg-teal-400/15',
+    },
+    {
+      label: 'Resource utilisation',
+      value: operationalKpis ? `${operationalKpis.resourceUtilisationPercent.toFixed(1)}%` : '—',
+      detail: 'Allocated inventory',
+      glow: 'bg-amber-400/15',
+    },
+    {
+      label: 'Shelter occupancy',
+      value: operationalKpis ? `${operationalKpis.shelterOccupancyPercent.toFixed(1)}%` : '—',
+      detail: 'Occupied bed capacity',
+      glow: 'bg-emerald-400/15',
+    },
+    {
+      label: 'AI override rate',
+      value: operationalKpis ? `${operationalKpis.aiOverrideFrequencyPercent.toFixed(1)}%` : '—',
+      detail: 'Human overrides of AI',
+      glow: 'bg-violet-400/15',
+    },
+  ];
+
   const metrics = [
     {
-      label: 'Total & Critical Requests',
+      label: 'Total & critical requests',
       value: data.requests.length.toLocaleString(),
       detail: `${criticalRequests.toLocaleString()} critical`,
       tile: 'tile-red',
+      glow: 'bg-red-400/15',
       icon: <path d="M12 9v3m0 4h.01m-6.94 4h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 17c-.77 1.33.19 3 1.72 3Z" />,
     },
     {
-      label: 'Shelter Capacity Utilization',
+      label: 'Shelter capacity',
       value: `${capacityUtilization.toFixed(1)}%`,
       detail: `${currentOccupancy.toLocaleString()} / ${totalCapacity.toLocaleString()} beds occupied`,
-      tile: 'tile-blue',
+      tile: 'tile-teal',
+      glow: 'bg-teal-400/15',
       icon: <path d="M3 11.5 12 4l9 7.5M5 10v10h14V10M9 20v-6h6v6" />,
     },
     {
-      label: 'Volunteer Availability',
+      label: 'Volunteer availability',
       value: availableVolunteers.toLocaleString(),
       detail: `of ${data.volunteers.length.toLocaleString()} volunteers available`,
       tile: 'tile-green',
+      glow: 'bg-emerald-400/15',
       icon: <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6-7.5a4 4 0 0 1 0 7.75M20 21v-2a4 4 0 0 0-3-3.87" />,
     },
     {
-      label: 'Inventory Stock Status',
+      label: 'Inventory stock',
       value: inStockItems.toLocaleString(),
       detail: `${lowStockItems} low stock · ${depletedItems} depleted`,
       tile: lowStockItems + depletedItems > 0 ? 'tile-amber' : 'tile-violet',
+      glow: lowStockItems + depletedItems > 0 ? 'bg-amber-400/15' : 'bg-violet-400/15',
       icon: <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm0 9 8-4.5M12 12 4 7.5M12 12v9" />,
     },
   ];
@@ -483,37 +522,49 @@ export default function AnalyticsDashboard() {
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="analytics" />
+
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+        {/* Unified Top Header */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
             <span className="tx-head font-medium">Analytics &amp; SitRep</span>
           </div>
           <div className="flex items-center gap-3">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
+              </span>
+              System connected
+            </span>
             <HeaderActions />
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
+            {/* Title & Actions */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Analytics &amp; Situation Reports</h1>
-                <p className="tx-muted mt-1 text-sm">Live operational indicators across requests, shelters, volunteers, and inventory.</p>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Analytics &amp; situation reports</h1>
+                <p className="tx-muted mt-1 text-sm">
+                  Live operational indicators across requests, shelters, volunteers, and inventory.
+                </p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void generateBriefing()}
                   disabled={isBriefingLoading}
-                  className="rounded-xl border border-[var(--primary)] px-4 py-2.5 text-sm font-medium text-[var(--primary)] transition hover:bg-[var(--primary)] hover:text-white disabled:opacity-60"
+                  className="ha-pill pill-teal rounded-full px-4 py-2.5 text-xs font-medium transition hover:brightness-110 disabled:opacity-55"
                 >
-                  {isBriefingLoading ? 'Generating...' : 'Generate AI Crisis Briefing'}
+                  {isBriefingLoading ? 'Generating briefing...' : 'Generate AI Crisis Briefing'}
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="sitrep-print-button rounded-xl bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)] focus:ring-offset-2"
+                  className="sitrep-print-button btn-teal rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
                 >
                   Print / Export SitRep
                 </button>
@@ -521,188 +572,192 @@ export default function AnalyticsDashboard() {
             </div>
 
             {isLoading && (
-              <div role="status" className="ha-card tx-muted rounded-xl px-4 py-3 text-sm">
+              <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm tx-muted">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
                 Loading analytics data...
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
+            {/* Operational KPI Strip */}
             <section aria-label="Operational KPI strip" className="space-y-3">
-              <div>
-                <h2 className="tx-head text-base font-semibold">Operational KPIs</h2>
-                <p className="tx-muted mt-1 text-xs">Live executive indicators across response, resources, shelters, and AI decisions.</p>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="tx-head text-[15px] font-semibold">Operational KPIs</h2>
+                  <p className="tx-muted mt-0.5 text-xs">
+                    Live executive indicators across response, resources, shelters, and AI decisions.
+                  </p>
+                </div>
+                {isOperationalKpisLoading && (
+                  <p role="status" className="tx-muted text-xs">Refreshing...</p>
+                )}
               </div>
+
               {operationalKpisError && (
-                <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                   {operationalKpisError}
                 </div>
               )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                {[
-                  {
-                    label: 'Unresolved cases',
-                    value: operationalKpis?.unresolvedCasesCount.toLocaleString() ?? '—',
-                    detail: 'Awaiting resolution',
-                    tile: 'tile-red',
-                  },
-                  {
-                    label: 'Average response time',
-                    value: operationalKpis ? `${operationalKpis.averageResponseTimeMinutes.toFixed(1)} min` : '—',
-                    detail: 'Request creation to volunteer acceptance',
-                    tile: 'tile-blue',
-                  },
-                  {
-                    label: 'Resource utilisation',
-                    value: operationalKpis ? `${operationalKpis.resourceUtilisationPercent.toFixed(1)}%` : '—',
-                    detail: 'Allocated inventory quantity',
-                    tile: 'tile-amber',
-                  },
-                  {
-                    label: 'Shelter occupancy',
-                    value: operationalKpis ? `${operationalKpis.shelterOccupancyPercent.toFixed(1)}%` : '—',
-                    detail: 'Occupied capacity',
-                    tile: 'tile-green',
-                  },
-                  {
-                    label: 'AI override frequency',
-                    value: operationalKpis ? `${operationalKpis.aiOverrideFrequencyPercent.toFixed(1)}%` : '—',
-                    detail: 'Human overrides of AI decisions',
-                    tile: 'tile-violet',
-                  },
-                ].map((metric) => (
-                  <div key={metric.label} className="ha-card min-w-0 rounded-2xl p-4">
-                    <span className={`${metric.tile} mb-3 block h-1.5 w-10 rounded-full`} aria-hidden="true" />
-                    <p className="tx-muted truncate text-xs uppercase tracking-wide">{metric.label}</p>
-                    <p className="tx-head mt-2 text-2xl font-semibold tracking-tight tabular-nums">
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                {executiveKpis.map((metric) => (
+                  <div
+                    key={metric.label}
+                    className="ha-card ha-card-lift relative flex min-w-0 flex-col justify-between overflow-hidden rounded-3xl p-5"
+                  >
+                    <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${metric.glow}`} />
+                    <p className="relative z-10 truncate text-[11px] font-medium uppercase tracking-wider tx-muted">
+                      {metric.label}
+                    </p>
+                    <p className="tx-head relative z-10 mt-3 text-2xl font-semibold tracking-tight tabular-nums">
                       {metric.value}
                     </p>
-                    <p className="tx-muted mt-1 truncate text-xs">{metric.detail}</p>
+                    <p className="tx-muted relative z-10 mt-2 truncate text-xs">{metric.detail}</p>
                   </div>
                 ))}
               </div>
-              {isOperationalKpisLoading && (
-                <p role="status" className="tx-muted text-xs">Refreshing live operational KPIs...</p>
-              )}
             </section>
 
+            {/* Operational Summary Cards */}
             <section aria-label="Operational KPI summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {metrics.map((metric) => (
-                <div key={metric.label} className="ha-card flex min-w-0 items-center gap-4 rounded-2xl p-5">
-                  <span className={`${metric.tile} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}>
+                <div
+                  key={metric.label}
+                  className="ha-card ha-card-lift relative flex min-w-0 items-center gap-4 overflow-hidden rounded-3xl p-5"
+                >
+                  <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${metric.glow}`} />
+                  <span className={`${metric.tile} relative z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl`}>
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       {metric.icon}
                     </svg>
                   </span>
-                  <div className="min-w-0">
-                    <p className="tx-muted truncate text-xs uppercase tracking-wide">{metric.label}</p>
-                    <p className="tx-head mt-0.5 text-[22px] font-semibold tracking-tight tabular-nums">{metric.value}</p>
-                    <p className="tx-muted mt-1 truncate text-xs">{metric.detail}</p>
+                  <div className="relative z-10 min-w-0">
+                    <p className="tx-muted truncate text-[11px] font-medium uppercase tracking-wider">{metric.label}</p>
+                    <p className="tx-head mt-0.5 text-2xl font-semibold tracking-tight tabular-nums">{metric.value}</p>
+                    <p className="tx-muted mt-0.5 truncate text-xs">{metric.detail}</p>
                   </div>
                 </div>
               ))}
             </section>
 
-            <section className="ha-card rounded-2xl p-6" aria-labelledby="demand-forecast-heading">
-              <div className="flex flex-wrap items-start justify-between gap-4">
+            {/* Resource Demand Forecast */}
+            <section className="ha-card rounded-3xl p-6" aria-labelledby="demand-forecast-heading">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 id="demand-forecast-heading" className="tx-head text-[15px] font-semibold">
-                    Resource Demand Forecast
+                    Resource demand forecast
                   </h2>
-                  <p className="tx-muted mt-1 text-xs">
+                  <p className="tx-muted mt-0.5 text-xs">
                     Recent {demandForecast?.daysAnalyzed ?? 7}-day request velocity compared with available inventory stock.
                   </p>
                 </div>
-                <label className="flex items-center gap-2 text-xs tx-muted">
-                  Resource category
-                  <select
-                    value={forecastCategory}
-                    onChange={(event) => setForecastCategory(event.target.value as ForecastCategory)}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm tx-head"
-                  >
-                    {(['Food', 'Water', 'Medical', 'Shelter'] as ForecastCategory[]).map((category) => (
-                      <option key={category} value={category}>{category}</option>
-                    ))}
-                  </select>
-                </label>
+
+                <div className="ha-tabs inline-flex flex-wrap gap-1 rounded-full p-1" role="group" aria-label="Resource category">
+                  {(['Food', 'Water', 'Medical', 'Shelter'] as ForecastCategory[]).map((category) => (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setForecastCategory(category)}
+                      aria-pressed={forecastCategory === category}
+                      className={`ha-tab ${forecastCategory === category ? 'ha-tab-active' : ''} rounded-full px-3.5 py-1 text-xs font-medium transition-all duration-200`}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {isForecastLoading ? (
                 <p role="status" className="tx-muted py-8 text-center text-sm">Loading demand forecast...</p>
               ) : forecastError ? (
-                <p role="alert" className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                <p role="alert" className="mt-5 rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
                   {forecastError}
                 </p>
               ) : demandForecast ? (
                 <>
                   <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                    <div className="rounded-xl border border-[var(--border)] p-4">
+                    <div className="ha-subcard rounded-2xl p-4">
                       <p className="tx-muted text-xs">Current available stock</p>
-                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">
+                      <p className="tx-head mt-1.5 text-xl font-semibold tabular-nums">
                         {demandForecast.currentStock.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
                       </p>
                       <p className="tx-muted mt-1 text-[11px]">{demandForecast.inventoryItemCount} inventory items</p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
-                      <p className="tx-muted text-xs">Projected demand · 24 hours</p>
-                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand24Hours.toLocaleString()} units</p>
+                    <div className="ha-subcard rounded-2xl p-4">
+                      <p className="tx-muted text-xs">Projected demand · 24h</p>
+                      <p className="tx-head mt-1.5 text-xl font-semibold tabular-nums">
+                        {demandForecast.projectedDemand24Hours.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
+                      </p>
                       <p className="tx-muted mt-1 text-[11px]">{demandForecast.recentRequestCount} matching requests</p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
-                      <p className="tx-muted text-xs">Projected demand · 72 hours</p>
-                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand72Hours.toLocaleString()} units</p>
-                      <p className="tx-muted mt-1 text-[11px]">Recent average: {demandForecast.averageDailyDemand.toLocaleString()} units/day</p>
+                    <div className="ha-subcard rounded-2xl p-4">
+                      <p className="tx-muted text-xs">Projected demand · 72h</p>
+                      <p className="tx-head mt-1.5 text-xl font-semibold tabular-nums">
+                        {demandForecast.projectedDemand72Hours.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">Avg: {demandForecast.averageDailyDemand.toLocaleString()} units/day</p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
+                    <div className="ha-subcard rounded-2xl p-4">
                       <p className="tx-muted text-xs">Projected demand · 7 days</p>
-                      <p className="tx-head mt-1 text-xl font-semibold tabular-nums">{demandForecast.projectedDemand7Days.toLocaleString()} units</p>
-                      <p className="tx-muted mt-1 text-[11px]">From {demandForecast.recentDemandUnits.toLocaleString()} recent demand units</p>
+                      <p className="tx-head mt-1.5 text-xl font-semibold tabular-nums">
+                        {demandForecast.projectedDemand7Days.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
+                      </p>
+                      <p className="tx-muted mt-1 text-[11px]">From {demandForecast.recentDemandUnits.toLocaleString()} recent units</p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
+                    <div className="ha-subcard rounded-2xl p-4">
                       <p className="tx-muted text-xs">Estimated stock-out risk</p>
-                      <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${riskBadgeClass(demandForecast.stockOutRisk)}`}>
+                      <span className={`ha-pill ${riskPillClass(demandForecast.stockOutRisk)} mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
                         {demandForecast.stockOutRisk}
                       </span>
                       <p className="tx-muted mt-2 text-[11px]">
                         {demandForecast.estimatedDaysUntilStockOut === null
-                          ? 'No recent demand rate to estimate'
-                          : `Stock coverage: ${demandForecast.estimatedDaysUntilStockOut.toFixed(1)} days`}
+                          ? 'No recent demand rate'
+                          : `Coverage: ${demandForecast.estimatedDaysUntilStockOut.toFixed(1)} days`}
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
                     <div aria-label={`${forecastCategory} projected demand and current stock`}>
-                      <div className="mb-2 flex items-center justify-between gap-3 text-xs">
-                        <span className="tx-body">7-day demand vs. available stock</span>
+                      <div className="mb-2.5 flex items-center justify-between gap-3 text-xs">
+                        <span className="tx-body font-medium">7-day demand vs. available stock</span>
                         <span className="tx-muted">Inventory comparison</span>
                       </div>
                       {[
-                        { label: 'Projected demand', value: demandForecast.projectedDemand7Days, color: 'bg-amber-500' },
-                        { label: 'Available stock', value: demandForecast.currentStock, color: 'bg-emerald-500' },
+                        { label: 'Projected demand', value: demandForecast.projectedDemand7Days, color: 'bg-amber-400' },
+                        { label: 'Available stock', value: demandForecast.currentStock, color: 'bg-teal-400' },
                       ].map((item) => {
                         const scale = Math.max(demandForecast.projectedDemand7Days, demandForecast.currentStock, 1);
                         const percentage = Math.min(100, Math.max(0, (item.value / scale) * 100));
                         return (
-                          <div key={item.label} className="mb-3">
+                          <div key={item.label} className="mb-3 last:mb-0">
                             <div className="mb-1 flex justify-between text-xs">
                               <span className="tx-muted">{item.label}</span>
                               <span className="tx-head tabular-nums">{item.value.toLocaleString()} units</span>
                             </div>
-                            <div className="h-2 overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700/70" role="progressbar" aria-label={item.label} aria-valuemin={0} aria-valuenow={item.value} aria-valuemax={scale}>
-                              <div className={`${item.color} h-full rounded-full`} style={{ width: `${percentage}%` }} />
+                            <div
+                              className="h-2 overflow-hidden rounded-full bg-[var(--surface-2)]"
+                              role="progressbar"
+                              aria-label={item.label}
+                              aria-valuemin={0}
+                              aria-valuenow={item.value}
+                              aria-valuemax={scale}
+                            >
+                              <div className={`${item.color} h-full rounded-full transition-[width] duration-300`} style={{ width: `${percentage}%` }} />
                             </div>
                           </div>
                         );
                       })}
                     </div>
-                    <div className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm">
+                    <div className="ha-subcard rounded-2xl px-5 py-3.5 text-sm">
                       <p className="tx-muted text-xs">Recommended restock</p>
-                      <p className="tx-head mt-1 font-semibold tabular-nums">
-                        {demandForecast.recommendedRestockQuantity.toLocaleString()} units
+                      <p className="tx-head mt-1 text-lg font-semibold tabular-nums">
+                        {demandForecast.recommendedRestockQuantity.toLocaleString()} <span className="tx-muted text-xs font-normal">units</span>
                       </p>
                     </div>
                   </div>
@@ -710,71 +765,78 @@ export default function AnalyticsDashboard() {
               ) : null}
             </section>
 
-            <section className="ha-card rounded-2xl p-6" aria-labelledby="geographical-coverage-heading">
-              <div className="flex flex-wrap items-start justify-between gap-4">
+            {/* Geographical & Coverage Analysis */}
+            <section className="ha-card rounded-3xl p-6" aria-labelledby="geographical-coverage-heading">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 id="geographical-coverage-heading" className="tx-head text-[15px] font-semibold">
-                    Geographical &amp; Coverage Analysis
+                    Geographical &amp; coverage analysis
                   </h2>
-                  <p className="tx-muted mt-1 text-xs">
+                  <p className="tx-muted mt-0.5 text-xs">
                     Open request density, operational zones, and distance to response facilities.
                   </p>
                 </div>
-                <label className="flex items-center gap-2 text-xs tx-muted">
-                  Coverage radius
-                  <select
-                    value={coverageRadiusKm}
-                    onChange={(event) => setCoverageRadiusKm(Number(event.target.value))}
-                    className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm tx-head"
-                  >
+
+                <div className="flex items-center gap-2.5">
+                  <span className="tx-faint text-[11px] font-medium uppercase tracking-wider">Radius</span>
+                  <div className="ha-tabs inline-flex gap-1 rounded-full p-1" role="group" aria-label="Coverage radius">
                     {[5, 10, 20, 50].map((radius) => (
-                      <option key={radius} value={radius}>{radius} km</option>
+                      <button
+                        key={radius}
+                        type="button"
+                        onClick={() => setCoverageRadiusKm(radius)}
+                        aria-pressed={coverageRadiusKm === radius}
+                        className={`ha-tab ${coverageRadiusKm === radius ? 'ha-tab-active' : ''} rounded-full px-3 py-1 text-xs font-medium transition-all duration-200`}
+                      >
+                        {radius} km
+                      </button>
                     ))}
-                  </select>
-                </label>
+                  </div>
+                </div>
               </div>
 
               {isCoverageLoading && (
-                <p role="status" className="tx-muted py-5 text-center text-sm">Loading geographical coverage...</p>
+                <p role="status" className="tx-muted py-6 text-center text-sm">Loading geographical coverage...</p>
               )}
               {coverageError && (
-                <p role="alert" className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+                <p role="alert" className="mt-4 rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-400">
                   {coverageError}
                 </p>
               )}
+
               {geographicalCoverage && (
                 <>
                   <div className="mt-5 grid gap-3 md:grid-cols-3">
-                    <div className="rounded-xl border border-[var(--border)] p-4">
+                    <div className="ha-subcard rounded-2xl p-4">
                       <p className="tx-muted text-xs">Within {coverageRadiusKm} km coverage</p>
-                      <p className="tx-head mt-1 text-2xl font-semibold tabular-nums">
+                      <p className="tx-head mt-1.5 text-2xl font-semibold tabular-nums">
                         {geographicalCoverage.serviceCoverageAnalysis.percentWithinCoverageRadius.toFixed(1)}%
                       </p>
                       <p className="tx-muted mt-1 text-[11px]">
                         {geographicalCoverage.serviceCoverageAnalysis.requestsWithinCoverageRadius} of {geographicalCoverage.serviceCoverageAnalysis.totalOpenRequests} open requests
                       </p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
-                      <p className="tx-muted text-xs">Average distance to nearest shelter</p>
-                      <p className="tx-head mt-1 text-2xl font-semibold tabular-nums">
+                    <div className="ha-subcard rounded-2xl p-4">
+                      <p className="tx-muted text-xs">Avg distance to nearest shelter</p>
+                      <p className="tx-head mt-1.5 text-2xl font-semibold tabular-nums">
                         {geographicalCoverage.serviceCoverageAnalysis.averageDistanceToNearestShelterKm === null
                           ? '—'
                           : `${geographicalCoverage.serviceCoverageAnalysis.averageDistanceToNearestShelterKm.toFixed(1)} km`}
                       </p>
                       <p className="tx-muted mt-1 text-[11px]">Available shelters with remaining capacity</p>
                     </div>
-                    <div className="rounded-xl border border-[var(--border)] p-4">
+                    <div className="ha-subcard rounded-2xl p-4">
                       <p className="tx-muted text-xs">Underserved areas</p>
-                      <p className={`mt-1 text-2xl font-semibold tabular-nums ${geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length > 0 ? 'text-red-500' : 'text-emerald-500'}`}>
+                      <p className={`mt-1.5 text-2xl font-semibold tabular-nums ${geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length > 0 ? 'fg-red' : 'fg-teal'}`}>
                         {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length}
                       </p>
-                      <p className="tx-muted mt-1 text-[11px]">Requests beyond the nearest shelter radius</p>
+                      <p className="tx-muted mt-1 text-[11px]">Requests beyond nearest shelter radius</p>
                     </div>
                   </div>
 
                   <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.8fr)]">
-                    <div className="overflow-hidden rounded-xl border border-[var(--border)]">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+                    <div className="ops-map overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface-sub)]">
+                      <div className="ha-bb space-y-2.5 px-4 py-3.5">
                         <h3 className="tx-head text-sm font-semibold">Request density &amp; coverage map</h3>
                         <MapLayerToggles
                           layers={coverageMapLayers}
@@ -808,7 +870,7 @@ export default function AnalyticsDashboard() {
                                 ? '#f97316'
                                 : cluster.severity.toLowerCase() === 'medium'
                                   ? '#eab308'
-                                  : '#2563eb';
+                                  : '#14b8a6';
                             return (
                               <CircleMarker
                                 key={`cluster-${cluster.operationalArea}-${cluster.severity}-${index}`}
@@ -851,22 +913,33 @@ export default function AnalyticsDashboard() {
                       </div>
                     </div>
 
-                    <aside className="rounded-xl border border-[var(--border)] p-4" aria-labelledby="underserved-list-heading">
+                    <aside className="ha-subcard flex flex-col rounded-2xl p-5" aria-labelledby="underserved-list-heading">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 id="underserved-list-heading" className="tx-head text-sm font-semibold">Underserved Areas</h3>
-                        <span className="rounded-full bg-[var(--tile-red-bg)] px-2 py-0.5 text-[11px] font-semibold text-red-600">
+                        <h3 id="underserved-list-heading" className="tx-head text-sm font-semibold">Underserved areas</h3>
+                        <span className={`ha-pill rounded-full px-2.5 py-0.5 text-[11px] font-medium ${geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length > 0 ? 'pill-red' : 'pill-teal'}`}>
                           {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length}
                         </span>
                       </div>
+
                       {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.length === 0 ? (
-                        <p className="tx-muted mt-4 text-sm">All open requests are within shelter coverage.</p>
+                        <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
+                          <div className="tile-teal mb-3 flex h-12 w-12 items-center justify-center rounded-full">
+                            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                            </svg>
+                          </div>
+                          <p className="tx-head text-sm font-semibold">Full coverage</p>
+                          <p className="tx-muted mt-1 text-xs leading-relaxed">
+                            All open requests are within the {coverageRadiusKm} km shelter coverage radius.
+                          </p>
+                        </div>
                       ) : (
-                        <ul className="mt-3 max-h-[360px] space-y-2 overflow-y-auto">
+                        <ul className="ops-scroll mt-3 max-h-[380px] space-y-2.5 overflow-y-auto pr-1">
                           {geographicalCoverage.serviceCoverageAnalysis.underservedAreas.map((request) => (
-                            <li key={request.assistanceRequestId} className="rounded-lg bg-[var(--surface-2)] p-3">
+                            <li key={request.assistanceRequestId} className="rounded-xl border border-[var(--line-soft)] bg-[var(--surface-2)] p-3.5">
                               <p className="tx-head text-xs font-semibold">{request.title}</p>
                               <p className="tx-muted mt-1 text-[11px]">{request.operationalArea} · {request.severity}</p>
-                              <p className="mt-1 text-xs text-red-500">
+                              <p className="fg-red mt-1 text-xs font-medium">
                                 {request.distanceToNearestShelterKm === null
                                   ? 'No open shelter available'
                                   : `${request.distanceToNearestShelterKm.toFixed(1)} km to nearest shelter`}
@@ -886,39 +959,46 @@ export default function AnalyticsDashboard() {
               )}
             </section>
 
+            {/* Request Breakdowns */}
             <section aria-label="Assistance request breakdowns" className="grid grid-cols-1 gap-4 xl:grid-cols-3">
               <BreakdownPanel
-                title="Requests by Severity"
+                title="Requests by severity"
                 description="Distribution across reported urgency levels."
                 items={severityItems}
                 total={data.requests.length}
               />
               <BreakdownPanel
-                title="Requests by Status"
+                title="Requests by status"
                 description="Current progress of reported requests."
                 items={statusItems}
                 total={data.requests.length}
               />
               <BreakdownPanel
-                title="Requests by Crisis Type"
+                title="Requests by crisis type"
                 description="Most frequently reported crisis categories."
                 items={crisisItems}
                 total={data.requests.length}
               />
             </section>
 
+            {/* AI Crisis Briefing */}
             {briefingError && (
-              <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {briefingError}
               </div>
             )}
             {briefing && (
-              <section className="ha-card rounded-2xl p-6" aria-live="polite">
+              <section className="ha-card rounded-3xl p-6" aria-live="polite">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h2 className="tx-head text-[15px] font-semibold">AI Executive Crisis Briefing</h2>
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="tx-head text-[15px] font-semibold">AI executive crisis briefing</h2>
+                      <span className="ha-pill pill-teal rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                        {briefing.source === 'fallback' ? 'Deterministic' : 'Gemini'}
+                      </span>
+                    </div>
                     <p className="tx-muted mt-1 text-xs">
-                      {new Date(briefing.timestamp).toLocaleString()} · {briefing.source === 'fallback' ? 'Deterministic fallback' : 'Gemini'}
+                      Generated {new Date(briefing.timestamp).toLocaleString()}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -927,25 +1007,25 @@ export default function AnalyticsDashboard() {
                       onClick={() => void navigator.clipboard.writeText(
                         `${briefing.executiveSummary}\n\nKey Risks:\n${briefing.keyRisks.map((item) => `- ${item}`).join('\n')}\n\nPriority Actions:\n${briefing.priorityActions.map((item) => `- ${item}`).join('\n')}\n\nResource Bottlenecks:\n${briefing.resourceBottlenecks.map((item) => `- ${item}`).join('\n')}`,
                       )}
-                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium"
+                      className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium"
                     >
                       Copy
                     </button>
-                    <button type="button" onClick={() => void generateBriefing()} className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium">
+                    <button type="button" onClick={() => void generateBriefing()} className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium">
                       Refresh
                     </button>
                   </div>
                 </div>
-                <p className="tx-body mt-4 text-sm leading-6">{briefing.executiveSummary}</p>
-                <div className="mt-5 grid gap-4 md:grid-cols-3">
+                <p className="tx-body mt-4 text-sm leading-relaxed">{briefing.executiveSummary}</p>
+                <div className="mt-5 grid gap-3.5 md:grid-cols-3">
                   {[
                     ['Key Risks', briefing.keyRisks],
                     ['Priority Actions', briefing.priorityActions],
                     ['Resource Bottlenecks', briefing.resourceBottlenecks],
                   ].map(([title, items]) => (
-                    <div key={String(title)} className="rounded-xl border border-[var(--border)] p-4">
-                      <h3 className="tx-head text-sm font-semibold">{title}</h3>
-                      <ul className="tx-muted mt-2 list-disc space-y-1 pl-5 text-xs leading-5">
+                    <div key={String(title)} className="ha-subcard rounded-2xl p-4">
+                      <h3 className="tx-head text-xs font-semibold uppercase tracking-wider">{title}</h3>
+                      <ul className="tx-muted mt-2.5 list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
                         {(items as string[]).map((item) => <li key={item}>{item}</li>)}
                       </ul>
                     </div>
@@ -954,18 +1034,19 @@ export default function AnalyticsDashboard() {
               </section>
             )}
 
-            <section className="sitrep-panel ha-card rounded-2xl p-6">
+            {/* Situation Report (SitRep) */}
+            <section className="sitrep-panel ha-card rounded-3xl p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="tx-head text-[15px] font-semibold">Situation Report (SitRep)</h2>
-                  <p className="tx-muted mt-1 text-xs">Current operational snapshot based on live platform data.</p>
+                  <h2 className="tx-head text-[15px] font-semibold">Situation report (SitRep)</h2>
+                  <p className="tx-muted mt-0.5 text-xs">Current operational snapshot based on live platform data.</p>
                 </div>
-                <span className="ha-pill pill-green inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
+                <span className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
                   <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   Live summary
                 </span>
               </div>
-              <p className="tx-body mt-5 max-w-5xl text-sm leading-6">{sitRepSummary}</p>
+              <p className="tx-body mt-4 max-w-5xl text-sm leading-relaxed">{sitRepSummary}</p>
               {!isLoading && !errorMessage && data.requests.length === 0 && (
                 <p className="tx-muted mt-3 text-xs">No assistance requests have been reported yet.</p>
               )}

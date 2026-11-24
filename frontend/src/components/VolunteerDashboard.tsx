@@ -41,6 +41,37 @@ interface VolunteerActivity {
 
 const volunteersEndpoint = '/volunteers';
 
+const volunteerMarkerStyles = `
+  .volunteer-tactical-marker { background: transparent; border: 0; }
+  .volunteer-marker-ring {
+    position: relative;
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--marker-color) 55%, transparent);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--marker-color) 16%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--marker-color) 45%, transparent);
+  }
+  .volunteer-marker-ring::before {
+    position: absolute;
+    inset: -5px;
+    border: 1px solid color-mix(in srgb, var(--marker-color) 30%, transparent);
+    border-radius: 9999px;
+    content: "";
+  }
+  .volunteer-marker-dot {
+    position: relative;
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: var(--marker-color);
+    box-shadow: 0 0 0 2px var(--map-bg);
+  }
+`;
+
 export default function VolunteerDashboard() {
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -149,143 +180,71 @@ export default function VolunteerDashboard() {
   ).length;
 
   const getVolunteerIcon = (volunteer: Volunteer) => {
-      const markerColor = volunteer.isAvailable ? '#10b981' : '#f59e0b';
+    const markerColor = volunteer.isAvailable ? '#14b8a6' : '#f59e0b';
 
-      return L.divIcon({
-        className: 'volunteer-tactical-marker',
-        html: `<span class="volunteer-marker-ring" style="--marker-color: ${markerColor}"><span class="volunteer-marker-dot"></span></span>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15],
-        popupAnchor: [0, -16],
-      });
+    return L.divIcon({
+      className: 'volunteer-tactical-marker',
+      html: `<span class="volunteer-marker-ring" style="--marker-color: ${markerColor}"><span class="volunteer-marker-dot"></span></span>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      popupAnchor: [0, -16],
+    });
   };
 
+  const kpiCards = [
+    {
+      label: 'Total volunteers',
+      value: totalVolunteers.toLocaleString(),
+      sub: 'Verified roster size',
+      subClass: 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-teal-400/15',
+    },
+    {
+      label: 'Available / standby',
+      value: availableNow.toLocaleString(),
+      sub: 'Ready for deployment',
+      subClass: 'fg-teal',
+      valueClass: 'tx-head',
+      glow: 'bg-emerald-400/15',
+    },
+    {
+      label: 'Active deployments',
+      value: currentlyAssigned.toLocaleString(),
+      sub: currentlyAssigned > 0 ? 'Assigned to field' : 'No active deployments',
+      subClass: currentlyAssigned > 0 ? 'fg-amber' : 'tx-muted',
+      valueClass: currentlyAssigned > 0 ? 'fg-amber' : 'tx-head',
+      glow: 'bg-amber-400/15',
+    },
+    {
+      label: 'Specialist personnel',
+      value: specialistCount.toLocaleString(),
+      sub: 'Medical & rescue',
+      subClass: specialistCount > 0 ? 'fg-teal' : 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-cyan-400/15',
+    },
+  ];
+
   return (
-    <div className="ha-page volunteer-command-center flex h-screen overflow-hidden font-sans antialiased">
-      <style>{`
-        .volunteer-command-center {
-          --primary: #10b981;
-          --primary-hover: #059669;
-          --primary-soft: rgba(16, 185, 129, 0.12);
-        }
-        :root[data-theme="light"] .volunteer-command-center {
-          --page: linear-gradient(135deg, #f8fafc 0%, #eefbf7 58%, #f1f5f9 100%);
-          --surface: rgba(255, 255, 255, 0.96);
-          --surface-2: #f1f7f5;
-          --line: rgba(13, 148, 136, 0.16);
-          --line-soft: rgba(148, 163, 184, 0.18);
-          --line-btn: rgba(148, 163, 184, 0.38);
-          --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
-        }
-        :root[data-theme="dark"] .volunteer-command-center {
-          --page: #060d14;
-          --header-bg: rgba(6, 13, 20, 0.88);
-          --surface: #0b141e;
-          --surface-2: #101a25;
-          --line: rgba(52, 211, 153, 0.12);
-          --line-soft: rgba(148, 163, 184, 0.09);
-          --line-btn: rgba(52, 211, 153, 0.16);
-          --shadow: 0 18px 44px rgba(2, 44, 44, 0.2), 0 0 0 1px rgba(52, 211, 153, 0.025);
-        }
-        .volunteer-command-center {
-          background:
-            radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.075), transparent 26rem),
-            radial-gradient(circle at 8% 82%, rgba(20, 184, 166, 0.05), transparent 22rem),
-            var(--page);
-        }
-        .volunteer-command-center .ha-header {
-          border-bottom-color: var(--line);
-        }
-        .volunteer-command-center .ha-card {
-          background: var(--surface);
-          border-color: var(--line);
-          box-shadow: var(--shadow);
-        }
-        .volunteer-command-center .ha-row:hover {
-          background: rgba(16, 185, 129, 0.035);
-        }
-        .volunteer-command-center .ha-thead {
-          background: var(--surface-2);
-        }
-        .volunteer-command-center .btn-ghost,
-        .volunteer-command-center button[class*="rounded-lg"] {
-          transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
-        }
-        .volunteer-command-center button.bg-\[var\(--primary\)\] {
-          border-radius: 9999px;
-          background: linear-gradient(90deg, #059669, #10b981);
-          color: #07111a;
-          box-shadow: 0 10px 24px rgba(16, 185, 129, 0.18);
-        }
-        .volunteer-command-center button.bg-\[var\(--primary\)\]:hover {
-          background: linear-gradient(90deg, #10b981, #34d399);
-          box-shadow: 0 12px 28px rgba(52, 211, 153, 0.25);
-        }
-        .volunteer-command-center input,
-        .volunteer-command-center select {
-          border-radius: 0.75rem;
-        }
-        .volunteer-command-center input:focus,
-        .volunteer-command-center select:focus {
-          border-color: rgba(52, 211, 153, 0.78) !important;
-          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
-          outline: none;
-        }
-        .volunteers-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
-        .volunteers-map .leaflet-tile-pane { filter: grayscale(0.2) saturate(0.8); }
-        :root[data-theme="dark"] .volunteers-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6); }
-        
-        .volunteers-map .leaflet-control-attribution { display: none; }
-        .volunteers-map .leaflet-popup-content-wrapper { background: var(--surface); color: var(--tx-head); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--popup-shadow); }
-        .volunteers-map .leaflet-popup-tip { background: var(--surface); }
-        .volunteers-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
-        .volunteers-map .leaflet-popup-close-button { color: var(--tx-muted) !important; }
-        
-        .volunteer-tactical-marker { background: transparent; border: 0; }
-        .volunteer-marker-ring {
-          position: relative;
-          display: grid;
-          width: 30px;
-          height: 30px;
-          place-items: center;
-          border: 1px solid color-mix(in srgb, var(--marker-color) 55%, transparent);
-          border-radius: 9999px;
-          background: color-mix(in srgb, var(--marker-color) 14%, transparent);
-          box-shadow: 0 0 12px color-mix(in srgb, var(--marker-color) 45%, transparent);
-        }
-        .volunteer-marker-ring::before {
-          position: absolute;
-          inset: -5px;
-          border: 1px solid color-mix(in srgb, var(--marker-color) 30%, transparent);
-          border-radius: 9999px;
-          content: "";
-        }
-        .volunteer-marker-dot {
-          position: relative;
-          z-index: 1;
-          width: 10px;
-          height: 10px;
-          border-radius: 9999px;
-          background: var(--marker-color);
-          box-shadow: 0 0 0 2px var(--map-bg);
-        }
-      `}</style>
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+      <style>{volunteerMarkerStyles}</style>
 
       <Sidebar activeTab="volunteers" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="relative flex flex-1 flex-col overflow-hidden">
-        {/* Identical Header Structure */}
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Unified Top Header */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
             <span className="tx-head font-medium">Volunteer operations</span>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
               </span>
               System connected
             </span>
@@ -293,9 +252,9 @@ export default function VolunteerDashboard() {
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-6 lg:p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
-            
+            {/* Title */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h1 className="tx-head text-[26px] font-semibold tracking-tight">Volunteer operations</h1>
@@ -304,97 +263,65 @@ export default function VolunteerDashboard() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
-                {availableNow > 0 && (
-                  <div className="ha-card flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm text-emerald-500">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"></span>
-                    {availableNow} field ready
-                  </div>
-                )}
-              </div>
+              {availableNow > 0 && (
+                <span className="ha-pill pill-teal inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium">
+                  <span className="h-2 w-2 rounded-full bg-teal-400" aria-hidden="true" />
+                  {availableNow} field ready
+                </span>
+              )}
             </div>
 
             {isLoading && (
-              <div className="ha-card flex items-center gap-3 rounded-2xl p-5 text-sm tx-body">
-                <span className="animate-spin inline-block w-4 h-4 border-2 border-[var(--primary)] border-t-transparent rounded-full" />
-                Querying database records...
+              <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-4 text-sm tx-body">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
+                Loading volunteer records...
               </div>
             )}
             {errorMessage && (
-              <div className="ha-card rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 text-sm tx-head">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
+            {/* KPI Cards */}
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Total Volunteers</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight">
-                    {String(totalVolunteers).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium tx-muted">
-                    Verified roster size
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Available / Standby</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-emerald-500">
-                    {String(availableNow).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-emerald-500">
-                    Ready for deployment
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Active Deployments</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-amber-500">
-                    {String(currentlyAssigned).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-amber-500">
-                    Assigned to field
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Specialist Personnel</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight text-[var(--primary)]">
-                    {String(specialistCount).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-[var(--primary)]">
-                    Medical & Rescue
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {kpiCards.map((card) => (
+                  <section
+                    key={card.label}
+                    className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5"
+                  >
+                    <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${card.glow}`} />
+                    <p className="relative z-10 text-xs font-medium uppercase tracking-wider tx-muted">{card.label}</p>
+                    <p className={`relative z-10 mt-3 text-3xl font-semibold leading-none tracking-tight tabular-nums ${card.valueClass}`}>
+                      {card.value}
+                    </p>
+                    <p className={`relative z-10 mt-3 text-xs font-medium ${card.subClass}`}>{card.sub}</p>
+                  </section>
+                ))}
               </div>
             )}
 
+            {/* Map + Readiness Queue */}
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="ha-card volunteers-map flex h-[500px] flex-col overflow-hidden rounded-2xl lg:col-span-2">
-                  <div className="flex items-center justify-between ha-bb px-6 py-4">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <section className="ha-card ops-map flex h-[500px] flex-col overflow-hidden rounded-3xl lg:col-span-8">
+                  <div className="ha-bb flex items-center justify-between px-6 py-4">
                     <div>
-                      <h2 className="text-[15px] font-semibold tx-head">
-                        Indicative Deployment Map
-                      </h2>
-                      <p className="mt-0.5 text-xs tx-muted">Geographic coordinates from verified registry</p>
+                      <h2 className="tx-head text-[15px] font-semibold">Indicative deployment map</h2>
+                      <p className="tx-muted mt-0.5 text-xs">Geographic coordinates from verified registry</p>
                     </div>
+                    <span className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {totalVolunteers} tracked
+                    </span>
                   </div>
 
-                  <div className="flex-1 w-full relative z-0">
+                  <div className="relative z-0 flex-1 w-full">
                     <MapContainer
                       center={[6.8412, 80.0034]}
                       zoom={10}
-                      style={{ height: '100%', width: '100%' }}
+                      className="absolute inset-0 h-full w-full"
                     >
                       <TileLayer
                         attribution="&copy; OpenStreetMap contributors"
@@ -416,172 +343,206 @@ export default function VolunteerDashboard() {
                             icon={getVolunteerIcon(volunteer)}
                           >
                             <Popup>
-                              <div className="p-1 text-xs tx-body">
-                                <div className="mb-2 font-bold text-sm text-[var(--primary)]">{volunteer.fullName}</div>
+                              <div className="p-0.5 text-xs tx-body">
+                                <div className="mb-1.5 text-sm font-semibold tx-head">{volunteer.fullName}</div>
                                 <div className="mb-1">
-                                  <span className="font-medium tx-strong">Tel: </span>
+                                  <span className="font-medium tx-muted">Tel: </span>
                                   {volunteer.contactNumber}
                                 </div>
                                 <div className="mb-2">
-                                  <span className="font-medium tx-strong">Skills: </span>
+                                  <span className="font-medium tx-muted">Skills: </span>
                                   {volunteer.skills}
                                 </div>
-                                <div>
-                                  <span
-                                    className={`ha-pill inline-block px-2.5 py-1 text-[10px] font-medium rounded-full ${
-                                      volunteer.isAvailable
-                                        ? 'pill-green'
-                                        : 'pill-amber'
-                                    }`}
-                                  >
-                                    <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 ${volunteer.isAvailable ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                                    {volunteer.isAvailable ? 'AVAILABLE' : 'DEPLOYED'}
-                                  </span>
-                                </div>
+                                <span
+                                  className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
+                                    volunteer.isAvailable ? 'pill-green' : 'pill-amber'
+                                  }`}
+                                >
+                                  <span className={`h-1.5 w-1.5 rounded-full ${volunteer.isAvailable ? 'bg-teal-400' : 'bg-amber-400'}`} />
+                                  {volunteer.isAvailable ? 'Available' : 'Deployed'}
+                                </span>
                               </div>
                             </Popup>
                           </Marker>
                         ))}
                     </MapContainer>
                   </div>
-                </div>
 
-                <div className="ha-card flex h-[500px] flex-col overflow-hidden rounded-2xl">
-                  <div className="flex items-center justify-between ha-bb px-6 py-4">
+                  <div className="ha-bt tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3 text-xs">
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-teal-400" />
+                      {availableNow} Available / Standby
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-amber-400" />
+                      {currentlyAssigned} Deployed
+                    </span>
+                  </div>
+                </section>
+
+                <section className="ha-card flex h-[500px] flex-col overflow-hidden rounded-3xl lg:col-span-4">
+                  <div className="ha-bb flex items-center justify-between px-6 py-4">
                     <div>
-                      <h2 className="text-[15px] font-semibold tx-head">Readiness Queue</h2>
-                      <p className="mt-0.5 text-xs tx-muted">Fast dispatch prioritization</p>
+                      <h2 className="tx-head text-[15px] font-semibold">Readiness queue</h2>
+                      <p className="tx-muted mt-0.5 text-xs">Fast dispatch prioritization</p>
                     </div>
+                    <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                      {volunteers.length}
+                    </span>
                   </div>
 
-                  <div className="ops-scroll flex-1 overflow-y-auto p-4 space-y-3">
+                  <div className="ops-scroll flex-1 space-y-2.5 overflow-y-auto p-4">
                     {volunteers.length === 0 ? (
-                      <div className="h-full flex items-center justify-center text-sm tx-faint">
-                        No volunteer records active.
+                      <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+                        <div className="tile-teal mb-3 flex h-12 w-12 items-center justify-center rounded-full">
+                          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                            <circle cx="9" cy="8" r="3" />
+                            <path d="M3 20a6 6 0 0 1 12 0M16 5.2a3 3 0 0 1 0 5.6M18 14.5A6 6 0 0 1 21 20" />
+                          </svg>
+                        </div>
+                        <p className="tx-head text-sm font-medium">No volunteer records</p>
+                        <p className="tx-muted mt-1 text-xs">Registered volunteers will appear here for quick dispatch.</p>
                       </div>
                     ) : (
                       volunteers.map((v) => (
-                        <div
+                        <button
                           key={v.id}
-                          className="ha-card flex items-center justify-between rounded-xl p-4 transition-colors hover:bg-[var(--hover)]"
+                          type="button"
+                          onClick={() => handleViewDetails(v)}
+                          className="ha-subcard flex w-full items-center justify-between gap-3 rounded-2xl p-4 text-left"
                         >
-                          <div className="min-w-0 pr-3">
-                            <div className="flex items-center space-x-2">
-                              <span className="text-sm font-semibold tx-head truncate">{v.fullName}</span>
-                              <span className="text-[10px] font-medium tx-faint">#{v.id.toString().padStart(4, '0')}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-sm font-semibold tx-head">{v.fullName}</span>
+                              <span className="shrink-0 font-mono text-[10px] tx-faint">#{v.id.toString().padStart(4, '0')}</span>
                             </div>
-                            <div className="text-xs tx-muted truncate mt-1">{v.skills}</div>
+                            <div className="mt-1 truncate text-xs tx-muted">{v.skills || 'General response'}</div>
                           </div>
-                          <div>
-                            {v.isAvailable ? (
-                              <span className="ha-pill pill-green inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-medium whitespace-nowrap">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 mr-1.5" />
-                                Standby
-                              </span>
-                            ) : (
-                              <span className="ha-pill pill-amber inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-medium whitespace-nowrap">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 mr-1.5" />
-                                Deployed
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                          {v.isAvailable ? (
+                            <span className="ha-pill pill-green inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                              <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+                              Standby
+                            </span>
+                          ) : (
+                            <span className="ha-pill pill-amber inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                              Deployed
+                            </span>
+                          )}
+                        </button>
                       ))
                     )}
                   </div>
-                </div>
+                </section>
               </div>
             )}
 
+            {/* Volunteer Registry & Roster Table */}
             {!isLoading && !errorMessage && (
-              <div className="ha-card overflow-hidden rounded-2xl">
-                <div className="flex flex-col items-start justify-between gap-3 ha-bb px-6 py-5 sm:flex-row sm:items-center bg-[var(--surface-2)]">
+              <section className="ha-card overflow-hidden rounded-3xl">
+                <div className="ha-bb flex flex-wrap items-center justify-between gap-3 px-6 py-4">
                   <div>
-                    <h2 className="text-[15px] font-semibold tx-head">Volunteer Registry & Roster</h2>
-                    <p className="mt-0.5 text-xs tx-muted">
+                    <h2 className="tx-head text-[15px] font-semibold">Volunteer registry &amp; roster</h2>
+                    <p className="tx-muted mt-0.5 text-xs">
                       Showing {totalVolunteers} authorized operational field personnel
                     </p>
                   </div>
+                  <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                    {totalVolunteers} {totalVolunteers === 1 ? 'volunteer' : 'volunteers'}
+                  </span>
                 </div>
 
                 <div className="ops-scroll overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="ha-bb ha-thead">
+                  <table className="w-full min-w-[960px] text-left text-sm">
+                    <thead className="ha-thead">
                       <tr>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted">Volunteer Name & Contact</th>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted">Specialized Skills</th>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted">Verification</th>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted">Deployment Status</th>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted">Indicative Coordinates</th>
-                        <th className="px-6 py-4 text-xs font-medium tx-muted text-right">Actions</th>
+                        <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Volunteer &amp; Contact</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Specialized Skills</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Verification</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Deployment Status</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Coordinates</th>
+                        <th className="tx-muted px-6 py-3 text-right text-[11px] font-medium uppercase tracking-wider">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="ha-divide">
                       {volunteers.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-6 py-10 text-center text-sm tx-faint">
+                          <td colSpan={6} className="tx-muted px-6 py-10 text-center text-sm">
                             No volunteers currently registered.
                           </td>
                         </tr>
                       ) : (
                         volunteers.map((volunteer) => (
-                          <tr key={volunteer.id} className="ha-row transition-colors group">
+                          <tr key={volunteer.id} className="ha-row group transition-colors duration-150">
                             <td className="px-6 py-4">
-                              <p className="text-sm font-semibold tx-head group-hover:text-[var(--primary)] transition-colors">{volunteer.fullName}</p>
-                              <p className="text-xs tx-muted mt-1">
-                                {volunteer.contactNumber}
+                              <p className="tx-head text-sm font-medium transition-colors group-hover:text-[var(--primary)]">
+                                {volunteer.fullName}
+                              </p>
+                              <p className="mt-1 text-xs tx-muted">
+                                {volunteer.contactNumber ? (
+                                  <a href={`tel:${volunteer.contactNumber}`} className="ha-link font-medium">
+                                    {volunteer.contactNumber}
+                                  </a>
+                                ) : (
+                                  'No contact'
+                                )}
                               </p>
                             </td>
 
-                            <td className="px-6 py-4">
-                              <div className="flex flex-wrap gap-1.5 max-w-[280px]">
-                                {volunteer.skills.split(',').map((skill, index) => (
-                                  <span
-                                    key={index}
-                                    className="inline-flex items-center rounded-md ha-card px-2.5 py-1 text-[11px] font-medium tx-body"
-                                  >
-                                    {skill.trim()}
-                                  </span>
-                                ))}
+                            <td className="px-5 py-4">
+                              <div className="flex max-w-[260px] flex-wrap gap-1.5">
+                                {volunteer.skills
+                                  ? volunteer.skills.split(',').map((skill, index) => (
+                                      <span
+                                        key={`${skill}-${index}`}
+                                        className="ha-pill pill-slate inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                                      >
+                                        {skill.trim()}
+                                      </span>
+                                    ))
+                                  : <span className="tx-faint text-xs">Not listed</span>}
                               </div>
                             </td>
 
-                            <td className="px-6 py-4">
-                              <span className={`ha-pill inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${volunteer.isVerified ? 'pill-green' : 'pill-amber'}`}>
+                            <td className="px-5 py-4">
+                              <span className={`ha-pill inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium ${volunteer.isVerified ? 'pill-teal' : 'pill-amber'}`}>
+                                <span className="h-1.5 w-1.5 rounded-full bg-current" />
                                 {volunteer.isVerified ? 'Verified' : 'Pending Verification'}
                               </span>
                             </td>
 
-                            <td className="px-6 py-4">
+                            <td className="px-5 py-4">
                               {volunteer.isAvailable ? (
-                                <span className="ha-pill pill-green inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2" />
+                                <span className="ha-pill pill-green inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
                                   Standby (Available)
                                 </span>
                               ) : (
-                                <span className="ha-pill pill-amber inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-2" />
+                                <span className="ha-pill pill-amber inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                                   Active (Deployed)
                                 </span>
                               )}
                             </td>
 
-                            <td className="px-6 py-4">
-                              <div className="text-sm font-medium tx-strong">
+                            <td className="px-5 py-4">
+                              <div className="tx-strong text-xs font-medium">
                                 {volunteer.isAvailable ? 'Unassigned' : 'Theater En Route'}
                               </div>
-                              <div className="text-xs tx-muted mt-1">
+                              <div className="mt-1 font-mono text-[11px] tx-muted">
                                 {volunteer.latitude.toFixed(4)}, {volunteer.longitude.toFixed(4)}
                               </div>
                             </td>
 
                             <td className="px-6 py-4 text-right">
-                              <div className="inline-flex flex-col items-end gap-2">
+                              <div className="flex flex-wrap justify-end gap-1.5">
                                 <button
                                   type="button"
                                   disabled={isVerifyingId === volunteer.id}
                                   onClick={() => void handleToggleVerification(volunteer)}
-                                  className="text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                                  className={`whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${
+                                    volunteer.isVerified ? 'btn-amber' : 'btn-teal'
+                                  }`}
                                 >
                                   {isVerifyingId === volunteer.id
                                     ? 'Updating...'
@@ -590,17 +551,16 @@ export default function VolunteerDashboard() {
                                 <button
                                   type="button"
                                   onClick={() => handleViewDetails(volunteer)}
-                                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
+                                  className="btn-ghost whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
                                 >
-                                  <span>Details</span>
-                                  <span aria-hidden="true">&rarr;</span>
+                                  Details
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleViewActivityHistory(volunteer)}
-                                  className="text-xs font-medium text-[var(--primary)] transition-colors hover:text-[var(--primary-hover)]"
+                                  className="ha-pill pill-teal whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition hover:brightness-110"
                                 >
-                                  View Activity History
+                                  Activity History
                                 </button>
                               </div>
                             </td>
@@ -610,44 +570,58 @@ export default function VolunteerDashboard() {
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </section>
             )}
-
           </div>
         </div>
+
+        {/* Volunteer Details Modal */}
         {selectedVolunteer && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/65 p-6 backdrop-blur-sm">
             <div
               role="dialog"
               aria-modal="true"
               aria-labelledby="volunteer-details-heading"
-              className="ha-card w-full max-w-lg rounded-2xl p-6 shadow-2xl"
+              className="ha-card w-full max-w-lg rounded-3xl p-6 shadow-2xl"
             >
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider tx-muted">Volunteer profile</p>
-                <h2 id="volunteer-details-heading" className="mt-1 text-lg font-semibold tx-head">
-                  {selectedVolunteer.fullName}
-                </h2>
-              </div>
-              <dl className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="ha-bb flex items-start justify-between gap-4 pb-4">
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Contact</dt>
-                  <dd className="mt-1.5 text-sm tx-head">{selectedVolunteer.contactNumber || 'Not provided'}</dd>
+                  <p className="fg-teal text-xs font-medium uppercase tracking-wider">Volunteer profile</p>
+                  <h2 id="volunteer-details-heading" className="mt-1 text-lg font-semibold tx-head">
+                    {selectedVolunteer.fullName}
+                  </h2>
+                </div>
+                <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${selectedVolunteer.isVerified ? 'pill-teal' : 'pill-amber'}`}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  {selectedVolunteer.isVerified ? 'Verified' : 'Pending'}
+                </span>
+              </div>
+
+              <dl className="ha-subcard mt-5 grid grid-cols-1 gap-4 rounded-2xl p-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Contact</dt>
+                  <dd className="mt-1 text-sm font-medium tx-head">{selectedVolunteer.contactNumber || 'Not provided'}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Deployment status</dt>
-                  <dd className="mt-1.5 text-sm tx-head">
+                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Deployment status</dt>
+                  <dd className="mt-1 text-sm font-medium tx-head">
                     {selectedVolunteer.isAvailable ? 'Standby (Available)' : 'Active (Deployed)'}
                   </dd>
                 </div>
+                {selectedVolunteer.certifications && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Certifications</dt>
+                    <dd className="mt-1 text-sm tx-body">{selectedVolunteer.certifications}</dd>
+                  </div>
+                )}
                 <div className="sm:col-span-2">
-                  <dt className="text-xs font-medium uppercase tracking-wider tx-muted">Specialized skills</dt>
+                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Specialized skills</dt>
                   <dd className="mt-2 flex flex-wrap gap-1.5">
                     {selectedVolunteer.skills
                       ? selectedVolunteer.skills.split(',').map((skill, index) => (
                           <span
                             key={`${skill}-${index}`}
-                            className="inline-flex items-center rounded-md ha-card px-2.5 py-1 text-[11px] font-medium tx-body"
+                            className="ha-pill pill-slate inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                           >
                             {skill.trim()}
                           </span>
@@ -656,11 +630,23 @@ export default function VolunteerDashboard() {
                   </dd>
                 </div>
               </dl>
-              <div className="mt-6 flex justify-end">
+
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedVolunteer;
+                    setSelectedVolunteer(null);
+                    void handleViewActivityHistory(target);
+                  }}
+                  className="ha-pill pill-teal rounded-full px-4 py-2 text-xs font-medium transition hover:brightness-110"
+                >
+                  View Activity History
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedVolunteer(null)}
-                  className="btn-ghost rounded-lg px-4 py-2 text-xs font-medium"
+                  className="btn-ghost rounded-full px-4 py-2 text-xs font-medium"
                 >
                   Close
                 </button>
@@ -668,17 +654,19 @@ export default function VolunteerDashboard() {
             </div>
           </div>
         )}
+
+        {/* Volunteer Activity Slide-over Drawer */}
         {activityVolunteer && (
-          <div className="fixed inset-0 z-[1050] flex justify-end bg-black/60 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[1050] flex justify-end bg-slate-950/65 backdrop-blur-sm">
             <aside
               role="dialog"
               aria-modal="true"
               aria-labelledby="volunteer-activity-heading"
-              className="ha-card flex h-full w-full max-w-xl flex-col shadow-2xl"
+              className="ha-card flex h-full w-full max-w-xl flex-col rounded-l-3xl shadow-2xl"
             >
-              <header className="flex items-start justify-between gap-4 border-b border-[var(--line)] p-6">
+              <header className="ha-bb flex items-start justify-between gap-4 p-6">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider tx-muted">Volunteer activity</p>
+                  <p className="fg-teal text-xs font-medium uppercase tracking-wider">Volunteer activity</p>
                   <h2 id="volunteer-activity-heading" className="mt-1 text-lg font-semibold tx-head">
                     {activityVolunteer.fullName}
                   </h2>
@@ -686,36 +674,39 @@ export default function VolunteerDashboard() {
                 <button
                   type="button"
                   onClick={() => setActivityVolunteer(null)}
-                  className="btn-ghost rounded-lg px-3 py-2 text-xs font-medium"
+                  className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium"
                 >
                   Close
                 </button>
               </header>
+
               <div className="ops-scroll flex-1 space-y-5 overflow-y-auto p-6">
                 {isLoadingActivity && <p role="status" className="text-sm tx-muted">Loading activity history...</p>}
-                {activityError && <p role="alert" className="text-sm text-red-500">{activityError}</p>}
+                {activityError && <p role="alert" className="fg-red text-sm">{activityError}</p>}
                 {volunteerActivity && (
                   <>
-                    <div className="grid grid-cols-2 gap-3">
-                      <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
-                        <p className="text-xs font-medium uppercase tracking-wide tx-muted">Missions completed</p>
-                        <p className="mt-2 text-2xl font-semibold tx-head">{volunteerActivity.totalMissionsCompleted}</p>
+                    <div className="grid grid-cols-2 gap-3.5">
+                      <article className="ha-subcard rounded-2xl p-4">
+                        <p className="text-[11px] font-medium uppercase tracking-wider tx-muted">Missions completed</p>
+                        <p className="mt-2 text-2xl font-semibold tabular-nums tx-head">
+                          {volunteerActivity.totalMissionsCompleted}
+                        </p>
                       </article>
-                      <article className="ha-card rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
-                        <p className="text-xs font-medium uppercase tracking-wide tx-muted">Hours logged</p>
-                        <p className="mt-2 text-2xl font-semibold tx-head">
+                      <article className="ha-subcard rounded-2xl p-4">
+                        <p className="text-[11px] font-medium uppercase tracking-wider tx-muted">Hours logged</p>
+                        <p className="mt-2 text-2xl font-semibold tabular-nums tx-head">
                           {Number(volunteerActivity.totalHoursLogged).toFixed(1)}
                         </p>
                       </article>
                     </div>
                     {volunteerActivity.completedMissions.length === 0 ? (
-                      <p className="rounded-xl border border-[var(--line)] p-5 text-sm tx-muted">
+                      <p className="ha-subcard rounded-2xl p-5 text-sm tx-muted">
                         No completed missions recorded.
                       </p>
                     ) : (
                       <ol className="space-y-3">
                         {volunteerActivity.completedMissions.map((mission) => (
-                          <li key={mission.id} className="ha-card rounded-xl border border-[var(--line)] p-4">
+                          <li key={mission.id} className="ha-subcard rounded-2xl p-4">
                             <div className="flex items-start justify-between gap-3">
                               <div>
                                 <h3 className="text-sm font-semibold tx-head">{mission.title}</h3>
@@ -723,7 +714,7 @@ export default function VolunteerDashboard() {
                                   {new Date(mission.completedAt).toLocaleString()}
                                 </p>
                               </div>
-                              <span className="ha-pill pill-green shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
+                              <span className="ha-pill pill-teal shrink-0 rounded-full px-2.5 py-1 text-xs font-medium">
                                 {(mission.hoursLogged ?? 0).toFixed(1)} hours
                               </span>
                             </div>

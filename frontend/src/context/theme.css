@@ -1,92 +1,116 @@
 /* ==========================================================================
    Human Aid: shared theme tokens (light + dark)
-   Unified obsidian-slate & luminous teal glassmorphism matching Login/Register.
+   Smooth glassmorphism with obsidian-teal brand identity & low-glare light mode.
    ========================================================================== */
 
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --page: #f3f7f7;
+  /* Low-glare cool slate-mist canvas so cards float cleanly without harsh borders */
+  --page: #dce6e8;
   --page-bg:
-    radial-gradient(ellipse 70% 50% at 10% 0%, rgba(20, 184, 166, 0.08), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 92% 10%, rgba(6, 182, 212, 0.06), transparent 60%),
-    #f3f7f7;
-  --header-bg: rgba(243, 247, 247, 0.82);
-  --surface: rgba(255, 255, 255, 0.92);
-  --surface-2: #f1f6f6;
-  --tab-track: #e6efef;
-  --line: rgba(203, 213, 225, 0.85);
-  --line-soft: #e9f0f0;
-  --line-btn: #cbd5e1;
-  --hover: rgba(20, 184, 166, 0.05);
-  --shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-  --scroll: #cbd5e1;
+    radial-gradient(ellipse 65% 48% at 14% 0%, rgba(20, 184, 166, 0.11), transparent 62%),
+    radial-gradient(ellipse 55% 42% at 92% 8%, rgba(6, 182, 212, 0.08), transparent 60%),
+    linear-gradient(180deg, #e2ecee 0%, #d6e2e5 100%);
+  --header-bg: rgba(226, 236, 238, 0.78);
+  --surface: rgba(246, 250, 250, 0.90);
+  --surface-card: linear-gradient(180deg, rgba(250, 253, 253, 0.94) 0%, rgba(242, 248, 248, 0.88) 100%);
+  --surface-sub: rgba(255, 255, 255, 0.62);
+  --surface-sub-hover: rgba(255, 255, 255, 0.88);
+  --surface-2: rgba(220, 232, 235, 0.52);
+  --tab-track: rgba(212, 226, 230, 0.78);
+  --line: rgba(15, 23, 42, 0.075);
+  --line-soft: rgba(15, 23, 42, 0.055);
+  --line-btn: rgba(15, 23, 42, 0.12);
+  --hover: rgba(13, 148, 136, 0.055);
+  --shadow:
+    0 12px 30px -16px rgba(15, 23, 42, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-hover:
+    0 18px 36px -16px rgba(15, 23, 42, 0.22),
+    0 4px 12px rgba(13, 148, 136, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --scroll: rgba(100, 116, 139, 0.32);
 
   --tx-head: #0f172a;
-  --tx-strong: #334155;
-  --tx-body: #475569;
-  --tx-muted: #64748b;
-  --tx-faint: #94a3b8;
+  --tx-strong: #1e293b;
+  --tx-body: #334155;
+  --tx-muted: #526378;
+  --tx-faint: #8091a5;
 
   --primary: #0d9488;
   --primary-hover: #0f766e;
   --primary-gradient: linear-gradient(90deg, #0d9488, #14b8a6);
-  --primary-gradient-hover: linear-gradient(90deg, #14b8a6, #2dd4bf);
-  --primary-soft: rgba(13, 148, 136, 0.11);
-  --primary-glow: 0 6px 18px rgba(13, 148, 136, 0.22);
-  --link: #0d9488;
-  --link-hover: #0f766e;
+  --primary-gradient-hover: linear-gradient(90deg, #0f766e, #0d9488);
+  --primary-soft: rgba(13, 148, 136, 0.12);
+  --primary-glow: 0 6px 18px rgba(13, 148, 136, 0.24);
+  --link: #0f766e;
+  --link-hover: #0d9488;
 
-  --attn-bg: linear-gradient(135deg, rgba(255, 247, 237, 0.9), rgba(255, 255, 255, 0.85));
-  --attn-line: rgba(251, 146, 60, 0.4);
+  --attn-bg: linear-gradient(135deg, rgba(255, 243, 228, 0.86) 0%, rgba(246, 250, 250, 0.90) 65%);
+  --attn-line: rgba(234, 88, 12, 0.18);
+  --attn-calm-bg: linear-gradient(135deg, rgba(204, 251, 241, 0.45) 0%, rgba(246, 250, 250, 0.90) 65%);
+  --attn-calm-line: rgba(13, 148, 136, 0.18);
 
-  --tile-red-bg: #fef2f2;          --tile-red-fg: #ef4444;
-  --tile-orange-bg: #fff7ed;       --tile-orange-fg: #f97316;
-  --tile-amber-bg: #fffbeb;        --tile-amber-fg: #d97706;
-  --tile-violet-bg: #f5f3ff;       --tile-violet-fg: #8b5cf6;
-  --tile-blue-bg: #eff6ff;         --tile-blue-fg: #2563eb;
-  --tile-teal-bg: #f0fdfa;         --tile-teal-fg: #0d9488;
-  --tile-green-bg: #ecfdf5;        --tile-green-fg: #059669;
-  --tile-orange-strong-bg: #ffedd5; --tile-orange-strong-fg: #ea580c;
+  --tile-red-bg: rgba(239, 68, 68, 0.11);          --tile-red-fg: #dc2626;
+  --tile-orange-bg: rgba(249, 115, 22, 0.12);      --tile-orange-fg: #ea580c;
+  --tile-amber-bg: rgba(245, 158, 11, 0.13);       --tile-amber-fg: #b45309;
+  --tile-violet-bg: rgba(139, 92, 246, 0.11);      --tile-violet-fg: #7c3aed;
+  --tile-blue-bg: rgba(37, 99, 235, 0.11);         --tile-blue-fg: #2563eb;
+  --tile-teal-bg: rgba(13, 148, 136, 0.12);        --tile-teal-fg: #0f766e;
+  --tile-green-bg: rgba(16, 185, 129, 0.12);       --tile-green-fg: #047857;
+  --tile-orange-strong-bg: rgba(249, 115, 22, 0.16); --tile-orange-strong-fg: #c2410c;
 
-  --pill-red-bg: #fef2f2;    --pill-red-fg: #dc2626;    --pill-red-ring: #fecaca;
-  --pill-amber-bg: #fffbeb;  --pill-amber-fg: #b45309;  --pill-amber-ring: #fde68a;
-  --pill-green-bg: #ecfdf5;  --pill-green-fg: #047857;  --pill-green-ring: #a7f3d0;
-  --pill-teal-bg: #f0fdfa;   --pill-teal-fg: #0f766e;   --pill-teal-ring: #99f6e4;
-  --pill-blue-bg: #eff6ff;   --pill-blue-fg: #1d4ed8;   --pill-blue-ring: #bfdbfe;
-  --pill-violet-bg: #f5f3ff; --pill-violet-fg: #6d28d9; --pill-violet-ring: #ddd6fe;
-  --pill-cyan-bg: #ecfeff;   --pill-cyan-fg: #0e7490;   --pill-cyan-ring: #a5f3fc;
-  --pill-orange-bg: #fff7ed; --pill-orange-fg: #c2410c; --pill-orange-ring: #fed7aa;
-  --pill-slate-bg: #f1f5f9;  --pill-slate-fg: #475569;  --pill-slate-ring: #cbd5e1;
+  --pill-red-bg: rgba(239, 68, 68, 0.1);     --pill-red-fg: #b91c1c;    --pill-red-ring: rgba(239, 68, 68, 0.22);
+  --pill-amber-bg: rgba(245, 158, 11, 0.12); --pill-amber-fg: #92400e;  --pill-amber-ring: rgba(245, 158, 11, 0.26);
+  --pill-green-bg: rgba(16, 185, 129, 0.11); --pill-green-fg: #047857;  --pill-green-ring: rgba(16, 185, 129, 0.25);
+  --pill-teal-bg: rgba(13, 148, 136, 0.12);  --pill-teal-fg: #0f766e;   --pill-teal-ring: rgba(13, 148, 136, 0.26);
+  --pill-blue-bg: rgba(37, 99, 235, 0.1);    --pill-blue-fg: #1d4ed8;   --pill-blue-ring: rgba(37, 99, 235, 0.22);
+  --pill-violet-bg: rgba(139, 92, 246, 0.1); --pill-violet-fg: #6d28d9; --pill-violet-ring: rgba(139, 92, 246, 0.22);
+  --pill-cyan-bg: rgba(6, 182, 212, 0.11);   --pill-cyan-fg: #0e7490;   --pill-cyan-ring: rgba(6, 182, 212, 0.24);
+  --pill-orange-bg: rgba(249, 115, 22, 0.11); --pill-orange-fg: #c2410c; --pill-orange-ring: rgba(249, 115, 22, 0.24);
+  --pill-slate-bg: rgba(100, 116, 139, 0.1); --pill-slate-fg: #334155;  --pill-slate-ring: rgba(100, 116, 139, 0.22);
 
-  --fg-red: #dc2626; --fg-amber: #d97706; --fg-slate: #64748b;
-  --fg-blue: #2563eb; --fg-teal: #0d9488; --fg-orange: #ea580c; --fg-green: #059669;
+  --fg-red: #dc2626; --fg-amber: #b45309; --fg-slate: #526378;
+  --fg-blue: #2563eb; --fg-teal: #0f766e; --fg-orange: #c2410c; --fg-green: #047857;
 
-  --btn-red-bg: #fef2f2;   --btn-red-fg: #dc2626;  --btn-red-hover: #fee2e2;
-  --btn-orange: #f97316;   --btn-orange-hover: #ea580c;
-  --btn-amber: #f59e0b;    --btn-amber-hover: #d97706;
-  --badge-orange: #f97316;
+  /* Harmonized soft glass pill buttons */
+  --btn-red-bg: rgba(239, 68, 68, 0.11);     --btn-red-fg: #b91c1c;    --btn-red-ring: rgba(239, 68, 68, 0.24);     --btn-red-hover: rgba(239, 68, 68, 0.18);
+  --btn-orange: rgba(249, 115, 22, 0.12);    --btn-orange-fg: #c2410c; --btn-orange-ring: rgba(249, 115, 22, 0.26); --btn-orange-hover: rgba(249, 115, 22, 0.20);
+  --btn-amber: rgba(245, 158, 11, 0.13);     --btn-amber-fg: #92400e;  --btn-amber-ring: rgba(245, 158, 11, 0.28);  --btn-amber-hover: rgba(245, 158, 11, 0.22);
+  --badge-orange: #ea580c;
 
-  --sb-bg: linear-gradient(180deg, #ffffff 0%, #f4fbfa 100%);
-  --sb-border: rgba(203, 213, 225, 0.85);
-  --sb-logo-bg: rgba(20, 184, 166, 0.12);
-  --sb-logo-border: rgba(20, 184, 166, 0.35);
-  --sb-logo-fg: #0d9488;
-  --sb-link-hover-bg: rgba(13, 148, 136, 0.06);
-  --sb-active-bg: rgba(13, 148, 136, 0.12);
-  --sb-active-border: rgba(13, 148, 136, 0.25);
-  --sb-active-fg: #0f766e;
-  --sb-active-icon: #0d9488;
-  --sb-icon: #64748b;
-  --sb-dot: #14b8a6;
-  --sb-card-bg: linear-gradient(135deg, rgba(20, 184, 166, 0.08), rgba(255, 255, 255, 0.9));
-  --sb-card-border: rgba(20, 184, 166, 0.22);
-  --sb-arc: rgba(13, 148, 136, 0.1);
+  /* Signature obsidian-teal sidebar kept in Light Mode to anchor contrast & echo Login */
+  --sb-bg: linear-gradient(165deg, #0f1b2d 0%, #072c2e 48%, #040c18 100%);
+  --sb-border: rgba(45, 212, 191, 0.14);
+  --sb-logo-bg: rgba(20, 184, 166, 0.16);
+  --sb-logo-border: rgba(45, 212, 191, 0.32);
+  --sb-logo-fg: #5eead4;
+  --sb-link-hover-bg: rgba(20, 184, 166, 0.09);
+  --sb-active-bg: linear-gradient(90deg, rgba(20, 184, 166, 0.24), rgba(20, 184, 166, 0.08));
+  --sb-active-border: rgba(45, 212, 191, 0.34);
+  --sb-active-fg: #f0fdfa;
+  --sb-active-icon: #2dd4bf;
+  --sb-icon: #7a8fa6;
+  --sb-dot: #2dd4bf;
+  --sb-card-bg: linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(2, 6, 23, 0.55));
+  --sb-card-border: rgba(45, 212, 191, 0.22);
+  --sb-arc: rgba(45, 212, 191, 0.18);
 
   --pin-stroke: #ffffff;
-  --map-bg: #eef1f5;
-  --popup-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  --map-bg: #d9e5e8;
+  --popup-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+/* Keep sidebar typography crisp against the dark obsidian-teal panel in Light Mode */
+:root[data-theme="light"] .ha-sb {
+  --tx-head: #f1f5f9;
+  --tx-strong: #e2e8f0;
+  --tx-body: #cbd5e1;
+  --tx-muted: #94a3b8;
+  --tx-faint: #64748b;
 }
 
 :root[data-theme="dark"] {
@@ -100,16 +124,27 @@
     radial-gradient(ellipse 44% 40% at 86% 96%, rgba(45, 212, 191, 0.13), transparent 70%),
     radial-gradient(ellipse at top, #0f172a 0%, #020617 58%, #020617 100%);
 
-  --header-bg: rgba(2, 6, 23, 0.68);
-  --surface: rgba(15, 23, 42, 0.64);
-  --surface-2: rgba(2, 6, 23, 0.52);
-  --tab-track: rgba(2, 6, 23, 0.65);
-  --line: rgba(51, 65, 85, 0.58);
-  --line-soft: rgba(51, 65, 85, 0.36);
-  --line-btn: rgba(71, 85, 105, 0.65);
+  --header-bg: rgba(2, 6, 23, 0.64);
+  --surface: rgba(15, 23, 42, 0.66);
+  --surface-card: linear-gradient(180deg, rgba(20, 31, 52, 0.72) 0%, rgba(11, 18, 33, 0.64) 100%);
+  --surface-sub: rgba(2, 6, 23, 0.38);
+  --surface-sub-hover: rgba(15, 23, 42, 0.62);
+  --surface-2: rgba(2, 6, 23, 0.44);
+  --tab-track: rgba(2, 6, 23, 0.56);
+
+  /* Ultra-soft hairlines instead of heavy boxy outlines */
+  --line: rgba(148, 163, 184, 0.11);
+  --line-soft: rgba(148, 163, 184, 0.065);
+  --line-btn: rgba(148, 163, 184, 0.16);
   --hover: rgba(20, 184, 166, 0.055);
-  --shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --scroll: rgba(45, 212, 191, 0.24);
+  --shadow:
+    0 18px 40px -22px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --shadow-hover:
+    0 22px 44px -20px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(45, 212, 191, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --scroll: rgba(45, 212, 191, 0.22);
 
   --tx-head: #f1f5f9;
   --tx-strong: #e2e8f0;
@@ -117,7 +152,6 @@
   --tx-muted: #94a3b8;
   --tx-faint: #64748b;
 
-  /* Login/Register signature teal accent */
   --primary: #14b8a6;
   --primary-hover: #2dd4bf;
   --primary-gradient: linear-gradient(90deg, #0d9488, #14b8a6);
@@ -127,8 +161,10 @@
   --link: #2dd4bf;
   --link-hover: #5eead4;
 
-  --attn-bg: linear-gradient(135deg, rgba(251, 146, 60, 0.09) 0%, rgba(15, 23, 42, 0.72) 55%, rgba(15, 23, 42, 0.62) 100%);
-  --attn-line: rgba(251, 146, 60, 0.24);
+  --attn-bg: linear-gradient(135deg, rgba(251, 146, 60, 0.08) 0%, rgba(15, 23, 42, 0.68) 55%, rgba(11, 18, 33, 0.62) 100%);
+  --attn-line: rgba(251, 146, 60, 0.18);
+  --attn-calm-bg: linear-gradient(135deg, rgba(20, 184, 166, 0.09) 0%, rgba(15, 23, 42, 0.68) 55%, rgba(11, 18, 33, 0.62) 100%);
+  --attn-calm-line: rgba(45, 212, 191, 0.18);
 
   --tile-red-bg: rgba(248, 113, 113, 0.13);       --tile-red-fg: #f87171;
   --tile-orange-bg: rgba(251, 146, 60, 0.13);     --tile-orange-fg: #fb923c;
@@ -139,39 +175,39 @@
   --tile-green-bg: rgba(52, 211, 153, 0.13);      --tile-green-fg: #34d399;
   --tile-orange-strong-bg: rgba(251, 146, 60, 0.18); --tile-orange-strong-fg: #fb923c;
 
-  --pill-red-bg: rgba(248, 113, 113, 0.12);   --pill-red-fg: #fca5a5;   --pill-red-ring: rgba(248, 113, 113, 0.28);
-  --pill-amber-bg: rgba(251, 191, 36, 0.12);  --pill-amber-fg: #fcd34d; --pill-amber-ring: rgba(251, 191, 36, 0.28);
-  --pill-green-bg: rgba(52, 211, 153, 0.12);  --pill-green-fg: #6ee7b7; --pill-green-ring: rgba(52, 211, 153, 0.28);
-  --pill-teal-bg: rgba(20, 184, 166, 0.15);   --pill-teal-fg: #5eead4;  --pill-teal-ring: rgba(45, 212, 191, 0.32);
-  --pill-blue-bg: rgba(56, 189, 248, 0.13);   --pill-blue-fg: #7dd3fc;  --pill-blue-ring: rgba(56, 189, 248, 0.28);
-  --pill-violet-bg: rgba(167, 139, 250, 0.14); --pill-violet-fg: #c4b5fd; --pill-violet-ring: rgba(167, 139, 250, 0.28);
-  --pill-cyan-bg: rgba(34, 211, 238, 0.12);   --pill-cyan-fg: #67e8f9;  --pill-cyan-ring: rgba(34, 211, 238, 0.28);
-  --pill-orange-bg: rgba(251, 146, 60, 0.12); --pill-orange-fg: #fdba74; --pill-orange-ring: rgba(251, 146, 60, 0.28);
-  --pill-slate-bg: rgba(148, 163, 184, 0.12); --pill-slate-fg: #cbd5e1; --pill-slate-ring: rgba(148, 163, 184, 0.28);
+  --pill-red-bg: rgba(248, 113, 113, 0.12);   --pill-red-fg: #fca5a5;   --pill-red-ring: rgba(248, 113, 113, 0.24);
+  --pill-amber-bg: rgba(251, 191, 36, 0.12);  --pill-amber-fg: #fcd34d; --pill-amber-ring: rgba(251, 191, 36, 0.24);
+  --pill-green-bg: rgba(52, 211, 153, 0.12);  --pill-green-fg: #6ee7b7; --pill-green-ring: rgba(52, 211, 153, 0.24);
+  --pill-teal-bg: rgba(20, 184, 166, 0.15);   --pill-teal-fg: #5eead4;  --pill-teal-ring: rgba(45, 212, 191, 0.28);
+  --pill-blue-bg: rgba(56, 189, 248, 0.13);   --pill-blue-fg: #7dd3fc;  --pill-blue-ring: rgba(56, 189, 248, 0.24);
+  --pill-violet-bg: rgba(167, 139, 250, 0.14); --pill-violet-fg: #c4b5fd; --pill-violet-ring: rgba(167, 139, 250, 0.24);
+  --pill-cyan-bg: rgba(34, 211, 238, 0.12);   --pill-cyan-fg: #67e8f9;  --pill-cyan-ring: rgba(34, 211, 238, 0.24);
+  --pill-orange-bg: rgba(251, 146, 60, 0.12); --pill-orange-fg: #fdba74; --pill-orange-ring: rgba(251, 146, 60, 0.24);
+  --pill-slate-bg: rgba(148, 163, 184, 0.12); --pill-slate-fg: #cbd5e1; --pill-slate-ring: rgba(148, 163, 184, 0.24);
 
   --fg-red: #fca5a5; --fg-amber: #fbbf24; --fg-slate: #94a3b8;
   --fg-blue: #38bdf8; --fg-teal: #2dd4bf; --fg-orange: #fdba74; --fg-green: #6ee7b7;
 
-  --btn-red-bg: rgba(248, 113, 113, 0.15); --btn-red-fg: #fca5a5; --btn-red-hover: rgba(248, 113, 113, 0.24);
-  --btn-orange: #ea580c;  --btn-orange-hover: #f97316;
-  --btn-amber: #d97706;   --btn-amber-hover: #f59e0b;
+  /* Harmonized luminous translucent glass pill buttons */
+  --btn-red-bg: rgba(248, 113, 113, 0.14);   --btn-red-fg: #fecaca;    --btn-red-ring: rgba(248, 113, 113, 0.28);    --btn-red-hover: rgba(248, 113, 113, 0.24);
+  --btn-orange: rgba(251, 146, 60, 0.15);    --btn-orange-fg: #fed7aa; --btn-orange-ring: rgba(251, 146, 60, 0.30);  --btn-orange-hover: rgba(251, 146, 60, 0.26);
+  --btn-amber: rgba(251, 191, 36, 0.14);     --btn-amber-fg: #fde68a;  --btn-amber-ring: rgba(251, 191, 36, 0.28);   --btn-amber-hover: rgba(251, 191, 36, 0.24);
   --badge-orange: #ea580c;
 
-  /* Matches Login/Register left brand panel gradient */
   --sb-bg: linear-gradient(165deg, rgba(15, 23, 42, 0.94) 0%, rgba(4, 47, 46, 0.62) 48%, rgba(2, 6, 23, 0.96) 100%);
-  --sb-border: rgba(45, 212, 191, 0.14);
+  --sb-border: rgba(45, 212, 191, 0.12);
   --sb-logo-bg: rgba(20, 184, 166, 0.15);
   --sb-logo-border: rgba(45, 212, 191, 0.3);
   --sb-logo-fg: #5eead4;
   --sb-link-hover-bg: rgba(20, 184, 166, 0.08);
   --sb-active-bg: linear-gradient(90deg, rgba(20, 184, 166, 0.22), rgba(20, 184, 166, 0.07));
-  --sb-active-border: rgba(45, 212, 191, 0.32);
+  --sb-active-border: rgba(45, 212, 191, 0.3);
   --sb-active-fg: #f0fdfa;
   --sb-active-icon: #2dd4bf;
   --sb-icon: #64748b;
   --sb-dot: #2dd4bf;
   --sb-card-bg: linear-gradient(135deg, rgba(20, 184, 166, 0.13), rgba(2, 6, 23, 0.68));
-  --sb-card-border: rgba(45, 212, 191, 0.22);
+  --sb-card-border: rgba(45, 212, 191, 0.2);
   --sb-arc: rgba(45, 212, 191, 0.18);
 
   --pin-stroke: #dbe3f0;
@@ -197,18 +233,50 @@
   -webkit-backdrop-filter: blur(20px);
 }
 .ha-card {
-  background: var(--surface);
+  background: var(--surface-card);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.ha-card-lift {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease,
+    background 220ms ease;
+}
+.ha-card-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+  border-color: rgba(45, 212, 191, 0.24);
+}
+.ha-subcard {
+  background: var(--surface-sub);
+  border: 1px solid var(--line-soft);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 200ms ease,
+    border-color 200ms ease;
+}
+.ha-subcard:hover {
+  transform: translateY(-1px);
+  background: var(--surface-sub-hover);
+  border-color: var(--line);
 }
 .ha-attn {
   background: var(--attn-bg);
   border: 1px solid var(--attn-line);
   box-shadow: var(--shadow);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.ha-attn-calm {
+  background: var(--attn-calm-bg);
+  border: 1px solid var(--attn-calm-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 .ha-bt { border-top: 1px solid var(--line-soft); }
 .ha-bb { border-bottom: 1px solid var(--line-soft); }
@@ -261,9 +329,7 @@
   color: #fff;
   box-shadow: var(--primary-glow);
 }
-.btn-teal:hover {
-  background: var(--primary-gradient-hover);
-}
+.btn-teal:hover { background: var(--primary-gradient-hover); }
 
 .btn-ghost {
   background: var(--surface-2);
@@ -279,21 +345,21 @@
 .btn-red {
   background: var(--btn-red-bg);
   color: var(--btn-red-fg);
-  border: 1px solid rgba(248, 113, 113, 0.25);
+  border: 1px solid var(--btn-red-ring);
 }
 .btn-red:hover { background: var(--btn-red-hover); }
 
 .btn-orange {
   background: var(--btn-orange);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(234, 88, 12, 0.25);
+  color: var(--btn-orange-fg);
+  border: 1px solid var(--btn-orange-ring);
 }
 .btn-orange:hover { background: var(--btn-orange-hover); }
 
 .btn-amber {
   background: var(--btn-amber);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(217, 119, 6, 0.25);
+  color: var(--btn-amber-fg);
+  border: 1px solid var(--btn-amber-ring);
 }
 .btn-amber:hover { background: var(--btn-amber-hover); }
 
@@ -415,11 +481,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .tactical-marker-pulse { animation: none; opacity: .45; }
-  .tactical-marker-wrap { transition: none; }
+  .tactical-marker-wrap,
+  .ha-card-lift,
+  .ha-subcard { transition: none; transform: none !important; }
 }
 .ops-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
 :root[data-theme="dark"] .ops-map .leaflet-tile-pane {
-  /* Cool obsidian-teal dark map tint matching the dashboard */
   filter: invert(1) hue-rotate(172deg) brightness(0.84) contrast(0.92) saturate(0.55);
 }
 .ops-map .leaflet-popup-content-wrapper {
@@ -445,8 +512,19 @@
   border-bottom-color: var(--line-btn);
 }
 .ops-map .leaflet-bar a:hover { background: var(--surface-2); color: var(--primary); }
-.ops-map .leaflet-control-attribution { background: var(--header-bg); color: var(--tx-muted); }
-.ops-map .leaflet-control-attribution a { color: var(--tx-body); }
+
+/* Overrides Leaflet's default white attribution strip in both dark & light modes */
+.ops-map .leaflet-container .leaflet-control-attribution {
+  background: var(--header-bg);
+  color: var(--tx-muted);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-top-left-radius: 10px;
+  padding: 2px 8px;
+}
+.ops-map .leaflet-container .leaflet-control-attribution a {
+  color: var(--link);
+}
 
 /* ---------- Scrollbars ---------- */
 .ops-scroll::-webkit-scrollbar { width: 8px; height: 8px; }

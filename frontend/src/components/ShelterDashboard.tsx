@@ -127,12 +127,75 @@ const initialFormData: ShelterFormData = {
   serviceAvailability: 'Open 24/7',
 };
 
+const inputClass =
+  'w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+const textareaClass =
+  'w-full rounded-2xl border border-[var(--line-btn)] bg-[var(--surface-2)] p-3.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
+
 const registrationMarkerIcon = L.divIcon({
   className: 'registration-location-marker',
   html: '<span></span>',
   iconSize: [24, 24],
   iconAnchor: [12, 12],
 });
+
+const shelterPluginStyles = `
+  .registration-location-marker { background: transparent; border: 0; }
+  .registration-location-marker span {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border: 3px solid var(--surface);
+    border-radius: 9999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.3), var(--popup-shadow);
+  }
+  .shelters-map .leaflet-control-geosearch form {
+    border: 1px solid var(--line-btn) !important;
+    background: var(--surface) !important;
+    border-radius: 9999px !important;
+    box-shadow: var(--shadow) !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    overflow: hidden;
+  }
+  .shelters-map .leaflet-control-geosearch form input {
+    height: 36px !important;
+    color: var(--tx-head) !important;
+    background: transparent !important;
+    font-size: 12px !important;
+    padding-left: 14px !important;
+  }
+  .shelters-map .leaflet-control-geosearch form input::placeholder {
+    color: var(--tx-faint) !important;
+  }
+  .shelters-map .leaflet-control-geosearch .results {
+    margin-top: 6px;
+    border: 1px solid var(--line) !important;
+    border-radius: 16px !important;
+    background: var(--surface) !important;
+    color: var(--tx-body) !important;
+    box-shadow: var(--popup-shadow) !important;
+    backdrop-filter: blur(16px);
+    overflow: hidden;
+  }
+  .shelters-map .leaflet-control-geosearch .results > * {
+    border-bottom: 1px solid var(--line-soft) !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+  }
+  .shelters-map .leaflet-control-geosearch .results > *:hover,
+  .shelters-map .leaflet-control-geosearch .results > *.active {
+    background: var(--hover) !important;
+    color: var(--tx-head) !important;
+  }
+  .shelters-map .leaflet-control-geosearch a.reset {
+    color: var(--tx-muted) !important;
+    background: transparent !important;
+    border: 0 !important;
+    line-height: 36px !important;
+  }
+`;
 
 export async function deleteShelter(id: number) {
   const token = localStorage.getItem('jwt');
@@ -144,7 +207,7 @@ export async function deleteShelter(id: number) {
 export default function ShelterDashboard() {
   const { userRole } = useAuth();
   const isShelterManager = userRole.toLowerCase() === 'sheltermanager';
-  
+
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -363,7 +426,6 @@ export default function ShelterDashboard() {
 
   const handleInspectShelter = useCallback((shelter: Shelter) => {
     setSelectedShelter(shelter);
-
     document
       .querySelector('.shelters-map')
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -454,7 +516,7 @@ export default function ShelterDashboard() {
       await fetchShelters();
       const response = await axiosClient.get<ShelterAllocation[]>(`/shelters/${allocationShelter.id}/allocations`);
       setAllocations(response.data);
-    } catch (error) {
+    } catch {
       setAllocationError('Unable to check out this allocation.');
     }
   };
@@ -599,28 +661,13 @@ export default function ShelterDashboard() {
 
   const getAvailabilityStatus = (shelter: Shelter) => {
     if (shelter.isFull || shelter.currentOccupancy >= shelter.totalCapacity) {
-      return {
-        label: 'Full',
-        badge: 'pill-red',
-        dot: 'bg-red-500',
-        bar: 'bg-red-500',
-      };
+      return { label: 'Full', badge: 'pill-red', dot: 'bg-red-400', bar: 'bg-red-400' };
     }
     const ratio = shelter.totalCapacity > 0 ? shelter.currentOccupancy / shelter.totalCapacity : 0;
     if (ratio >= 0.85) {
-      return {
-        label: 'Near Capacity',
-        badge: 'pill-amber',
-        dot: 'bg-amber-500',
-        bar: 'bg-amber-500',
-      };
+      return { label: 'Near Capacity', badge: 'pill-amber', dot: 'bg-amber-400', bar: 'bg-amber-400' };
     }
-    return {
-      label: 'Available',
-      badge: 'pill-green',
-      dot: 'bg-emerald-500',
-      bar: 'bg-emerald-500',
-    };
+    return { label: 'Available', badge: 'pill-green', dot: 'bg-teal-400', bar: 'bg-teal-400' };
   };
 
   if (isShelterManager) {
@@ -634,348 +681,188 @@ export default function ShelterDashboard() {
     );
   }
 
+  const kpiCards = [
+    {
+      label: 'Registered shelters',
+      value: totalShelters.toLocaleString(),
+      sub: 'Active coordination',
+      subClass: 'tx-muted',
+      valueClass: 'tx-head',
+      glow: 'bg-teal-400/15',
+    },
+    {
+      label: 'Free bed capacity',
+      value: availablePlaces.toLocaleString(),
+      sub: 'Accepting arrivals',
+      subClass: 'fg-teal',
+      valueClass: 'tx-head',
+      glow: 'bg-emerald-400/15',
+    },
+    {
+      label: 'Near capacity (≥85%)',
+      value: nearCapacityCount.toLocaleString(),
+      sub: nearCapacityCount > 0 ? 'High utilization warning' : 'Capacity healthy',
+      subClass: nearCapacityCount > 0 ? 'fg-amber' : 'tx-muted',
+      valueClass: nearCapacityCount > 0 ? 'fg-amber' : 'tx-head',
+      glow: 'bg-amber-400/15',
+    },
+    {
+      label: 'Full shelters',
+      value: fullSheltersCount.toLocaleString(),
+      sub: fullSheltersCount > 0 ? 'Redirect incoming' : 'No shelters full',
+      subClass: fullSheltersCount > 0 ? 'fg-red' : 'tx-muted',
+      valueClass: fullSheltersCount > 0 ? 'fg-red' : 'tx-head',
+      glow: 'bg-red-400/15',
+    },
+  ];
+
   return (
-    <div className="ha-page shelter-command-center flex h-screen overflow-hidden font-sans antialiased">
-      <style>{`
-        .shelter-command-center {
-          --primary: #10b981;
-          --primary-hover: #059669;
-          --primary-soft: rgba(16, 185, 129, 0.12);
-          --shelter-teal: #14b8a6;
-        }
-        :root[data-theme="light"] .shelter-command-center {
-          --page: linear-gradient(135deg, #f8fafc 0%, #eefbf8 58%, #f1f5f9 100%);
-          --surface: rgba(255, 255, 255, 0.94);
-          --surface-2: #f1f7f6;
-          --line: rgba(13, 148, 136, 0.16);
-          --line-soft: rgba(148, 163, 184, 0.18);
-          --line-btn: rgba(148, 163, 184, 0.38);
-          --shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
-        }
-        :root[data-theme="dark"] .shelter-command-center {
-          --page: #0b1120;
-          --header-bg: rgba(11, 17, 32, 0.88);
-          --surface: #0f172a;
-          --surface-2: #111d2d;
-          --line: rgba(45, 212, 191, 0.12);
-          --line-soft: rgba(148, 163, 184, 0.09);
-          --line-btn: rgba(45, 212, 191, 0.16);
-          --shadow: 0 18px 44px rgba(2, 44, 44, 0.24), 0 0 0 1px rgba(45, 212, 191, 0.025);
-        }
-        .shelter-command-center {
-          background:
-            radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.08), transparent 26rem),
-            radial-gradient(circle at 8% 82%, rgba(20, 184, 166, 0.055), transparent 22rem),
-            var(--page);
-        }
-        .shelter-command-center .ha-header {
-          border-bottom-color: var(--line);
-          backdrop-filter: blur(18px);
-        }
-        .shelter-command-center .ha-card {
-          background: var(--surface);
-          border-color: var(--line);
-          box-shadow: var(--shadow);
-        }
-        .shelter-command-center .ha-card.rounded-2xl {
-          backdrop-filter: blur(10px);
-        }
-        .shelter-command-center input:not([type="checkbox"]),
-        .shelter-command-center select {
-          border-radius: 0.75rem;
-          transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
-        }
-        .shelter-command-center input:not([type="checkbox"]):focus,
-        .shelter-command-center select:focus {
-          border-color: rgba(20, 184, 166, 0.78) !important;
-          box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14);
-          outline: none;
-        }
-        .shelter-command-center button.bg-\[var\(--primary\)\] {
-          border-radius: 9999px;
-          background: linear-gradient(90deg, #059669, #10b981);
-          box-shadow: 0 10px 24px rgba(16, 185, 129, 0.18);
-        }
-        .shelter-command-center button.bg-\[var\(--primary\)\]:hover {
-          background: linear-gradient(90deg, #10b981, #14b8a6);
-          box-shadow: 0 12px 28px rgba(20, 184, 166, 0.28);
-        }
-        .shelter-command-center .shelter-kpi-grid > .ha-card {
-          position: relative;
-          min-height: 128px;
-          overflow: hidden;
-          border-radius: 1.25rem;
-        }
-        .shelter-command-center .shelter-kpi-grid > .ha-card::before {
-          position: absolute;
-          inset: 0 auto 0 0;
-          width: 3px;
-          content: "";
-          background: linear-gradient(180deg, #14b8a6, #10b981);
-        }
-        .shelter-command-center .shelter-kpi-grid > .ha-card:nth-child(3)::before {
-          background: linear-gradient(180deg, #f59e0b, #fbbf24);
-        }
-        .shelter-command-center .shelter-kpi-grid > .ha-card:nth-child(4)::before {
-          background: linear-gradient(180deg, #ef4444, #f87171);
-        }
-        .shelter-command-center .ha-thead {
-          background: var(--surface-2);
-        }
-        .shelter-command-center .ha-row {
-          border-bottom: 1px solid var(--line-soft);
-        }
-        .shelter-command-center .ha-row:last-child {
-          border-bottom: 0;
-        }
-        .shelter-command-center .ha-row:hover {
-          background: rgba(16, 185, 129, 0.035);
-        }
-        .shelter-command-center h1 {
-          letter-spacing: -0.035em;
-        }
-        .shelter-command-center .leaflet-control-geosearch form {
-          border-radius: 9999px !important;
-          border-color: rgba(20, 184, 166, 0.24) !important;
-          box-shadow: 0 12px 30px rgba(2, 44, 44, 0.18) !important;
-        }
-        .shelter-command-center .leaflet-control-geosearch form input {
-          height: 38px;
-        }
-        .shelter-command-center .btn-ghost {
-          border-radius: 9999px;
-          border: 1px solid var(--line-btn);
-        }
-        :root[data-theme="dark"] .shelter-command-center .shelters-map,
-        :root[data-theme="dark"] .shelter-command-center #register-form,
-        :root[data-theme="dark"] .shelter-command-center .shelter-directory {
-          background: rgba(15, 23, 42, 0.96);
-          border-color: rgba(45, 212, 191, 0.13);
-          box-shadow: 0 22px 50px rgba(2, 44, 44, 0.18);
-        }
-        .shelters-map .leaflet-container { background: var(--map-bg); font-family: inherit; }
-        .shelters-map .leaflet-tile-pane { filter: grayscale(0.2) saturate(0.8); }
-        :root[data-theme="dark"] .shelters-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.88) saturate(0.6); }
-        
-        .shelters-map .leaflet-control-attribution { display: none; }
-        .shelters-map .leaflet-popup-content-wrapper { background: var(--surface); color: var(--tx-head); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--popup-shadow); }
-        .shelters-map .leaflet-popup-tip { background: var(--surface); }
-        .shelters-map .leaflet-popup-content { margin: 10px 14px; font-size: 12px; line-height: 1.5; }
-        .shelters-map .leaflet-popup-close-button { color: var(--tx-muted) !important; }
-        
-        .shelter-tactical-marker { background: transparent; border: 0; }
-        .shelter-marker-ring {
-          position: relative;
-          display: grid;
-          width: 30px;
-          height: 30px;
-          place-items: center;
-          border: 1px solid color-mix(in srgb, var(--marker-color) 55%, transparent);
-          border-radius: 9999px;
-          background: color-mix(in srgb, var(--marker-color) 14%, transparent);
-        }
-        .shelter-marker-ring::before {
-          position: absolute;
-          inset: -5px;
-          border: 1px solid color-mix(in srgb, var(--marker-color) 30%, transparent);
-          border-radius: 9999px;
-          content: "";
-        }
-        .shelter-marker-dot {
-          position: relative;
-          z-index: 1;
-          width: 10px;
-          height: 10px;
-          border-radius: 9999px;
-          background: var(--marker-color);
-          box-shadow: 0 0 0 2px var(--map-bg);
-        }
-        
-        .registration-location-marker { background: transparent; border: 0; }
-        .registration-location-marker span {
-          display: block;
-          width: 20px;
-          height: 20px;
-          border: 3px solid var(--surface);
-          border-radius: 9999px;
-          background: var(--primary);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent), var(--popup-shadow);
-        }
-        
-        /* Leaflet GeoSearch Overrides */
-        .leaflet-control-geosearch form { border-color: var(--line) !important; background: var(--surface) !important; border-radius: 8px !important; overflow: hidden; }
-        .leaflet-control-geosearch form input { color: var(--tx-head) !important; background: transparent !important; }
-        .leaflet-control-geosearch .results { border-color: var(--line) !important; background: var(--surface) !important; color: var(--tx-body) !important; }
-        .leaflet-control-geosearch .results > * { border-bottom: 1px solid var(--line-soft) !important; }
-        .leaflet-control-geosearch .results > *:hover { background: var(--hover) !important; border-color: var(--line-soft) !important; }
-        .leaflet-control-geosearch a.reset { color: var(--tx-muted) !important; background: var(--surface-2) !important; }
-      `}</style>
-      
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+      <style>{shelterPluginStyles}</style>
+
       <Sidebar activeTab="shelters" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="relative flex flex-1 flex-col overflow-hidden">
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8 backdrop-blur">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top bar — unified with Overview & Requests */}
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
             Human Aid <span className="tx-faint mx-1.5">/</span>
-            <span className="tx-head font-medium">Shelter Command Center</span>
+            <span className="tx-head font-medium">Shelters</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+            <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-teal-400" />
               </span>
               System connected
             </span>
-            {userRole === 'Coordinator' && (
-              <button type="button" onClick={() => void openSupplyReview()} className="ha-card rounded-full border-teal-500/20 px-4 py-2 text-xs font-medium tx-head transition-all hover:border-teal-400/40 hover:text-teal-500">
-                Review Supply Requests
-              </button>
-            )}
             <HeaderActions />
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
-
+            {/* Title & Actions */}
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Shelter Operations Overview</h1>
+                <h1 className="tx-head text-[26px] font-semibold tracking-tight">Shelters</h1>
                 <p className="tx-muted mt-1 text-sm">
-                  Tactical logistics and real-time safe zone occupancy across response grid.
+                  Monitor real-time bed capacity, coordinate allocations, and register safe zones.
                 </p>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {fullSheltersCount > 0 && (
-                  <div className="ha-card flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm text-red-500">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
+                  <span className="ha-pill pill-red inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium">
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                     Shelters at capacity
-                  </div>
+                  </span>
+                )}
+                {userRole === 'Coordinator' && (
+                  <button
+                    type="button"
+                    onClick={() => void openSupplyReview()}
+                    className="btn-ghost rounded-full px-4 py-2 text-xs font-medium transition-all duration-200"
+                  >
+                    Review Supply Requests
+                  </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => document.getElementById('register-form')?.scrollIntoView({ behavior: 'smooth' })}
-                  className="flex items-center rounded-full bg-[var(--primary)] px-5 py-2.5 text-xs font-medium text-white shadow-lg shadow-emerald-500/20 transition-all hover:-translate-y-0.5 hover:bg-[var(--primary-hover)] hover:shadow-emerald-400/30"
+                  className="btn-teal inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
                 >
-                  <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M12 4v16m8-8H4" />
                   </svg>
-                  Register Safe Shelter
+                  Register Shelter
                 </button>
               </div>
             </div>
 
             {isLoading && (
-              <div className="ha-card flex items-center gap-3 rounded-2xl p-5 text-sm tx-body">
-                <span className="animate-spin inline-block w-4 h-4 border-2 border-[var(--primary)] border-t-transparent rounded-full"></span>
-                Polling shelter telemetry...
+              <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-4 text-sm tx-body">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
+                Loading shelters...
               </div>
             )}
             {errorMessage && (
-              <div className="ha-card rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 text-sm tx-head">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
+            {/* KPI Cards */}
             {!isLoading && !errorMessage && (
-              <div className="shelter-kpi-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Registered Shelters</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight">
-                    {String(totalShelters).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium tx-muted">
-                    Active coordination
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Total Bed Capacity Free</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight">
-                    {String(availablePlaces).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-emerald-500">
-                    Accepting arrivals
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Near Capacity (&ge;85%)</span>
-                  </div>
-                  <div className="tx-head mt-1 text-[22px] font-semibold tracking-tight">
-                    {String(nearCapacityCount).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-amber-500">
-                    High utilization warning
-                  </div>
-                </div>
-
-                <div className="ha-card flex flex-col justify-center rounded-2xl p-5">
-                  <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide tx-muted">
-                    <span>Full Shelters</span>
-                  </div>
-                  <div className="mt-1 text-[22px] font-semibold tracking-tight text-red-500">
-                    {String(fullSheltersCount).padStart(2, '0')}
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-red-500">
-                    Redirect incoming
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {kpiCards.map((card) => (
+                  <section
+                    key={card.label}
+                    className="ha-card ha-card-lift relative flex flex-col justify-between overflow-hidden rounded-3xl p-5"
+                  >
+                    <div aria-hidden="true" className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full blur-2xl ${card.glow}`} />
+                    <p className="relative z-10 text-xs font-medium uppercase tracking-wider tx-muted">{card.label}</p>
+                    <p className={`relative z-10 mt-3 text-3xl font-semibold leading-none tracking-tight tabular-nums ${card.valueClass}`}>
+                      {card.value}
+                    </p>
+                    <p className={`relative z-10 mt-3 text-xs font-medium ${card.subClass}`}>{card.sub}</p>
+                  </section>
+                ))}
               </div>
             )}
 
+            {/* Map + Register Shelter (balanced heights — no empty gap under map) */}
             {!isLoading && !errorMessage && (
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <section className="ha-card shelters-map flex h-[500px] flex-col overflow-hidden rounded-2xl lg:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-3 ha-bb px-6 py-4">
-                    <div>
-                      <h2 className="tx-head text-[15px] font-semibold">Geospatial Deployment Grid</h2>
-                      <p className="tx-muted mt-0.5 text-xs">Verified coordinate positions &amp; safe perimeter</p>
+              <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+                <section className="ha-card ops-map shelters-map flex min-h-[560px] flex-col overflow-hidden rounded-3xl lg:col-span-7">
+                  <div className="ha-bb space-y-3 px-6 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="tx-head text-[15px] font-semibold">Shelter map</h2>
+                        <p className="tx-muted mt-0.5 text-xs">Verified locations, coverage zones, and routing</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex items-center gap-2 text-xs tx-muted">
+                          <span className="hidden sm:inline">Route from</span>
+                          <select
+                            aria-label="Route from request"
+                            value={selectedRouteRequestId}
+                            onChange={(event) => {
+                              setSelectedRouteRequestId(event.target.value);
+                              setCalculatedRoute(null);
+                              setRouteError(null);
+                            }}
+                            className="btn-ghost max-w-48 rounded-full px-3 py-1.5 text-xs font-medium outline-none"
+                          >
+                            <option value="">Select open request</option>
+                            {routeRequests.map((request) => (
+                              <option key={request.id} value={request.id}>{request.title}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          aria-pressed={pickModeEnabled}
+                          onClick={() => setPickModeEnabled((enabled) => !enabled)}
+                          className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 ${
+                            pickModeEnabled ? 'btn-teal' : 'btn-ghost'
+                          }`}
+                        >
+                          {pickModeEnabled ? 'Picking on map...' : 'Pick on Map'}
+                        </button>
+                      </div>
                     </div>
-                    <label className="flex items-center gap-2 text-xs tx-muted">
-                      Route from request
-                      <select
-                        value={selectedRouteRequestId}
-                        onChange={(event) => {
-                          setSelectedRouteRequestId(event.target.value);
-                          setCalculatedRoute(null);
-                          setRouteError(null);
-                        }}
-                        className="max-w-56 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs tx-head"
-                      >
-                        <option value="">Select an open request</option>
-                        {routeRequests.map((request) => (
-                          <option key={request.id} value={request.id}>{request.title}</option>
-                        ))}
-                      </select>
-                    </label>
+
                     <MapLayerToggles layers={mapLayers} onToggle={toggleMapLayer} />
-                    <button
-                      type="button"
-                      aria-pressed={pickModeEnabled}
-                      onClick={() => setPickModeEnabled((enabled) => !enabled)}
-                      className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-                        pickModeEnabled
-                          ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head'
-                          : 'border-[var(--line)] bg-[var(--surface)] tx-muted'
-                      }`}
-                    >
-                      {pickModeEnabled ? 'Picking from map' : 'Pick on Map'}
-                    </button>
                   </div>
 
-                  <div className="flex-1 w-full relative z-0">
+                  <div className="relative z-0 flex-1 min-h-[420px] w-full">
                     <MapContainer
                       ref={setRegistrationMap}
                       center={[6.8412, 80.0034]}
                       zoom={10}
-                      style={{ height: '100%', width: '100%' }}
+                      className="absolute inset-0 h-full w-full"
                     >
                       <TileLayer
                         attribution="&copy; OpenStreetMap contributors"
@@ -1001,15 +888,17 @@ export default function ShelterDashboard() {
                           }}
                         >
                           <Popup>
-                            <div className="text-xs tx-body min-w-[140px]">
-                              <strong className="mb-1.5 block text-sm tx-head">{shelter.name}</strong>
-                              <div className="mb-1 font-medium">Occupancy: <span className="tx-strong">{shelter.currentOccupancy} / {shelter.totalCapacity}</span></div>
+                            <div className="min-w-[150px] text-xs tx-body">
+                              <strong className="mb-1 block text-sm tx-head">{shelter.name}</strong>
+                              <div className="mb-0.5 font-medium">
+                                Occupancy: <span className="tx-strong">{shelter.currentOccupancy} / {shelter.totalCapacity}</span>
+                              </div>
                               <div className="tx-muted">Tel: {shelter.contactNumber}</div>
                               <button
                                 type="button"
                                 disabled={!activeRouteRequest || isCalculatingRoute}
                                 onClick={() => void calculateRouteToShelter(shelter)}
-                                className="mt-2 rounded-md border border-[var(--primary)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--primary)] disabled:opacity-50"
+                                className="ha-pill pill-teal mt-2.5 rounded-full px-3 py-1 text-[11px] font-medium disabled:opacity-45"
                               >
                                 {isCalculatingRoute ? 'Calculating...' : 'Calculate Route'}
                               </button>
@@ -1051,77 +940,80 @@ export default function ShelterDashboard() {
                       )}
                     </MapContainer>
                   </div>
+
                   {(calculatedRoute || routeError || mapDataError) && (
-                    <div className="ha-bt flex flex-wrap items-center justify-between gap-2 px-6 py-2 text-xs">
+                    <div className="ha-bt flex flex-wrap items-center justify-between gap-2 px-6 py-3 text-xs">
                       {calculatedRoute && (
                         <p className="tx-body">
-                          {activeRouteRequest ? `${activeRouteRequest.title} → shelter` : 'Shelter route'}:
-                          {' '}{calculatedRoute.distanceKm.toFixed(1)} km · ETA {calculatedRoute.durationMinutes.toFixed(0)} mins
+                          {activeRouteRequest ? `${activeRouteRequest.title} → shelter` : 'Shelter route'}:{' '}
+                          <span className="tx-head font-medium">{calculatedRoute.distanceKm.toFixed(1)} km</span> · ETA{' '}
+                          <span className="tx-head font-medium">{calculatedRoute.durationMinutes.toFixed(0)} mins</span>
                           {calculatedRoute.source === 'HaversineFallback' && ' · straight-line estimate'}
                         </p>
                       )}
-                      {routeError && <p role="alert" className="text-red-500">{routeError}</p>}
+                      {routeError && <p role="alert" className="fg-red">{routeError}</p>}
                       {mapDataError && <p role="status" className="tx-muted">{mapDataError}</p>}
                     </div>
                   )}
                 </section>
 
-                <section id="register-form" className="ha-card flex flex-col justify-between rounded-2xl p-6">
+                {/* Register Shelter Form */}
+                <section id="register-form" className="ha-card flex flex-col justify-between rounded-3xl p-6 lg:col-span-5">
                   <div>
-                    <div className="mb-5 flex items-start justify-between ha-bb pb-4">
-                      <div>
-                        <h3 className="tx-head text-[15px] font-semibold">Register Shelter</h3>
-                        <p className="tx-muted mt-0.5 text-xs">Append safe coordinate to active theater</p>
-                      </div>
+                    <div className="ha-bb mb-5 pb-4">
+                      <h2 className="tx-head text-[15px] font-semibold">Register shelter</h2>
+                      <p className="tx-muted mt-0.5 text-xs">Add a new safe location to the active response network</p>
                     </div>
 
                     {submitMessage && (
                       <div
-                        className={`p-4 mb-5 rounded-xl border-l-4 text-sm font-medium tx-head ${
+                        className={`mb-4 rounded-2xl px-4 py-3 text-xs font-medium ${
                           submitMessage.includes('expired') || submitMessage.includes('Unable')
-                            ? 'border-l-red-500 bg-[var(--tile-red-bg)]'
-                            : 'border-l-emerald-500 bg-[var(--tile-green-bg)]'
+                            ? 'ha-pill pill-red'
+                            : 'ha-pill pill-green'
                         }`}
                       >
                         {submitMessage}
                       </div>
                     )}
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                      <div>
-                        <label htmlFor="name" className="block text-xs font-medium tx-strong mb-1.5">
-                          Shelter Name <span className="text-[var(--primary)]">*</span>
-                        </label>
-                        <input
-                          id="name"
-                          name="name"
-                          type="text"
-                          required
-                          value={formData.name}
-                          onChange={handleInputChange}
-                          placeholder="e.g. Kelaniya Sector Hub"
-                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                        />
+                    <form onSubmit={handleSubmit} className="space-y-3.5">
+                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="name" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Shelter Name <span className="fg-teal">*</span>
+                          </label>
+                          <input
+                            id="name"
+                            name="name"
+                            type="text"
+                            required
+                            value={formData.name}
+                            onChange={handleInputChange}
+                            placeholder="e.g. Kelaniya Hub"
+                            className={inputClass}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="contactNumber" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Contact Number <span className="fg-teal">*</span>
+                          </label>
+                          <input
+                            id="contactNumber"
+                            name="contactNumber"
+                            type="tel"
+                            required
+                            value={formData.contactNumber}
+                            onChange={handleInputChange}
+                            placeholder="e.g. 011 2 345 678"
+                            className={inputClass}
+                          />
+                        </div>
                       </div>
 
                       <div>
-                        <label htmlFor="contactNumber" className="block text-xs font-medium tx-strong mb-1.5">
-                          Comm Contact <span className="text-[var(--primary)]">*</span>
-                        </label>
-                        <input
-                          id="contactNumber"
-                          name="contactNumber"
-                          type="tel"
-                          required
-                          value={formData.contactNumber}
-                          onChange={handleInputChange}
-                          placeholder="e.g. 011 2 345 678"
-                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="managerEmail" className="block text-xs font-medium tx-strong mb-1.5">
+                        <label htmlFor="managerEmail" className="mb-1.5 block text-xs font-medium tx-muted">
                           Shelter Manager Email <span className="tx-faint">(optional)</span>
                         </label>
                         <div className="relative">
@@ -1141,13 +1033,13 @@ export default function ShelterDashboard() {
                               setShowManagerSuggestions(true);
                             }}
                             placeholder="Search name or email"
-                            className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 pr-9 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                            className={`${inputClass} pr-10`}
                           />
-                          <svg className="pointer-events-none absolute right-3 top-3 h-4 w-4 tx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m21 21-4.35-4.35m1.35-5.15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z"/>
+                          <svg className="pointer-events-none absolute right-3.5 top-3 h-4 w-4 tx-faint" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="m21 21-4.35-4.35m1.35-5.15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z" />
                           </svg>
                           {showManagerSuggestions && (
-                            <div role="listbox" className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1.5 shadow-xl">
+                            <div role="listbox" className="ha-card absolute z-30 mt-1.5 max-h-52 w-full overflow-y-auto rounded-2xl p-1.5 shadow-2xl">
                               {filteredManagerSuggestions.length > 0 ? filteredManagerSuggestions.slice(0, 8).map((suggestion) => (
                                 <button
                                   key={`${suggestion.source}-${suggestion.email}`}
@@ -1158,13 +1050,13 @@ export default function ShelterDashboard() {
                                     setFormData((previous) => ({ ...previous, managerEmail: suggestion.email }));
                                     setShowManagerSuggestions(false);
                                   }}
-                                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--surface-2)]"
+                                  className="ha-row flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors"
                                 >
                                   <span className="min-w-0">
-                                    <span className="block truncate text-xs font-semibold tx-head">{suggestion.name}</span>
+                                    <span className="block truncate text-xs font-medium tx-head">{suggestion.name}</span>
                                     <span className="block truncate text-[11px] tx-muted">{suggestion.email}</span>
                                   </span>
-                                  <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--surface-2)] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide tx-muted">
+                                  <span className="ha-pill pill-slate shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
                                     {suggestion.source} · {suggestion.role}
                                   </span>
                                 </button>
@@ -1176,10 +1068,10 @@ export default function ShelterDashboard() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 gap-3.5">
                         <div>
-                          <label htmlFor="totalCapacity" className="block text-xs font-medium tx-strong mb-1.5">
-                            Total Beds <span className="text-[var(--primary)]">*</span>
+                          <label htmlFor="totalCapacity" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Total Beds <span className="fg-teal">*</span>
                           </label>
                           <input
                             id="totalCapacity"
@@ -1189,12 +1081,13 @@ export default function ShelterDashboard() {
                             required
                             value={formData.totalCapacity}
                             onChange={handleInputChange}
-                            className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                            placeholder="100"
+                            className={inputClass}
                           />
                         </div>
                         <div>
-                          <label htmlFor="currentOccupancy" className="block text-xs font-medium tx-strong mb-1.5">
-                            Occupancy <span className="text-[var(--primary)]">*</span>
+                          <label htmlFor="currentOccupancy" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Occupancy <span className="fg-teal">*</span>
                           </label>
                           <input
                             id="currentOccupancy"
@@ -1204,31 +1097,34 @@ export default function ShelterDashboard() {
                             required
                             value={formData.currentOccupancy}
                             onChange={handleInputChange}
-                            className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                            placeholder="0"
+                            className={inputClass}
                           />
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-3">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold tx-strong">Selected Coordinates</span>
+                      {/* Coordinates recessed subcard */}
+                      <div className="ha-subcard rounded-2xl p-3.5">
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium tx-strong">Selected coordinates</span>
                           <button
                             type="button"
                             onClick={handleUseCurrentLocation}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-semibold tx-head transition-colors hover:border-[var(--primary)]"
+                            className="ha-pill pill-teal inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition hover:brightness-110"
                           >
-                            <svg className="h-3.5 w-3.5 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15.36-5.36-2.12 2.12M8.76 15.24l-2.12 2.12m12.72 0-2.12-2.12M8.76 8.76 6.64 6.64"/>
-                              <circle cx="12" cy="12" r="3" strokeWidth="2"/>
+                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 2v3m0 14v3m10-10h-3M5 12H2" />
+                              <circle cx="12" cy="12" r="3" strokeWidth="2" />
                             </svg>
                             Use My Location
                           </button>
                         </div>
+
                         {gpsStatus && (
                           <p
-                            className={`mb-2 text-[10px] ${
+                            className={`mb-2.5 text-[11px] ${
                               gpsStatus.startsWith('Approximate location')
-                                ? 'rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-amber-700 dark:text-amber-300'
+                                ? 'ha-pill pill-amber rounded-xl px-3 py-2'
                                 : 'tx-muted'
                             }`}
                             role="status"
@@ -1236,98 +1132,114 @@ export default function ShelterDashboard() {
                             {gpsStatus}
                           </p>
                         )}
+
                         <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="latitude" className="mb-1 block text-[11px] font-medium tx-muted">
+                              Latitude <span className="fg-teal">*</span>
+                            </label>
+                            <input
+                              id="latitude"
+                              name="latitude"
+                              type="number"
+                              step="any"
+                              required
+                              value={formData.latitude}
+                              onChange={handleInputChange}
+                              placeholder="6.9271"
+                              className={inputClass}
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="longitude" className="mb-1 block text-[11px] font-medium tx-muted">
+                              Longitude <span className="fg-teal">*</span>
+                            </label>
+                            <input
+                              id="longitude"
+                              name="longitude"
+                              type="number"
+                              step="any"
+                              required
+                              value={formData.longitude}
+                              onChange={handleInputChange}
+                              placeholder="79.8612"
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         <div>
-                          <label htmlFor="latitude" className="block text-xs font-medium tx-strong mb-1.5">
-                            Latitude <span className="text-[var(--primary)]">*</span>
+                          <label htmlFor="facilities" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Facilities
                           </label>
                           <input
-                            id="latitude"
-                            name="latitude"
-                            type="number"
-                            step="any"
-                            required
-                            value={formData.latitude}
+                            id="facilities"
+                            name="facilities"
+                            type="text"
+                            value={formData.facilities}
                             onChange={handleInputChange}
-                            placeholder="6.9271"
-                            className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                            placeholder="Medical Bay, Clean Water"
+                            className={inputClass}
                           />
                         </div>
+
                         <div>
-                          <label htmlFor="longitude" className="block text-xs font-medium tx-strong mb-1.5">
-                            Longitude <span className="text-[var(--primary)]">*</span>
+                          <label htmlFor="serviceAvailability" className="mb-1.5 block text-xs font-medium tx-muted">
+                            Service Availability
                           </label>
-                          <input
-                            id="longitude"
-                            name="longitude"
-                            type="number"
-                            step="any"
-                            required
-                            value={formData.longitude}
-                            onChange={handleInputChange}
-                            placeholder="79.8612"
-                            className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head placeholder:tx-faint outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
-                          />
+                          <select
+                            id="serviceAvailability"
+                            name="serviceAvailability"
+                            value={formData.serviceAvailability}
+                            onChange={(event) => setFormData((previous) => ({ ...previous, serviceAvailability: event.target.value }))}
+                            className={inputClass}
+                          >
+                            <option>Open 24/7</option>
+                            <option>Limited Services</option>
+                            <option>Closed</option>
+                          </select>
                         </div>
-                        </div>
                       </div>
 
-                      <div>
-                        <label htmlFor="facilities" className="block text-xs font-medium tx-strong mb-1.5">
-                          Facilities
-                        </label>
-                        <input
-                          id="facilities"
-                          name="facilities"
-                          type="text"
-                          value={formData.facilities}
-                          onChange={handleInputChange}
-                          placeholder="Medical Bay, Clean Water, Power Backup"
-                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="serviceAvailability" className="block text-xs font-medium tx-strong mb-1.5">
-                          Service Availability
-                        </label>
-                        <select
-                          id="serviceAvailability"
-                          name="serviceAvailability"
-                          value={formData.serviceAvailability}
-                          onChange={(event) => setFormData((previous) => ({ ...previous, serviceAvailability: event.target.value }))}
-                          className="w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] p-2.5 text-sm tx-head outline-none"
-                        >
-                          <option>Open 24/7</option>
-                          <option>Limited Services</option>
-                          <option>Closed</option>
-                        </select>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 text-sm tx-body">
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" name="isWheelchairAccessible" checked={formData.isWheelchairAccessible} onChange={handleCheckboxChange} />
-                          Wheelchair Accessible
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" name="hasMedicalSupport" checked={formData.hasMedicalSupport} onChange={handleCheckboxChange} />
-                          Medical Support
-                        </label>
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" name="isFamilyFriendly" checked={formData.isFamilyFriendly} onChange={handleCheckboxChange} />
-                          Family Friendly
-                        </label>
+                      {/* Pill checkboxes */}
+                      <div className="flex flex-wrap gap-2 pt-0.5">
+                        {[
+                          { name: 'isWheelchairAccessible', label: 'Wheelchair Accessible', checked: formData.isWheelchairAccessible },
+                          { name: 'hasMedicalSupport', label: 'Medical Support', checked: formData.hasMedicalSupport },
+                          { name: 'isFamilyFriendly', label: 'Family Friendly', checked: formData.isFamilyFriendly },
+                        ].map((option) => (
+                          <label
+                            key={option.name}
+                            className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                              option.checked
+                                ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head'
+                                : 'ha-subcard tx-muted'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              name={option.name}
+                              checked={option.checked}
+                              onChange={handleCheckboxChange}
+                              className="sr-only"
+                            />
+                            <span className={`h-1.5 w-1.5 rounded-full ${option.checked ? 'bg-teal-400' : 'bg-[var(--tx-faint)]'}`} />
+                            {option.label}
+                          </label>
+                        ))}
                       </div>
 
                       <div className="pt-2">
                         <button
                           type="submit"
                           disabled={isSubmitting}
-                          className="flex w-full items-center justify-center rounded-full bg-gradient-to-r from-emerald-600 to-teal-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-emerald-500/20 transition-all hover:from-emerald-500 hover:to-teal-400 hover:shadow-emerald-400/30 disabled:opacity-50"
+                          className="btn-teal flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-medium transition-all duration-200 disabled:opacity-50"
                         >
                           {isSubmitting ? (
                             <span className="flex items-center">
-                              <span className="animate-spin mr-2 h-4 w-4 border-2 border-white border-t-transparent rounded-full"></span>
+                              <span className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                               Registering...
                             </span>
                           ) : (
@@ -1341,32 +1253,36 @@ export default function ShelterDashboard() {
               </div>
             )}
 
+            {/* Shelter Directory Table */}
             {!isLoading && !errorMessage && (
-              <section className="shelter-directory ha-card overflow-hidden rounded-2xl">
-                <div className="flex flex-col justify-between gap-3 ha-bb px-6 py-5 sm:flex-row sm:items-center">
+              <section className="ha-card overflow-hidden rounded-3xl">
+                <div className="ha-bb flex flex-wrap items-center justify-between gap-3 px-6 py-4">
                   <div>
-                    <h3 className="tx-head text-[15px] font-semibold">Shelter Directory & Live Capacity</h3>
-                    <p className="tx-muted mt-0.5 text-xs">Sector units, real-time occupancy and communication lines</p>
+                    <h2 className="tx-head text-[15px] font-semibold">Shelter directory &amp; live capacity</h2>
+                    <p className="tx-muted mt-0.5 text-xs">Active facilities, real-time occupancy, and contact details</p>
                   </div>
+                  <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                    {shelters.length} {shelters.length === 1 ? 'shelter' : 'shelters'}
+                  </span>
                 </div>
 
                 <div className="ops-scroll overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="ha-bb ha-thead">
+                  <table className="w-full min-w-[920px] text-left text-sm">
+                    <thead className="ha-thead">
                       <tr>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted">Shelter Identifier</th>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted">Comms Line</th>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted">Total Capacity</th>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted w-56">Occupancy Ratio</th>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted">Availability Status</th>
-                        <th className="px-6 py-3.5 text-xs font-medium tx-muted text-right">Actions</th>
+                        <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Shelter</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Contact</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Capacity</th>
+                        <th className="tx-muted w-56 px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Occupancy</th>
+                        <th className="tx-muted px-5 py-3 text-[11px] font-medium uppercase tracking-wider">Status</th>
+                        <th className="tx-muted px-6 py-3 text-right text-[11px] font-medium uppercase tracking-wider">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="ha-divide">
                       {shelters.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="px-6 py-10 text-center tx-faint text-sm">
-                            No shelters logged in active sector.
+                          <td colSpan={6} className="tx-muted px-6 py-10 text-center text-sm">
+                            No shelters registered yet.
                           </td>
                         </tr>
                       ) : (
@@ -1378,41 +1294,43 @@ export default function ShelterDashboard() {
                           const status = getAvailabilityStatus(shelter);
 
                           return (
-                            <tr key={shelter.id} className="ha-row transition-colors group">
+                            <tr key={shelter.id} className="ha-row group transition-colors duration-150">
                               <td className="px-6 py-4">
-                                <div className="font-medium tx-head transition-colors group-hover:text-[var(--primary)]">
+                                <div className="tx-head font-medium transition-colors group-hover:text-[var(--primary)]">
                                   {shelter.name}
                                 </div>
-                                <div className="mt-1 flex items-center text-xs tx-muted">
-                                  <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <div className="mt-1 flex items-center gap-1.5 text-xs tx-muted">
+                                  <svg className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                                   </svg>
-                                  {shelter.latitude.toFixed(4)}, {shelter.longitude.toFixed(4)}
+                                  <span className="font-mono text-[11px]">{shelter.latitude.toFixed(4)}, {shelter.longitude.toFixed(4)}</span>
                                 </div>
                               </td>
 
-                              <td className="px-6 py-4 tx-body text-sm">
-                                {shelter.contactNumber}
+                              <td className="px-5 py-4 text-sm tx-body">
+                                <a href={`tel:${shelter.contactNumber}`} className="ha-link text-xs font-medium">
+                                  {shelter.contactNumber}
+                                </a>
                               </td>
 
-                              <td className="px-6 py-4 tx-body text-sm">
+                              <td className="px-5 py-4 text-sm tx-body tabular-nums">
                                 <span className="font-medium tx-head">{shelter.totalCapacity}</span> beds
                               </td>
 
-                              <td className="px-6 py-4">
-                                <div className="flex justify-between items-center text-xs tx-muted mb-2">
-                                  <span className="tx-strong">{shelter.currentOccupancy} occupied</span>
-                                  <span className="font-medium">{Math.round(occupancyRatio)}%</span>
+                              <td className="px-5 py-4">
+                                <div className="mb-1.5 flex items-center justify-between text-xs tx-muted">
+                                  <span className="tx-strong tabular-nums">{shelter.currentOccupancy} occupied</span>
+                                  <span className="font-medium tabular-nums">{Math.round(occupancyRatio)}%</span>
                                 </div>
-                                <div className="w-full bg-[var(--line-btn)] rounded-full h-1.5 overflow-hidden">
+                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-2)]">
                                   <div
                                     className={`${status.bar} h-1.5 rounded-full transition-all duration-500`}
                                     style={{ width: `${occupancyRatio}%` }}
-                                  ></div>
+                                  />
                                 </div>
                               </td>
 
-                              <td className="px-6 py-4">
+                              <td className="px-5 py-4">
                                 <span className={`ha-pill ${status.badge} inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium`}>
                                   <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
                                   {status.label}
@@ -1420,20 +1338,32 @@ export default function ShelterDashboard() {
                               </td>
 
                               <td className="px-6 py-4 text-right">
-                                <div className="flex justify-end gap-2">
-                                  <button type="button" onClick={() => void openAllocationModal(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => void openAllocationModal(shelter)}
+                                    className="ha-pill pill-teal rounded-full px-3 py-1 text-[11px] font-medium transition hover:brightness-110"
+                                  >
                                     Allocate
                                   </button>
-                                  <button type="button" onClick={() => setEditShelter(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditShelter(shelter)}
+                                    className="btn-ghost rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
+                                  >
                                     Edit
                                   </button>
-                                  <button type="button" onClick={() => void toggleShelterActive(shelter)} className="btn-ghost rounded-lg px-2 py-1.5 text-xs font-medium">
+                                  <button
+                                    type="button"
+                                    onClick={() => void toggleShelterActive(shelter)}
+                                    className="btn-ghost rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
+                                  >
                                     {shelter.isActive ? 'Deactivate' : 'Reactivate'}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleInspectShelter(shelter)}
-                                    className="btn-ghost inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+                                    className="btn-ghost rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
                                   >
                                     Inspect
                                   </button>
@@ -1443,7 +1373,7 @@ export default function ShelterDashboard() {
                                       setDeleteShelterError(null);
                                       setDeleteShelterTarget(shelter);
                                     }}
-                                    className="inline-flex items-center rounded-full border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:border-red-500/45 hover:bg-red-500/15 dark:text-red-300"
+                                    className="btn-red rounded-full px-3 py-1 text-[11px] font-medium transition-all duration-200"
                                   >
                                     Delete
                                   </button>
@@ -1462,28 +1392,30 @@ export default function ShelterDashboard() {
         </div>
       </main>
 
+      {/* Delete feedback toast */}
       {deleteFeedback && (
         <div
           role="status"
-          className={`fixed bottom-6 right-6 z-[120] flex max-w-sm items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-xl backdrop-blur ${
-            deleteFeedback.type === 'success'
-              ? 'border-emerald-500/25 bg-emerald-950/95 text-emerald-100'
-              : 'border-red-500/30 bg-red-950/95 text-red-100'
+          className={`ha-card fixed bottom-6 right-6 z-[120] flex max-w-sm items-center gap-3 rounded-2xl px-4 py-3 text-sm shadow-xl ${
+            deleteFeedback.type === 'success' ? 'border-teal-500/35 tx-head' : 'border-red-500/35 tx-head'
           }`}
         >
-          <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${deleteFeedback.type === 'success' ? 'bg-emerald-400' : 'bg-red-400'}`} />
+          <span className={`h-2 w-2 shrink-0 rounded-full ${deleteFeedback.type === 'success' ? 'bg-teal-400' : 'bg-red-400'}`} />
           <span className="flex-1">{deleteFeedback.message}</span>
-          <button type="button" onClick={() => setDeleteFeedback(null)} className="ml-2 text-xs opacity-70 hover:opacity-100">Close</button>
+          <button type="button" onClick={() => setDeleteFeedback(null)} className="tx-muted hover:text-[var(--tx-head)] text-xs">
+            Close
+          </button>
         </div>
       )}
 
+      {/* Delete Confirmation Modal */}
       {deleteShelterTarget && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="delete-shelter-title">
-          <div className="ha-card w-full max-w-md rounded-2xl p-6">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/10 text-red-500">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="delete-shelter-title">
+          <div className="ha-card w-full max-w-md rounded-3xl p-6 shadow-2xl">
+            <div className="flex items-start gap-3.5">
+              <span className="tile-red flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
                 <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
                 </svg>
               </span>
               <div>
@@ -1495,11 +1427,11 @@ export default function ShelterDashboard() {
               </div>
             </div>
             {deleteShelterError && (
-              <div role="alert" className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 px-3.5 py-3 text-sm text-red-600 dark:text-red-300">
+              <div role="alert" className="ha-pill pill-red mt-4 rounded-2xl px-3.5 py-2.5 text-xs font-medium">
                 {deleteShelterError}
               </div>
             )}
-            <div className="mt-6 flex justify-end gap-2.5">
+            <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
                 disabled={isDeletingShelter}
@@ -1507,7 +1439,7 @@ export default function ShelterDashboard() {
                   setDeleteShelterTarget(null);
                   setDeleteShelterError(null);
                 }}
-                className="btn-ghost rounded-full px-4 py-2 text-sm font-medium"
+                className="btn-ghost rounded-full px-4 py-2 text-xs font-medium"
               >
                 Cancel
               </button>
@@ -1515,7 +1447,7 @@ export default function ShelterDashboard() {
                 type="button"
                 disabled={isDeletingShelter}
                 onClick={() => void confirmDeleteShelter()}
-                className="rounded-full border border-red-500/35 bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-lg shadow-red-500/15 transition-colors hover:bg-red-500 disabled:opacity-50"
+                className="btn-red rounded-full px-4 py-2 text-xs font-medium disabled:opacity-50"
               >
                 {isDeletingShelter ? 'Deleting...' : 'Delete Shelter'}
               </button>
@@ -1524,107 +1456,224 @@ export default function ShelterDashboard() {
         </div>
       )}
 
+      {/* Edit Shelter Modal */}
       {editShelter && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={saveShelterEdit} className="ha-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="tx-head text-lg font-semibold">Edit Shelter</h2>
-              <button type="button" onClick={() => setEditShelter(null)} className="tx-muted">Close</button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <form onSubmit={saveShelterEdit} className="ha-card ops-scroll max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6 shadow-2xl">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 className="tx-head text-lg font-semibold">Edit shelter</h2>
+              <button type="button" onClick={() => setEditShelter(null)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
             </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="tx-body text-sm sm:col-span-2">Name
-                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.name} onChange={(event) => setEditShelter({ ...editShelter, name: event.target.value })} required />
+              <label className="tx-muted text-xs font-medium sm:col-span-2">
+                Name
+                <input
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.name}
+                  onChange={(event) => setEditShelter({ ...editShelter, name: event.target.value })}
+                  required
+                />
               </label>
-              <label className="tx-body text-sm">Total capacity
-                <input type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.totalCapacity} onChange={(event) => setEditShelter({ ...editShelter, totalCapacity: Number(event.target.value) })} />
+              <label className="tx-muted text-xs font-medium">
+                Total capacity
+                <input
+                  type="number"
+                  min="1"
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.totalCapacity}
+                  onChange={(event) => setEditShelter({ ...editShelter, totalCapacity: Number(event.target.value) })}
+                />
               </label>
-              <label className="tx-body text-sm">Current occupancy
-                <input type="number" min="0" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.currentOccupancy} onChange={(event) => setEditShelter({ ...editShelter, currentOccupancy: Number(event.target.value) })} />
+              <label className="tx-muted text-xs font-medium">
+                Current occupancy
+                <input
+                  type="number"
+                  min="0"
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.currentOccupancy}
+                  onChange={(event) => setEditShelter({ ...editShelter, currentOccupancy: Number(event.target.value) })}
+                />
               </label>
-              <label className="tx-body text-sm sm:col-span-2">Facilities
-                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.facilities ?? ''} onChange={(event) => setEditShelter({ ...editShelter, facilities: event.target.value })} />
+              <label className="tx-muted text-xs font-medium sm:col-span-2">
+                Facilities
+                <input
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.facilities ?? ''}
+                  onChange={(event) => setEditShelter({ ...editShelter, facilities: event.target.value })}
+                />
               </label>
-              <label className="tx-body text-sm sm:col-span-2">Service availability
-                <select className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.serviceAvailability} onChange={(event) => setEditShelter({ ...editShelter, serviceAvailability: event.target.value })}>
+              <label className="tx-muted text-xs font-medium sm:col-span-2">
+                Service availability
+                <select
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.serviceAvailability}
+                  onChange={(event) => setEditShelter({ ...editShelter, serviceAvailability: event.target.value })}
+                >
                   <option>Open 24/7</option>
                   <option>Limited Services</option>
                   <option>Closed</option>
                 </select>
               </label>
-              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.isWheelchairAccessible} onChange={(event) => setEditShelter({ ...editShelter, isWheelchairAccessible: event.target.checked })} />Wheelchair Accessible</label>
-              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.hasMedicalSupport} onChange={(event) => setEditShelter({ ...editShelter, hasMedicalSupport: event.target.checked })} />Medical Support</label>
-              <label className="flex items-center gap-2 tx-body text-sm"><input type="checkbox" checked={editShelter.isFamilyFriendly} onChange={(event) => setEditShelter({ ...editShelter, isFamilyFriendly: event.target.checked })} />Family Friendly</label>
-              <label className="tx-body text-sm sm:col-span-2">Contact number
-                <input className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={editShelter.contactNumber} onChange={(event) => setEditShelter({ ...editShelter, contactNumber: event.target.value })} />
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                {[
+                  { label: 'Wheelchair Accessible', checked: editShelter.isWheelchairAccessible, toggle: (v: boolean) => setEditShelter({ ...editShelter, isWheelchairAccessible: v }) },
+                  { label: 'Medical Support', checked: editShelter.hasMedicalSupport, toggle: (v: boolean) => setEditShelter({ ...editShelter, hasMedicalSupport: v }) },
+                  { label: 'Family Friendly', checked: editShelter.isFamilyFriendly, toggle: (v: boolean) => setEditShelter({ ...editShelter, isFamilyFriendly: v }) },
+                ].map((opt) => (
+                  <label
+                    key={opt.label}
+                    className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all ${
+                      opt.checked ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head' : 'ha-subcard tx-muted'
+                    }`}
+                  >
+                    <input type="checkbox" checked={opt.checked} onChange={(e) => opt.toggle(e.target.checked)} className="sr-only" />
+                    <span className={`h-1.5 w-1.5 rounded-full ${opt.checked ? 'bg-teal-400' : 'bg-[var(--tx-faint)]'}`} />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+              <label className="tx-muted text-xs font-medium sm:col-span-2">
+                Contact number
+                <input
+                  className={`${inputClass} mt-1.5`}
+                  value={editShelter.contactNumber}
+                  onChange={(event) => setEditShelter({ ...editShelter, contactNumber: event.target.value })}
+                />
               </label>
             </div>
-            <button type="submit" className="mt-5 w-full rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-medium text-white">Save Shelter</button>
+            <button type="submit" className="btn-teal mt-6 w-full rounded-full px-5 py-2.5 text-sm font-medium">
+              Save Shelter
+            </button>
           </form>
         </div>
       )}
 
+      {/* Allocate Household Modal */}
       {allocationShelter && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="ha-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="ha-card ops-scroll max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6 shadow-2xl">
+            <div className="ha-bb flex items-start justify-between gap-4 pb-4">
               <div>
-                <h2 className="tx-head text-lg font-semibold">Allocate Household</h2>
-                <p className="tx-muted text-xs">{allocationShelter.name} - {Math.max(0, allocationShelter.totalCapacity - allocationShelter.currentOccupancy)} places remaining</p>
+                <h2 className="tx-head text-lg font-semibold">Allocate household</h2>
+                <p className="tx-muted mt-0.5 text-xs">
+                  {allocationShelter.name} · {Math.max(0, allocationShelter.totalCapacity - allocationShelter.currentOccupancy)} places remaining
+                </p>
               </div>
-              <button type="button" onClick={() => setAllocationShelter(null)} className="tx-muted">Close</button>
+              <button type="button" onClick={() => setAllocationShelter(null)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {allocationShelter.isWheelchairAccessible && <span className="ha-pill pill-green rounded-full px-2 py-1 text-xs">Wheelchair accessible</span>}
-              {allocationShelter.hasMedicalSupport && <span className="ha-pill pill-blue rounded-full px-2 py-1 text-xs">Medical support</span>}
-              {allocationShelter.isFamilyFriendly && <span className="ha-pill pill-violet rounded-full px-2 py-1 text-xs">Family friendly</span>}
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {allocationShelter.isWheelchairAccessible && <span className="ha-pill pill-teal rounded-full px-2.5 py-0.5 text-[11px] font-medium">Wheelchair accessible</span>}
+              {allocationShelter.hasMedicalSupport && <span className="ha-pill pill-blue rounded-full px-2.5 py-0.5 text-[11px] font-medium">Medical support</span>}
+              {allocationShelter.isFamilyFriendly && <span className="ha-pill pill-violet rounded-full px-2.5 py-0.5 text-[11px] font-medium">Family friendly</span>}
             </div>
-            {allocationError && <div role="alert" className="mt-4 rounded-lg border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-3 text-sm fg-red">{allocationError}</div>}
-            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="tx-body text-sm">Household name
-                <input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={allocationForm.householdName} onChange={(event) => setAllocationForm({ ...allocationForm, householdName: event.target.value })} />
+
+            {allocationError && (
+              <div role="alert" className="ha-pill pill-red mt-4 rounded-2xl px-4 py-3 text-xs font-medium">
+                {allocationError}
+              </div>
+            )}
+
+            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3.5 sm:grid-cols-2">
+              <label className="tx-muted text-xs font-medium">
+                Household name
+                <input
+                  required
+                  className={`${inputClass} mt-1.5`}
+                  value={allocationForm.householdName}
+                  onChange={(event) => setAllocationForm({ ...allocationForm, householdName: event.target.value })}
+                />
               </label>
-              <label className="tx-body text-sm">People count
-                <input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={allocationForm.peopleCount} onChange={(event) => setAllocationForm({ ...allocationForm, peopleCount: event.target.value })} />
+              <label className="tx-muted text-xs font-medium">
+                People count
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  className={`${inputClass} mt-1.5`}
+                  value={allocationForm.peopleCount}
+                  onChange={(event) => setAllocationForm({ ...allocationForm, peopleCount: event.target.value })}
+                />
               </label>
-              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={allocationForm.requiresWheelchair} onChange={(event) => setAllocationForm({ ...allocationForm, requiresWheelchair: event.target.checked })} />Requires wheelchair access</label>
-              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={allocationForm.requiresMedical} onChange={(event) => setAllocationForm({ ...allocationForm, requiresMedical: event.target.checked })} />Requires medical support</label>
-              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Allocate Household</button>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium ${allocationForm.requiresWheelchair ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head' : 'ha-subcard tx-muted'}`}>
+                  <input type="checkbox" className="sr-only" checked={allocationForm.requiresWheelchair} onChange={(event) => setAllocationForm({ ...allocationForm, requiresWheelchair: event.target.checked })} />
+                  Requires wheelchair access
+                </label>
+                <label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium ${allocationForm.requiresMedical ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head' : 'ha-subcard tx-muted'}`}>
+                  <input type="checkbox" className="sr-only" checked={allocationForm.requiresMedical} onChange={(event) => setAllocationForm({ ...allocationForm, requiresMedical: event.target.checked })} />
+                  Requires medical support
+                </label>
+              </div>
+              <button type="submit" className="btn-teal mt-1 rounded-full px-5 py-2.5 text-xs font-medium sm:col-span-2">
+                Allocate Household
+              </button>
             </form>
-            <section className="mt-6">
+
+            <section className="ha-bt mt-6 pt-5">
               <h3 className="tx-head text-sm font-semibold">Active allocations</h3>
-              <div className="ha-divide mt-2">
+              <div className="mt-3 space-y-2">
                 {allocations.filter((allocation) => !allocation.checkedOutAt).length === 0 ? (
-                  <p className="tx-muted py-3 text-xs">No active allocations.</p>
-                ) : allocations.filter((allocation) => !allocation.checkedOutAt).map((allocation) => (
-                  <div key={allocation.id} className="flex items-center justify-between py-3">
-                    <div><p className="tx-strong text-sm font-medium">{allocation.householdName}</p><p className="tx-muted text-xs">{allocation.peopleCount} people{allocation.specialNeeds ? ` - ${allocation.specialNeeds}` : ''}</p></div>
-                    <button type="button" onClick={() => void checkoutAllocation(allocation.id)} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Check Out</button>
-                  </div>
-                ))}
+                  <p className="ha-subcard tx-muted rounded-2xl px-4 py-3 text-xs">No active allocations.</p>
+                ) : (
+                  allocations.filter((allocation) => !allocation.checkedOutAt).map((allocation) => (
+                    <div key={allocation.id} className="ha-subcard flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+                      <div>
+                        <p className="tx-head text-sm font-medium">{allocation.householdName}</p>
+                        <p className="tx-muted text-xs">
+                          {allocation.peopleCount} people{allocation.specialNeeds ? ` · ${allocation.specialNeeds}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void checkoutAllocation(allocation.id)}
+                        className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium"
+                      >
+                        Check Out
+                      </button>
+                    </div>
+                  ))
+                )}
               </div>
             </section>
           </div>
         </div>
       )}
 
+      {/* Supply Request Review Modal */}
       {showSupplyReview && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="ha-card max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="tx-head text-lg font-semibold">Supply Request Review</h2>
-              <button type="button" onClick={() => setShowSupplyReview(false)} className="tx-muted">Close</button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="ha-card ops-scroll max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl p-6 shadow-2xl">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 className="tx-head text-lg font-semibold">Supply request review</h2>
+              <button type="button" onClick={() => setShowSupplyReview(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+                Close
+              </button>
             </div>
-            <div className="ha-divide mt-4">
+            <div className="mt-4 space-y-2.5">
               {supplyRequests.map((request) => (
-                <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <div><p className="tx-strong text-sm font-medium">{request.resourceCategory} - {request.quantityNeeded}</p><p className="tx-muted text-xs">{request.urgency} - {request.status} - Shelter #{request.shelterId}</p></div>
+                <div key={request.id} className="ha-subcard flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
+                  <div>
+                    <p className="tx-head text-sm font-medium">{request.resourceCategory} · {request.quantityNeeded}</p>
+                    <p className="tx-muted mt-0.5 text-xs">{request.urgency} · {request.status} · Shelter #{request.shelterId}</p>
+                  </div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Approved')} className="rounded-lg bg-[var(--primary)] px-3 py-1.5 text-xs text-white">Approve</button>
-                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Fulfilled')} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Fulfill</button>
+                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Approved')} className="btn-teal rounded-full px-3.5 py-1.5 text-xs font-medium">
+                      Approve
+                    </button>
+                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Fulfilled')} className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium">
+                      Fulfill
+                    </button>
                   </div>
                 </div>
               ))}
-              {supplyRequests.length === 0 && <p className="tx-muted py-4 text-sm">No supply requests.</p>}
+              {supplyRequests.length === 0 && (
+                <p className="ha-subcard tx-muted rounded-2xl px-4 py-6 text-center text-sm">No supply requests.</p>
+              )}
             </div>
           </div>
         </div>
@@ -1774,72 +1823,69 @@ function ShelterManagerDashboard({
     : 0;
 
   return (
-    <div className="flex h-screen overflow-hidden ha-page font-sans antialiased">
+    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
       <Sidebar activeTab="shelters" />
-      <main className="relative flex flex-1 flex-col overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f1a_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f1a_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_0%,#000_70%,transparent_100%)]"
-          aria-hidden="true"
-        ></div>
-        
-        <header className="ha-header flex h-16 flex-shrink-0 items-center justify-between px-8 sticky top-0 z-10 backdrop-blur">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
           <div className="tx-muted text-[13px]">
-            Human Aid <span className="mx-1.5 tx-faint">/</span>
-            <span className="tx-head font-medium">Shelter Management</span>
+            Human Aid <span className="tx-faint mx-1.5">/</span>
+            <span className="tx-head font-medium">Shelter management</span>
           </div>
           <div className="flex items-center gap-3">
             <HeaderActions />
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto p-8">
+        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
           <div className="mx-auto max-w-[1400px] space-y-6">
             <div>
-              <h1 className="tx-head text-[26px] font-semibold tracking-tight">My Shelter Overview</h1>
+              <h1 className="tx-head text-[26px] font-semibold tracking-tight">My shelter overview</h1>
               <p className="tx-muted mt-1 text-sm">
                 Monitor your shelter headcount and incoming response needs.
               </p>
             </div>
 
             {isLoading && (
-              <div role="status" className="ha-card rounded-2xl p-5 text-sm tx-body">
-                Loading shelter telemetry...
+              <div role="status" className="ha-card rounded-2xl px-5 py-4 text-sm tx-body">
+                Loading shelter details...
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="ha-card rounded-2xl border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-5 text-sm tx-head">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-4 text-sm text-red-400">
                 {errorMessage}
               </div>
             )}
 
             {!isLoading && !errorMessage && (
               <>
-                <section className="ha-card rounded-2xl p-8 shadow-sm">
+                <section className="ha-card rounded-3xl p-7">
                   <div className="flex flex-wrap items-start justify-between gap-6">
                     <div>
-                      <p className="text-xs font-medium uppercase tracking-wide tx-muted">Current Occupancy</p>
-                      <p className="tx-head mt-2 text-[40px] font-bold tracking-tight tabular-nums">
+                      <p className="text-xs font-medium uppercase tracking-wider tx-muted">Current Occupancy</p>
+                      <p className="tx-head mt-2 text-[40px] font-semibold leading-none tracking-tight tabular-nums">
                         {currentOccupancy}
-                        <span className="ml-2 text-2xl font-medium tx-muted">/ {maximumCapacity}</span>
+                        <span className="ml-2 text-2xl font-normal tx-muted">/ {maximumCapacity}</span>
                       </p>
                       <p className="mt-3 text-sm font-medium tx-body">{shelter?.name ?? 'Shelter record unavailable'}</p>
                     </div>
                     <div className="min-w-[240px] flex-1 sm:max-w-sm">
-                      <div className="flex justify-between text-xs font-medium uppercase tracking-wide tx-muted">
+                      <div className="flex justify-between text-xs font-medium uppercase tracking-wider tx-muted">
                         <span>Capacity utilization</span>
-                        <span className={occupancyPercent >= 85 ? 'text-amber-500 font-bold' : 'text-[var(--primary)] font-bold'}>{occupancyPercent}%</span>
+                        <span className={occupancyPercent >= 85 ? 'fg-amber font-semibold' : 'fg-teal font-semibold'}>
+                          {occupancyPercent}%
+                        </span>
                       </div>
-                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line-btn)]">
+                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--surface-2)]">
                         <div
-                          className={`h-full rounded-full ${occupancyPercent >= 100 ? 'bg-red-500' : occupancyPercent >= 85 ? 'bg-amber-500' : 'bg-[var(--primary)]'}`}
+                          className={`h-full rounded-full transition-all duration-500 ${occupancyPercent >= 100 ? 'bg-red-400' : occupancyPercent >= 85 ? 'bg-amber-400' : 'bg-teal-400'}`}
                           style={{ width: `${occupancyPercent}%` }}
-                        ></div>
+                        />
                       </div>
                     </div>
                   </div>
-                  <div className="mt-8 flex flex-wrap items-end gap-3 ha-bt pt-6">
+                  <div className="ha-bt mt-7 flex flex-wrap items-end gap-3 pt-6">
                     <div>
-                      <label htmlFor="occupancy" className="text-xs font-medium uppercase tracking-wide tx-muted">
+                      <label htmlFor="occupancy" className="block text-xs font-medium uppercase tracking-wider tx-muted">
                         Update live headcount
                       </label>
                       <input
@@ -1849,44 +1895,54 @@ function ShelterManagerDashboard({
                         max={maximumCapacity}
                         value={occupancy}
                         onChange={(event) => setOccupancy(event.target.value)}
-                        className="mt-2 block w-40 rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 text-sm tx-head outline-none transition-colors focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+                        className={`${inputClass} mt-2 w-40`}
                       />
                     </div>
                     <button
                       type="button"
                       disabled={isUpdating || !shelter}
                       onClick={() => void handleUpdateOccupancy()}
-                      className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="btn-teal rounded-full px-5 py-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isUpdating ? 'Updating...' : 'Update Occupancy'}
                     </button>
-                    <button type="button" onClick={() => setShowAllocation(true)} disabled={!shelter} className="rounded-lg border border-[var(--line-btn)] px-4 py-2 text-sm font-medium tx-strong">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllocation(true)}
+                      disabled={!shelter}
+                      className="btn-ghost rounded-full px-4 py-2.5 text-xs font-medium"
+                    >
                       Allocate Household
                     </button>
-                    <button type="button" onClick={() => setShowSupplyModal(true)} disabled={!shelter} className="rounded-lg border border-[var(--line-btn)] px-4 py-2 text-sm font-medium tx-strong">
+                    <button
+                      type="button"
+                      onClick={() => setShowSupplyModal(true)}
+                      disabled={!shelter}
+                      className="btn-ghost rounded-full px-4 py-2.5 text-xs font-medium"
+                    >
                       Request Additional Supplies / Capacity
                     </button>
                     {updateMessage && <p role="status" className="ml-2 text-xs font-medium tx-body">{updateMessage}</p>}
                   </div>
                 </section>
 
-                <section className="ha-card overflow-hidden rounded-2xl">
-                  <div className="ha-bb px-6 py-5">
-                    <h2 className="text-[15px] font-semibold tx-head">Incoming Dispatches</h2>
-                    <p className="tx-muted mt-0.5 text-xs">Placeholder for incoming shelter logistics</p>
+                <section className="ha-card overflow-hidden rounded-3xl">
+                  <div className="ha-bb px-6 py-4">
+                    <h2 className="tx-head text-[15px] font-semibold">Incoming dispatches</h2>
+                    <p className="tx-muted mt-0.5 text-xs">Incoming shelter logistics and supply shipments</p>
                   </div>
                   <div className="ops-scroll overflow-x-auto">
                     <table className="w-full text-left text-sm">
-                      <thead className="ha-bb ha-thead">
+                      <thead className="ha-thead">
                         <tr>
-                          <th className="px-6 py-3.5 text-xs font-medium tx-muted">Dispatch</th>
-                          <th className="px-6 py-3.5 text-xs font-medium tx-muted">Type</th>
-                          <th className="px-6 py-3.5 text-xs font-medium tx-muted">Status</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Dispatch</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Type</th>
+                          <th className="tx-muted px-6 py-3 text-[11px] font-medium uppercase tracking-wider">Status</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr>
-                          <td colSpan={3} className="px-6 py-10 text-center text-sm tx-faint">
+                          <td colSpan={3} className="tx-muted px-6 py-10 text-center text-sm">
                             No incoming dispatches recorded.
                           </td>
                         </tr>
@@ -1901,46 +1957,74 @@ function ShelterManagerDashboard({
       </main>
 
       {showAllocation && shelter && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="ha-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6">
-            <div className="flex items-center justify-between">
-              <div><h2 className="tx-head text-lg font-semibold">Allocate Household</h2><p className="tx-muted text-xs">{Math.max(0, shelter.totalCapacity - shelter.currentOccupancy)} places remaining</p></div>
-              <button type="button" onClick={() => setShowAllocation(false)} className="tx-muted">Close</button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="ha-card ops-scroll max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-6 shadow-2xl">
+            <div className="ha-bb flex items-start justify-between pb-4">
+              <div>
+                <h2 className="tx-head text-lg font-semibold">Allocate household</h2>
+                <p className="tx-muted text-xs">{Math.max(0, shelter.totalCapacity - shelter.currentOccupancy)} places remaining</p>
+              </div>
+              <button type="button" onClick={() => setShowAllocation(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">Close</button>
             </div>
-            {allocationError && <div role="alert" className="mt-4 rounded-lg border-l-4 border-l-red-500 bg-[var(--tile-red-bg)] p-3 text-sm fg-red">{allocationError}</div>}
-            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3 sm:grid-cols-2">
-              <label className="tx-body text-sm">Household name<input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={householdName} onChange={(event) => setHouseholdName(event.target.value)} /></label>
-              <label className="tx-body text-sm">People count<input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={peopleCount} onChange={(event) => setPeopleCount(event.target.value)} /></label>
-              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={requiresWheelchair} onChange={(event) => setRequiresWheelchair(event.target.checked)} />Requires wheelchair access</label>
-              <label className="flex items-center gap-2 text-sm tx-body"><input type="checkbox" checked={requiresMedical} onChange={(event) => setRequiresMedical(event.target.checked)} />Requires medical support</label>
-              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Allocate Household</button>
+            {allocationError && <div role="alert" className="ha-pill pill-red mt-4 rounded-2xl px-4 py-3 text-xs font-medium">{allocationError}</div>}
+            <form onSubmit={allocateHousehold} className="mt-5 grid gap-3.5 sm:grid-cols-2">
+              <label className="tx-muted text-xs font-medium">Household name<input required className={`${inputClass} mt-1.5`} value={householdName} onChange={(event) => setHouseholdName(event.target.value)} /></label>
+              <label className="tx-muted text-xs font-medium">People count<input required type="number" min="1" className={`${inputClass} mt-1.5`} value={peopleCount} onChange={(event) => setPeopleCount(event.target.value)} /></label>
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium ${requiresWheelchair ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head' : 'ha-subcard tx-muted'}`}>
+                  <input type="checkbox" className="sr-only" checked={requiresWheelchair} onChange={(event) => setRequiresWheelchair(event.target.checked)} />
+                  Requires wheelchair access
+                </label>
+                <label className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium ${requiresMedical ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head' : 'ha-subcard tx-muted'}`}>
+                  <input type="checkbox" className="sr-only" checked={requiresMedical} onChange={(event) => setRequiresMedical(event.target.checked)} />
+                  Requires medical support
+                </label>
+              </div>
+              <button type="submit" className="btn-teal mt-1 rounded-full px-5 py-2.5 text-xs font-medium sm:col-span-2">Allocate Household</button>
             </form>
-            <section className="mt-6"><h3 className="tx-head text-sm font-semibold">Active allocations</h3>
-              {allocations.filter((item) => !item.checkedOutAt).map((allocation) => (
-                <div key={allocation.id} className="flex items-center justify-between ha-bb py-3">
-                  <div><p className="tx-strong text-sm font-medium">{allocation.householdName}</p><p className="tx-muted text-xs">{allocation.peopleCount} people</p></div>
-                  <button type="button" onClick={() => void checkoutAllocation(allocation.id)} className="rounded-lg border border-[var(--line-btn)] px-3 py-1.5 text-xs tx-strong">Check Out</button>
-                </div>
-              ))}
+            <section className="ha-bt mt-6 pt-5">
+              <h3 className="tx-head text-sm font-semibold">Active allocations</h3>
+              <div className="mt-3 space-y-2">
+                {allocations.filter((item) => !item.checkedOutAt).map((allocation) => (
+                  <div key={allocation.id} className="ha-subcard flex items-center justify-between rounded-2xl px-4 py-3">
+                    <div>
+                      <p className="tx-head text-sm font-medium">{allocation.householdName}</p>
+                      <p className="tx-muted text-xs">{allocation.peopleCount} people</p>
+                    </div>
+                    <button type="button" onClick={() => void checkoutAllocation(allocation.id)} className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium">Check Out</button>
+                  </div>
+                ))}
+              </div>
             </section>
           </div>
         </div>
       )}
 
       {showSupplyModal && shelter && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="ha-card max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl p-6">
-            <div className="flex items-center justify-between"><h2 className="tx-head text-lg font-semibold">Additional Supply / Capacity Request</h2><button type="button" onClick={() => setShowSupplyModal(false)} className="tx-muted">Close</button></div>
-            {supplyError && <div role="alert" className="mt-3 fg-red text-sm">{supplyError}</div>}
-            <form onSubmit={submitSupplyRequest} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="tx-body text-sm sm:col-span-2">Resource category<input required className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.resourceCategory} onChange={(event) => setSupplyForm({ ...supplyForm, resourceCategory: event.target.value })} /></label>
-              <label className="tx-body text-sm">Quantity<input required type="number" min="1" className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.quantityNeeded} onChange={(event) => setSupplyForm({ ...supplyForm, quantityNeeded: event.target.value })} /></label>
-              <label className="tx-body text-sm">Urgency<select className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.urgency} onChange={(event) => setSupplyForm({ ...supplyForm, urgency: event.target.value })}><option>Low</option><option>Normal</option><option>High</option><option>Critical</option></select></label>
-              <label className="tx-body text-sm sm:col-span-2">Notes<textarea className="mt-1 w-full rounded-lg border border-[var(--line-btn)] bg-[var(--surface)] px-3 py-2 tx-head" value={supplyForm.notes} onChange={(event) => setSupplyForm({ ...supplyForm, notes: event.target.value })} /></label>
-              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white sm:col-span-2">Submit Request</button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
+          <div className="ha-card ops-scroll max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl p-6 shadow-2xl">
+            <div className="ha-bb flex items-center justify-between pb-4">
+              <h2 className="tx-head text-lg font-semibold">Additional supply / capacity request</h2>
+              <button type="button" onClick={() => setShowSupplyModal(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">Close</button>
+            </div>
+            {supplyError && <div role="alert" className="fg-red mt-3 text-xs font-medium">{supplyError}</div>}
+            <form onSubmit={submitSupplyRequest} className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <label className="tx-muted text-xs font-medium sm:col-span-2">Resource category<input required className={`${inputClass} mt-1.5`} value={supplyForm.resourceCategory} onChange={(event) => setSupplyForm({ ...supplyForm, resourceCategory: event.target.value })} /></label>
+              <label className="tx-muted text-xs font-medium">Quantity<input required type="number" min="1" className={`${inputClass} mt-1.5`} value={supplyForm.quantityNeeded} onChange={(event) => setSupplyForm({ ...supplyForm, quantityNeeded: event.target.value })} /></label>
+              <label className="tx-muted text-xs font-medium">Urgency<select className={`${inputClass} mt-1.5`} value={supplyForm.urgency} onChange={(event) => setSupplyForm({ ...supplyForm, urgency: event.target.value })}><option>Low</option><option>Normal</option><option>High</option><option>Critical</option></select></label>
+              <label className="tx-muted text-xs font-medium sm:col-span-2">Notes<textarea className={`${textareaClass} mt-1.5`} value={supplyForm.notes} onChange={(event) => setSupplyForm({ ...supplyForm, notes: event.target.value })} /></label>
+              <button type="submit" className="btn-teal mt-1 rounded-full px-5 py-2.5 text-xs font-medium sm:col-span-2">Submit Request</button>
             </form>
-            <section className="mt-6"><h3 className="tx-head text-sm font-semibold">Submitted requests</h3>
-              {supplyRequests.map((request) => <div key={request.id} className="ha-bb py-3"><p className="tx-strong text-sm">{request.resourceCategory} - {request.quantityNeeded}</p><p className="tx-muted text-xs">{request.urgency} - {request.status}</p></div>)}
+            <section className="ha-bt mt-6 pt-5">
+              <h3 className="tx-head text-sm font-semibold">Submitted requests</h3>
+              <div className="mt-3 space-y-2">
+                {supplyRequests.map((request) => (
+                  <div key={request.id} className="ha-subcard rounded-2xl px-4 py-3">
+                    <p className="tx-head text-sm font-medium">{request.resourceCategory} · {request.quantityNeeded}</p>
+                    <p className="tx-muted text-xs">{request.urgency} · {request.status}</p>
+                  </div>
+                ))}
+              </div>
             </section>
           </div>
         </div>
