@@ -60,7 +60,7 @@ export default function AiSupportDrawer() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-[900] flex min-h-[48px] items-center gap-2 rounded-full bg-slate-900 px-5 text-sm font-semibold text-white shadow-lg transition hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/20"
+          className="fixed bottom-4 right-4 z-[900] flex min-h-[44px] items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-4 text-xs font-semibold text-white shadow-md transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/20 sm:bottom-5 sm:right-5 sm:min-h-[46px] sm:px-5 sm:text-sm"
           aria-haspopup="dialog"
           aria-expanded="false"
         >
@@ -74,40 +74,40 @@ export default function AiSupportDrawer() {
           role="dialog"
           aria-modal="true"
           aria-label={t('aiTitle')}
-          className="fixed bottom-0 right-0 z-[950] flex h-[min(640px,92vh)] w-full max-w-md flex-col border-l border-slate-200 bg-white text-slate-900 shadow-2xl sm:bottom-5 sm:right-5 sm:h-[600px] sm:rounded-2xl sm:border"
+          className="fixed inset-x-0 bottom-0 z-[950] flex h-[min(540px,82vh)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-slate-300 bg-white text-slate-900 shadow-lg [color-scheme:light] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:h-[560px] sm:max-w-md sm:rounded-2xl sm:border"
         >
-          <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <header className="flex items-center justify-between bg-slate-900 px-4 py-3.5 text-white sm:px-5">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">Citizen Portal</p>
-              <h2 className="text-lg font-bold text-slate-900">{t('aiTitle')}</h2>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-300">Citizen Portal</p>
+              <h2 className="text-base font-bold text-white sm:text-lg">{t('aiTitle')}</h2>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label={t('close')}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-lg font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-lg font-semibold text-slate-200 transition-colors hover:bg-slate-700 hover:text-white"
             >
               ×
             </button>
           </header>
 
-          <div className="flex flex-wrap gap-2 border-b border-slate-100 bg-slate-50/70 p-3">
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-white p-3">
             {quickActions.map((prompt) => (
               <button
                 key={prompt}
                 type="button"
                 onClick={() => sendMessage(prompt)}
                 disabled={sending}
-                className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-teal-600 hover:text-teal-700 disabled:opacity-50"
+                className="min-h-[38px] rounded-full border border-slate-300 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-teal-600 hover:bg-teal-50 hover:text-teal-900 disabled:opacity-50"
               >
                 {prompt}
               </button>
             ))}
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+          <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4" aria-live="polite">
             {messages.length === 0 && (
-              <p className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-sm leading-relaxed text-amber-950">
+              <p className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm font-medium leading-relaxed text-amber-950">
                 {t('emergencyNotice')}
               </p>
             )}
@@ -116,8 +116,8 @@ export default function AiSupportDrawer() {
                 key={`${chatMessage.role}-${index}`}
                 className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                   chatMessage.role === 'user'
-                    ? 'ml-auto bg-slate-900 text-white'
-                    : 'border border-slate-200 bg-slate-50 text-slate-800'
+                    ? 'ml-auto bg-teal-600 text-white'
+                    : 'border border-slate-200 bg-white text-slate-900'
                 }`}
               >
                 {chatMessage.text}
@@ -136,12 +136,12 @@ export default function AiSupportDrawer() {
               value={message}
               onChange={(event) => setMessage(event.target.value)}
               placeholder={t('aiPlaceholder')}
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="min-h-[46px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20"
             />
             <button
               type="submit"
               disabled={sending || !message.trim()}
-              className="min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+              className="min-h-[46px] rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600"
             >
               {t('send')}
             </button>
