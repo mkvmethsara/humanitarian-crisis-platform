@@ -84,7 +84,6 @@ const triageTags = [
 ];
 const requestStatusSteps = [
   { value: 'Pending', label: 'Pending' },
-  { value: 'Verified', label: 'Verified' },
   { value: 'Assigned', label: 'Assigned' },
   { value: 'Acknowledged', label: 'Acknowledged' },
   { value: 'EnRoute', label: 'En route' },
@@ -1262,10 +1261,11 @@ function CrisisReportingDashboardContent() {
                   {trackedRequest.createdAt && ` · Submitted ${new Date(trackedRequest.createdAt).toLocaleString()}`}
                 </p>
               </div>
-              <ol aria-label="Request progress" className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+              <ol aria-label="Request progress" className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
                 {requestStatusSteps.map((step, index) => {
+                  const status = trackedRequest.status.toLowerCase();
                   const activeIndex = requestStatusSteps.findIndex(
-                    (item) => item.value.toLowerCase() === trackedRequest.status.toLowerCase(),
+                    (item) => item.value.toLowerCase() === (status === 'verified' ? 'pending' : status),
                   );
                   const isComplete = index < activeIndex;
                   const isCurrent = index === activeIndex;
@@ -1285,7 +1285,6 @@ function CrisisReportingDashboardContent() {
                         {isComplete ? t('complete') : isCurrent ? t('current') : `Step ${index + 1}`}
                       </span>
                       {step.value === 'Pending' ? t('pending')
-                        : step.value === 'Verified' ? t('verified')
                         : step.value === 'Assigned' ? t('assigned')
                         : step.value === 'Acknowledged' ? t('acknowledged')
                         : step.value === 'EnRoute' ? t('enRoute')
