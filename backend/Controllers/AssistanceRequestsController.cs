@@ -939,6 +939,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Coordinator, FieldVolunteer, ShelterManager")]
     public async Task<ActionResult<IEnumerable<JsonObject>>> GetRequests(
         [FromQuery] string? filter,
         CancellationToken cancellationToken)
@@ -983,6 +984,7 @@ public class AssistanceRequestsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Roles = "Coordinator, FieldVolunteer, ShelterManager")]
     public async Task<ActionResult> GetRequestById(Guid id, CancellationToken cancellationToken)
     {
         var request = await _context.AssistanceRequests
