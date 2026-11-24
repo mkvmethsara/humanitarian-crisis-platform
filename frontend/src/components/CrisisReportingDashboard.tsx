@@ -93,9 +93,9 @@ const requestStatusSteps = [
 ];
 const forgivingMarkerIcon = L.divIcon({
   className: 'bg-transparent border-0',
-  html: '<div class="p-4"><div class="h-7 w-7 rounded-full border-2 border-white bg-[#0f4a66] shadow-lg"></div></div>',
-  iconSize: [60, 60],
-  iconAnchor: [30, 30],
+  html: '<div class="p-4"><div class="h-6 w-6 rounded-full border-2 border-white bg-teal-600 shadow-lg"></div></div>',
+  iconSize: [56, 56],
+  iconAnchor: [28, 28],
 });
 
 // Fix default Leaflet marker icons in Vite
@@ -107,11 +107,24 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
-// Presentation only: enlarges Leaflet's zoom buttons so they are easy to hit under stress (Fitts's Law).
-const largeMapControlsCss = `
-  .leaflet-touch .leaflet-control-zoom a { width: 52px; height: 52px; line-height: 52px; font-size: 28px; color: #0f172a; }
-  .leaflet-touch .leaflet-bar { border: 2px solid #334155; }
-  .crisis-map .leaflet-tile-pane { filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3); }
+// Clean, high-contrast light zoom controls for both public maps
+const cleanMapControlsCss = `
+  .public-crisis-map .leaflet-control-zoom a {
+    width: 38px;
+    height: 38px;
+    line-height: 38px;
+    font-size: 20px;
+    color: #0f172a !important;
+    background-color: #ffffff !important;
+    border-color: #e2e8f0 !important;
+  }
+  .public-crisis-map .leaflet-control-zoom a:hover {
+    background-color: #f8fafc !important;
+  }
+  .public-crisis-map .leaflet-bar {
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 2px 6px rgb(15 23 42 / 8%) !important;
+  }
 `;
 
 const LocationMarker = ({
@@ -127,23 +140,45 @@ const LocationMarker = ({
     },
   });
 
-  return position ? <Marker position={position} icon={forgivingMarkerIcon} /> : null;
+  return position ? (
+    <Marker
+      position={position}
+      icon={forgivingMarkerIcon}
+      draggable
+      eventHandlers={{
+        dragend(event) {
+          setPosition(event.target.getLatLng());
+        },
+      }}
+    />
+  ) : null;
 };
 
-const MapController = ({ onMapReady }: { onMapReady: (map: L.Map) => void }) => {
+const MapController = ({
+  onMapReady,
+  flyToTarget,
+}: {
+  onMapReady: (map: L.Map) => void;
+  flyToTarget: { latlng: L.LatLng; zoom: number } | null;
+}) => {
   const map = useMap();
 
   useEffect(() => {
     onMapReady(map);
   }, [map, onMapReady]);
 
+  useEffect(() => {
+    if (flyToTarget) {
+      map.flyTo(flyToTarget.latlng, flyToTarget.zoom, { animate: true, duration: 1.2 });
+    }
+  }, [map, flyToTarget]);
+
   return null;
 };
 
-// --- Presentational helpers (no state, no logic) ---
-const CheckIcon = ({ className = 'h-6 w-6' }: { className?: string }) => (
+const CheckIcon = ({ className = 'h-4 w-4' }: { className?: string }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3.5" d="M5 13l4 4L19 7" />
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
   </svg>
 );
 
@@ -162,28 +197,36 @@ const StepHeader = ({
 }) => (
   <div className="flex items-start gap-3">
     <div
-      className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-xl font-extrabold text-white ${
-        done ? 'bg-green-800' : 'bg-[#0f4a66]'
+      className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-sm font-bold text-white transition-colors ${
+        done ? 'bg-teal-600' : 'bg-slate-900'
       }`}
       aria-hidden="true"
     >
-      {done ? <CheckIcon className="h-6 w-6" /> : number}
+      {done ? <CheckIcon className="h-4 w-4" /> : number}
     </div>
     <div className="min-w-0 flex-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="text-xl font-extrabold leading-tight text-slate-900 sm:text-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-bold tracking-tight text-slate-900">
           <span className="sr-only">Step {number}: </span>
           {title}
         </h3>
-        <span className={`text-sm font-bold ${badge === 'Required' ? 'text-[#0f4a66]' : 'text-slate-700'}`}>{badge}</span>
+        <span
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            badge === 'Required'
+              ? 'bg-teal-50 text-teal-700 ring-1 ring-teal-600/20'
+              : 'bg-slate-100 text-slate-500'
+          }`}
+        >
+          {badge}
+        </span>
       </div>
-      <p className="mt-0.5 text-base text-slate-800">{hint}</p>
+      <p className="mt-0.5 text-sm text-slate-500">{hint}</p>
     </div>
   </div>
 );
 
 const fieldClasses =
-  'w-full rounded-xl border-2 border-slate-500 bg-white px-4 text-lg font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-600 focus:border-[#0f4a66] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/30';
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20';
 
 const availableShelterPlaces = (shelter: Shelter) =>
   Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
@@ -191,8 +234,10 @@ const availableShelterPlaces = (shelter: Shelter) =>
 function CrisisReportingDashboardContent() {
   const { userRole } = useAuth();
   const { language, setLanguage, t } = useI18n();
+
   // --- Form & Map State ---
   const [position, setPosition] = useState<L.LatLng | null>(null);
+  const [flyToTarget, setFlyToTarget] = useState<{ latlng: L.LatLng; zoom: number } | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const [isLocationFallback, setIsLocationFallback] = useState(false);
   const [locationSearch, setLocationSearch] = useState('');
@@ -223,7 +268,7 @@ function CrisisReportingDashboardContent() {
     contactNumber: '',
   });
 
-  // --- Shelter State ---
+  // --- Shelter & Alerts State ---
   const [shelters, setShelters] = useState<Shelter[]>([]);
   const [isLoadingShelters, setIsLoadingShelters] = useState(true);
   const [serviceCentres, setServiceCentres] = useState<ServiceCentre[]>([]);
@@ -232,6 +277,7 @@ function CrisisReportingDashboardContent() {
   const [directoryTab, setDirectoryTab] = useState<'Shelters' | 'Service Centres'>('Shelters');
   const [serviceFilter, setServiceFilter] = useState('All');
   const [openOnly, setOpenOnly] = useState(false);
+  const [showPublishAlert, setShowPublishAlert] = useState(false);
   const [publishFeedback, setPublishFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [isPublishingAlert, setIsPublishingAlert] = useState(false);
   const [alertDraft, setAlertDraft] = useState({
@@ -285,7 +331,6 @@ function CrisisReportingDashboardContent() {
     return () => controller.abort();
   }, [userRole]);
 
-  // --- Fetch Shelters (Unauthenticated GET) ---
   useEffect(() => {
     const fetchShelters = async () => {
       try {
@@ -375,12 +420,12 @@ function CrisisReportingDashboardContent() {
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
+navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const currentPosition = L.latLng(coords.latitude, coords.longitude);
         setIsLocationFallback(false);
         setPosition(currentPosition);
-        map?.flyTo(currentPosition, 16);
+        setFlyToTarget({ latlng: currentPosition, zoom: 16 });
         setFeedback(null);
       },
       () => {
@@ -390,10 +435,10 @@ function CrisisReportingDashboardContent() {
           type: 'error',
         });
       },
+      { enableHighAccuracy: true, timeout: 10000 },
     );
   };
 
-  // --- Form Submit (Unauthenticated POST) ---
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFeedback(null);
@@ -506,7 +551,7 @@ function CrisisReportingDashboardContent() {
 
     const requestId = trackingId.trim();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
-      setTrackingError('Enter a valid request ID in GUID format.');
+      setTrackingError('Enter a valid request ID.');
       return;
     }
 
@@ -591,12 +636,11 @@ function CrisisReportingDashboardContent() {
     }
   };
 
-  // --- Helper: Semantic Shelter Badges (AAA-contrast text colours) ---
   const getOccupancyBadge = (current: number, total: number) => {
     if (total === 0 || current >= total) {
       return (
-        <span className="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-bold bg-red-50 text-red-900 border-2 border-red-800">
-          <span className="w-2 h-2 rounded-full bg-red-800 mr-2"></span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-600/20">
+          <span className="h-1.5 w-1.5 rounded-full bg-red-600" />
           Full
         </span>
       );
@@ -604,272 +648,144 @@ function CrisisReportingDashboardContent() {
     const ratio = current / total;
     if (ratio >= 0.8) {
       return (
-        <span className="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-bold bg-orange-50 text-orange-950 border-2 border-orange-800">
-          <span className="w-2 h-2 rounded-full bg-orange-800 mr-2"></span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
           Near capacity
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-bold bg-green-50 text-green-950 border-2 border-green-800">
-        <span className="w-2 h-2 rounded-full bg-green-800 mr-2"></span>
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
         Available
       </span>
     );
   };
 
+  const topAlert = alerts[0] ?? null;
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-base text-slate-900">
-      <style>{largeMapControlsCss}</style>
+    <div className="min-h-screen bg-white font-sans text-slate-900 antialiased">
+      <style>{cleanMapControlsCss}</style>
 
       {/* Top Navigation */}
-      <header className="bg-white border-b-2 border-slate-300 sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-8">
-            <div className="flex items-center font-bold text-xl tracking-tight text-slate-900">
-              <div className="w-8 h-8 bg-[#0f4a66] rounded-md mr-2 flex items-center justify-center text-white">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-8">
+            <a href="#" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
               </div>
               Human Aid
-            </div>
+            </a>
+            <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
+              <a href="#report-form" className="transition hover:text-slate-900">Request Help</a>
+              <a href="#track-request" className="transition hover:text-slate-900">Track Request</a>
+              <a href="#safety-alerts" className="transition hover:text-slate-900">Safety Alerts</a>
+              <a href="#shelters" className="transition hover:text-slate-900">Shelters</a>
+            </nav>
           </div>
-          <div className="flex items-center space-x-4 text-base font-semibold text-slate-800">
-            <span className="hidden sm:inline hover:text-slate-900 cursor-pointer">Aa Larger text</span>
-            <label className="hidden sm:flex items-center">
+
+          <div className="flex items-center gap-3 text-sm font-medium text-slate-700">
+            <label className="hidden items-center sm:flex">
               <span className="sr-only">Language</span>
               <select
                 value={language}
                 onChange={(event) => setLanguage(event.target.value as 'en' | 'si' | 'ta')}
-                className="cursor-pointer rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900"
+                className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:border-teal-600 focus:outline-none"
               >
                 <option value="en">English</option>
                 <option value="si">සිංහල</option>
                 <option value="ta">தமிழ்</option>
               </select>
             </label>
-            <a href="/login" className="px-4 py-2 text-slate-900 bg-white border-2 border-slate-600 rounded-lg hover:bg-slate-100 transition-colors flex items-center">
-              {t('staffSignIn')} <span className="ml-2">→</span>
+            <a
+              href="/login"
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+            >
+              {t('staffSignIn')} <span aria-hidden="true">→</span>
             </a>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-12">
+      <main className="mx-auto max-w-6xl space-y-14 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
 
-        {/* Hero: compact. Headline + safety note side by side so the form starts above the fold. */}
-        <section className="mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.15fr_1fr] lg:items-end">
+        {/* Compact, Clean Hero */}
+        <section className="mx-auto max-w-4xl text-center">
+          {topAlert && (
+            <button
+              type="button"
+              onClick={() => setSelectedAlert(topAlert)}
+              className="mb-5 inline-flex max-w-full items-center gap-2.5 rounded-full bg-slate-900 py-1.5 pl-2 pr-4 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800"
+            >
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                  topAlert.severity === 'Critical'
+                    ? 'bg-red-500 text-white'
+                    : topAlert.severity === 'Warning'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-teal-400 text-slate-950'
+                }`}
+              >
+                {topAlert.severity}
+              </span>
+              <span className="truncate">{topAlert.title}</span>
+              <span className="text-slate-400" aria-hidden="true">›</span>
+            </button>
+          )}
+
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+            {t('heroTitle')}{' '}
+            <span className="text-teal-600">{t('heroSubtitle')}</span>
+          </h1>
+          <p className="mx-auto mt-3 max-w-2xl text-base text-slate-500 sm:text-lg">
+            {t('heroDescription')}
+          </p>
+
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="#report-form"
+              className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
+            >
+              {t('getHelp')}
+            </a>
+            <a
+              href="#track-request"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
+            >
+              {t('trackRequest')}
+            </a>
+          </div>
+
+          <p className="mx-auto mt-5 inline-flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-2 text-xs font-medium text-amber-900">
+            <svg className="h-4 w-4 flex-shrink-0 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>{t('emergencyNotice')}</span>
+          </p>
+        </section>
+
+        {/* Primary SOS Form (Above the fold / First core action) */}
+        <section id="report-form" className="scroll-mt-20">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p className="mb-2 text-sm font-bold uppercase tracking-widest text-[#0f4a66]">{t('assistance')}</p>
-              <h1 className="text-3xl font-extrabold leading-tight text-slate-900 sm:text-4xl lg:text-5xl">
-                {t('heroTitle')}<br className="hidden sm:block" /> {t('heroSubtitle')}
-              </h1>
-              <p className="mt-3 max-w-xl text-lg text-slate-800">
-                {t('heroDescription')}
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">{t('submitHeading')}</h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {t('submitDescription')} <strong className="font-semibold text-slate-800">{t('onlyStepRequired')}</strong>
               </p>
             </div>
-            <p className="flex items-start rounded-xl border border-amber-800 bg-amber-50 p-4 text-base font-semibold text-amber-950">
-              <svg className="mr-3 mt-0.5 h-6 w-6 flex-shrink-0 text-amber-900" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-              {t('emergencyNotice')}
-            </p>
           </div>
 
-          {/* Only needed when the form is below the fold (phones / tablets) */}
-          <button
-            type="button"
-            className="mt-5 flex min-h-[64px] w-full items-center justify-between rounded-xl bg-[#0f4a66] px-5 text-left text-white transition-colors hover:bg-[#0c3d55] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/40 focus-visible:ring-offset-2 lg:hidden"
-            onClick={() => document.getElementById('report-form')?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            <span>
-              <span className="block text-xl font-extrabold leading-tight">{t('getHelp')}</span>
-              <span className="block text-base">{t('startRequest')}</span>
-            </span>
-            <svg className="h-6 w-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-          </button>
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
 
-          <div className="hidden">
-            <a href="#shelters" className="flex items-center p-5 hover:bg-slate-50 rounded-xl transition-colors group">
-              <div className="w-12 h-12 bg-green-50 text-green-600 rounded-xl flex items-center justify-center mr-4">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-              </div>
-              <div className="flex-1">
-                <h3 className="font-bold text-slate-900 group-hover:text-[#026aa2] transition-colors">Find a Shelter</h3>
-                <p className="text-sm text-slate-500">View sample capacity and access details</p>
-              </div>
-            </a>
-            <a href="#" className="flex items-center p-5 hover:bg-slate-50 rounded-xl transition-colors group">
-              <div className="flex-1">
-                <h3 className="font-bold text-slate-900 group-hover:text-[#026aa2] transition-colors">View Safety Alerts</h3>
-                <p className="text-sm text-slate-500">Read verified guidance for affected areas</p>
-              </div>
-            </a>
-            <a href="#" className="flex items-center p-5 hover:bg-slate-50 rounded-xl transition-colors group">
-              <div className="flex-1">
-                <h3 className="font-bold text-slate-900 group-hover:text-[#026aa2] transition-colors">Track My Request</h3>
-                <p className="text-sm text-slate-500">Use your reference and verification details</p>
-              </div>
-            </a>
-          </div>
-        </section>
-
-        <section id="track-request" aria-labelledby="track-request-heading" className="mx-auto max-w-6xl rounded-2xl border border-slate-300 bg-white p-5 shadow-sm sm:p-6">
-          <div className="max-w-3xl">
-            <h2 id="track-request-heading" className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-              {t('trackHeading')}
-            </h2>
-            <p className="mt-1 text-lg text-slate-800">
-              {t('trackDescription')}
-            </p>
-            <form onSubmit={handleTrackRequest} className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <label className="sr-only" htmlFor="trackingId">{t('requestId')}</label>
-              <input
-                id="trackingId"
-                type="text"
-                autoComplete="off"
-                value={trackingId}
-                onChange={(event) => setTrackingId(event.target.value)}
-                placeholder="Request ID (GUID)"
-                className={`${fieldClasses} min-h-14 font-mono`}
-              />
-              <button
-                type="submit"
-                disabled={isTracking}
-                className="min-h-14 flex-shrink-0 rounded-xl bg-[#0f4a66] px-6 text-lg font-extrabold text-white hover:bg-[#0c3d55] disabled:cursor-wait disabled:bg-slate-600"
-              >
-                {isTracking ? t('lookingUp') : t('trackRequest')}
-              </button>
-            </form>
-
-            {isTracking && (
-              <p role="status" className="mt-4 flex items-center gap-3 text-base font-semibold text-slate-800">
-                <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[#0f4a66]" aria-hidden="true" />
-                Looking up your request...
-              </p>
-            )}
-            {trackingError && (
-              <p role="alert" className="mt-4 rounded-lg border border-red-800 bg-red-50 px-4 py-3 font-semibold text-red-950">
-                {trackingError}
-              </p>
-            )}
-
-            {trackedRequest && (
-              <div className="mt-6 border-t border-slate-300 pt-5">
-                <h3 className="text-xl font-extrabold text-slate-900">{trackedRequest.title}</h3>
-                <p className="mt-1 text-base text-slate-800">
-                  {trackedRequest.crisisType} · {trackedRequest.severity} severity
-                  {trackedRequest.createdAt && ` · Submitted ${new Date(trackedRequest.createdAt).toLocaleString()}`}
-                </p>
-                <ol aria-label="Request progress" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-                  {requestStatusSteps.map((step, index) => {
-                    const activeIndex = requestStatusSteps.findIndex(
-                      (item) => item.value.toLowerCase() === trackedRequest.status.toLowerCase(),
-                    );
-                    const isComplete = index < activeIndex;
-                    const isCurrent = index === activeIndex;
-                    return (
-                      <li
-                        key={step.value}
-                        aria-current={isCurrent ? 'step' : undefined}
-                        className={`rounded-lg border-2 px-2 py-3 text-center text-sm font-bold ${
-                          isCurrent
-                            ? 'border-[#0f4a66] bg-[#0f4a66] text-white'
-                            : isComplete
-                              ? 'border-green-800 bg-green-50 text-green-950'
-                              : 'border-slate-300 bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        <span className="block text-xs">{isComplete ? t('complete') : isCurrent ? t('current') : `Step ${index + 1}`}</span>
-                        {step.value === 'Pending' ? t('pending')
-                          : step.value === 'Verified' ? t('verified')
-                          : step.value === 'Assigned' ? t('assigned')
-                          : step.value === 'Acknowledged' ? t('acknowledged')
-                          : step.value === 'EnRoute' ? t('enRoute')
-                          : step.value === 'Resolved' ? t('resolved')
-                          : t('closed')}
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                {trackedRequest.hasFeedback ? (
-                  <p role="status" className="mt-6 rounded-lg border border-green-800 bg-green-50 px-4 py-3 font-bold text-green-950">
-                    Thank you for your feedback.
-                  </p>
-                ) : trackedRequest.status === 'Resolved' || trackedRequest.status === 'Closed' ? (
-                  <form onSubmit={handleSubmitRequestFeedback} className="mt-6 space-y-4 rounded-xl bg-slate-50 p-4">
-                    <h4 className="text-lg font-extrabold text-slate-900">How was the assistance you received?</h4>
-                    <fieldset>
-                      <legend className="mb-2 font-semibold text-slate-800">Rate your experience (1 to 5 stars)</legend>
-                      <div className="flex gap-2">
-                        {[1, 2, 3, 4, 5].map((rating) => (
-                          <button
-                            key={rating}
-                            type="button"
-                            aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`}
-                            aria-pressed={feedbackRating === rating}
-                            onClick={() => setFeedbackRating(rating)}
-                            className={`min-h-12 min-w-12 rounded-lg border-2 text-3xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/30 ${
-                              feedbackRating >= rating
-                                ? 'border-amber-700 bg-amber-50 text-amber-700'
-                                : 'border-slate-400 bg-white text-slate-500'
-                            }`}
-                          >
-                            ★
-                          </button>
-                        ))}
-                      </div>
-                    </fieldset>
-                    <div>
-                      <label htmlFor="feedbackComment" className="mb-1 block font-semibold text-slate-800">
-                        Comment <span className="font-normal">(optional)</span>
-                      </label>
-                      <textarea
-                        id="feedbackComment"
-                        rows={3}
-                        maxLength={1000}
-                        value={feedbackComment}
-                        onChange={(event) => setFeedbackComment(event.target.value)}
-                        className={`${fieldClasses} py-3`}
-                        placeholder="Share anything that could help us improve."
-                      />
-                    </div>
-                    {feedbackError && (
-                      <p role="alert" className="rounded-lg border border-red-800 bg-red-50 px-4 py-3 font-semibold text-red-950">
-                        {feedbackError}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={feedbackRating < 1 || isSubmittingFeedback}
-                      className="min-h-12 rounded-xl bg-green-800 px-5 py-3 font-extrabold text-white hover:bg-green-900 disabled:cursor-not-allowed disabled:bg-slate-500"
-                    >
-                      {isSubmittingFeedback ? 'Submitting feedback...' : 'Submit feedback'}
-                    </button>
-                  </form>
-                ) : null}
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Request form.
-            Desktop: split view. LEFT = Step 1 (location, stays in view). RIGHT = Steps 2-4 + send bar.
-            Mobile: one column, same order, send bar floats at the bottom. */}
-        <section id="report-form" className="mx-auto max-w-6xl scroll-mt-20">
-          <div className="mb-5">
-            <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">{t('submitHeading')}</h2>
-            <p className="mt-1 text-lg text-slate-800">
-              {t('submitDescription')} <strong>{t('onlyStepRequired')}</strong>
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-
-            {/* LEFT: STEP 1 WHERE (the only mandatory input) */}
+            {/* LEFT: STEP 1 WHERE */}
             <div
               role="group"
               aria-label="Step 1: Where are you?"
-              className="space-y-4 rounded-2xl border border-slate-300 bg-white p-5 shadow-sm sm:p-6 lg:[@media(min-height:820px)]:sticky lg:[@media(min-height:820px)]:top-20"
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
             >
               <StepHeader
                 number={1}
@@ -882,16 +798,19 @@ function CrisisReportingDashboardContent() {
               <button
                 type="button"
                 onClick={handleUseMyLocation}
-                className="flex min-h-[80px] w-full items-center justify-center gap-3 rounded-xl bg-[#0f4a66] px-6 py-4 text-xl font-extrabold text-white shadow-md transition-colors hover:bg-[#0c3d55] active:bg-[#0a3347] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/40 focus-visible:ring-offset-2"
+                className="flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/20"
               >
-                <svg className="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                <svg className="h-5 w-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
                 {t('useLocation')}
               </button>
 
-              <div className="flex items-center gap-3 text-sm font-bold uppercase tracking-wider text-slate-700" aria-hidden="true">
-                <span className="h-px flex-1 bg-slate-300" />
+              <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400" aria-hidden="true">
+                <span className="h-px flex-1 bg-slate-200" />
                 {isLocationFallback ? t('typeLocation') : t('chooseMap')}
-                <span className="h-px flex-1 bg-slate-300" />
+                <span className="h-px flex-1 bg-slate-200" />
               </div>
 
               {isLocationFallback ? (
@@ -902,7 +821,7 @@ function CrisisReportingDashboardContent() {
                   aria-label="Location"
                   value={locationSearch}
                   onChange={(event) => setLocationSearch(event.target.value)}
-                  className="h-16 w-full rounded-xl border-2 border-amber-800 bg-amber-50 px-4 text-lg font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-700/40"
+                  className="h-12 w-full rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                 />
               ) : (
                 <div className="space-y-3">
@@ -912,35 +831,34 @@ function CrisisReportingDashboardContent() {
                     aria-label="Search map location"
                     value={locationSearch}
                     onChange={(event) => setLocationSearch(event.target.value)}
-                    className={`${fieldClasses} h-14`}
+                    className={`${fieldClasses} h-11`}
                   />
-                  <div className="crisis-map relative isolate z-0 h-[320px] overflow-hidden rounded-xl border-2 border-slate-500 bg-slate-100 sm:h-[380px]">
+                  <div className="public-crisis-map relative isolate z-0 h-[340px] overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:h-[400px]">
                     <MapContainer center={defaultCenter} zoom={7} className="h-full w-full">
-                      <TileLayer
-                        attribution='&copy; OpenStreetMap contributors'
-                        url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-                      />
-                      <MapController onMapReady={setMap} />
+<TileLayer
+  attribution='&copy; OpenStreetMap contributors, Tiles style by Humanitarian OpenStreetMap Team'
+  url='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+/>
+                      <MapController onMapReady={setMap} flyToTarget={flyToTarget} />
                       <LocationMarker position={position} setPosition={setPosition} />
                     </MapContainer>
                   </div>
                 </div>
               )}
 
-              {/* Always-visible confirmation of what the system knows */}
               <div
                 aria-live="polite"
-                className={`flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-lg font-bold ${
+                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
                   position
-                    ? 'border-green-800 bg-green-50 text-green-950'
-                    : 'border-amber-800 bg-amber-50 text-amber-950'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-200 bg-amber-50/70 text-amber-900'
                 }`}
               >
-                {position ? <CheckIcon className="h-6 w-6 flex-shrink-0" /> : null}
+                {position ? <CheckIcon className="h-4 w-4 flex-shrink-0 text-emerald-600" /> : null}
                 <span>
                   Location:{' '}
                   {position ? (
-                    <span>{position.lat.toFixed(4)}, {position.lng.toFixed(4)}</span>
+                    <span className="font-mono text-xs">{position.lat.toFixed(4)}, {position.lng.toFixed(4)}</span>
                   ) : (
                     <span>Click map to set</span>
                   )}
@@ -948,9 +866,9 @@ function CrisisReportingDashboardContent() {
               </div>
             </div>
 
-            {/* RIGHT: STEPS 2-4 + SEND. "contents" on mobile so the send bar sticks relative to the whole form. */}
-            <div className="contents lg:block lg:space-y-4">
-              <div className="divide-y divide-slate-200 rounded-2xl border border-slate-300 bg-white shadow-sm">
+            {/* RIGHT: STEPS 2-4 + CLEAN INLINE SUBMIT */}
+            <div className="space-y-4">
+              <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-sm">
 
                 {/* STEP 2: WHAT */}
                 <div role="group" aria-label="Step 2: What do you need?" className="space-y-4 p-5 sm:p-6">
@@ -962,7 +880,7 @@ function CrisisReportingDashboardContent() {
                     done={selectedTriageTags.length > 0}
                   />
                   <span className="sr-only">What do you need help with?</span>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Emergency triage needs">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" aria-label="Emergency triage needs">
                     {triageTags.map((tag) => {
                       const isSelected = selectedTriageTags.includes(tag);
                       return (
@@ -971,19 +889,19 @@ function CrisisReportingDashboardContent() {
                           type="button"
                           aria-pressed={isSelected}
                           onClick={() => handleTriageTag(tag)}
-                          className={`flex min-h-[68px] w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-left text-lg font-bold leading-snug transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0f4a66]/40 focus-visible:ring-offset-2 sm:last:col-span-2 ${
+                          className={`flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition sm:last:col-span-2 ${
                             isSelected
-                              ? 'border-[#0f4a66] bg-[#0f4a66] text-white'
-                              : 'border-slate-500 bg-white text-slate-900 hover:bg-slate-100'
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
                           }`}
                         >
                           <span
-                            className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border-2 ${
-                              isSelected ? 'border-white bg-white text-[#0f4a66]' : 'border-slate-600 bg-white'
+                            className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border ${
+                              isSelected ? 'border-teal-400 bg-teal-400 text-slate-950' : 'border-slate-300 bg-white'
                             }`}
                             aria-hidden="true"
                           >
-                            {isSelected ? <CheckIcon className="h-5 w-5" /> : null}
+                            {isSelected ? <CheckIcon className="h-3.5 w-3.5" /> : null}
                           </span>
                           {tag === 'Medical Emergency' ? t('triageMedical')
                             : tag === 'Trapped' ? t('triageTrapped')
@@ -999,7 +917,7 @@ function CrisisReportingDashboardContent() {
                 </div>
 
                 {/* STEP 3: DETAILS */}
-                <div role="group" aria-label="Step 3: Tell us more" className="space-y-5 p-5 sm:p-6">
+                <div role="group" aria-label="Step 3: Tell us more" className="space-y-4 p-5 sm:p-6">
                   <StepHeader
                     number={3}
                     title={t('stepDetails')}
@@ -1008,12 +926,12 @@ function CrisisReportingDashboardContent() {
                     done={false}
                   />
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="crisisType" className="mb-1.5 block text-base font-extrabold text-slate-900">{t('crisisType')}</label>
+                      <label htmlFor="crisisType" className="mb-1.5 block text-xs font-semibold text-slate-700">{t('crisisType')}</label>
                       <select
                         id="crisisType" name="crisisType"
-                        className={`${fieldClasses} h-14`}
+                        className={`${fieldClasses} h-11`}
                         value={formData.crisisType} onChange={handleInputChange}
                       >
                         <option value="Flood">Flood</option>
@@ -1024,10 +942,10 @@ function CrisisReportingDashboardContent() {
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="severity" className="mb-1.5 block text-base font-extrabold text-slate-900">{t('severity')}</label>
+                      <label htmlFor="severity" className="mb-1.5 block text-xs font-semibold text-slate-700">{t('severity')}</label>
                       <select
                         id="severity" name="severity"
-                        className={`${fieldClasses} h-14`}
+                        className={`${fieldClasses} h-11`}
                         value={formData.severity} onChange={handleInputChange}
                       >
                         <option value="0">Low / Precautionary</option>
@@ -1039,60 +957,60 @@ function CrisisReportingDashboardContent() {
                   </div>
 
                   <div>
-                    <label htmlFor="description" className="mb-1.5 block text-base font-extrabold text-slate-900">
-                      {t('additionalDetails')} <span className="font-semibold text-slate-700">({t('optional')})</span>
+                    <label htmlFor="description" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      {t('additionalDetails')} <span className="font-normal text-slate-400">({t('optional')})</span>
                     </label>
                     <input
                       id="description" name="description" type="text"
-                      className={`${fieldClasses} h-14`}
+                      className={`${fieldClasses} h-11`}
                       placeholder="Add any other important details..."
                       value={formData.description} onChange={handleInputChange}
                     />
                   </div>
-                </div>
 
-                <div className="space-y-3 p-5 sm:p-6">
-                  <label htmlFor="evidenceFile" className="block text-base font-extrabold text-slate-900">
-                    Attach Supporting Evidence (Photo or PDF, max 5MB)
-                    <span className="ml-1 font-semibold text-slate-700">(Optional)</span>
-                  </label>
-                  <input
-                    ref={evidenceInputRef}
-                    id="evidenceFile"
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,.pdf"
-                    onChange={handleEvidenceChange}
-                    className={`${fieldClasses} min-h-14 py-3`}
-                  />
-                  {selectedEvidence && (
-                    <div className="flex items-center gap-3 rounded-xl border border-slate-400 p-3">
-                      {evidencePreviewUrl ? (
-                        <img
-                          src={evidencePreviewUrl}
-                          alt="Selected evidence preview"
-                          className="h-16 w-16 rounded-lg object-cover"
-                        />
-                      ) : (
-                        <span className="flex h-16 w-16 items-center justify-center rounded-lg bg-slate-200 text-sm font-bold text-slate-800">
-                          PDF
+                  <div>
+                    <label htmlFor="evidenceFile" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Attach Supporting Evidence (Photo or PDF, max 5MB)
+                      <span className="ml-1 font-normal text-slate-400">(Optional)</span>
+                    </label>
+                    <input
+                      ref={evidenceInputRef}
+                      id="evidenceFile"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,.pdf"
+                      onChange={handleEvidenceChange}
+                      className="block w-full rounded-xl border border-slate-300 bg-white p-1.5 text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-100 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200 focus:border-teal-600 focus:outline-none"
+                    />
+                    {selectedEvidence && (
+                      <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                        {evidencePreviewUrl ? (
+                          <img
+                            src={evidencePreviewUrl}
+                            alt="Selected evidence preview"
+                            className="h-12 w-12 rounded-lg object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-slate-200 text-xs font-bold text-slate-700">
+                            PDF
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800">
+                          {selectedEvidence.name}
                         </span>
-                      )}
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900">
-                        {selectedEvidence.name}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleRemoveEvidence}
-                        className="rounded-lg border border-slate-500 px-3 py-2 text-sm font-bold text-slate-900 hover:bg-slate-100"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          onClick={handleRemoveEvidence}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* STEP 4: CONTACT */}
-                <div role="group" aria-label="Step 4: How can we reach you?" className="space-y-4 p-5 sm:p-6">
+                <div role="group" aria-label="Step 4: How can we reach you?" className="space-y-3 p-5 sm:p-6">
                   <StepHeader
                     number={4}
                     title={t('stepContact')}
@@ -1101,106 +1019,356 @@ function CrisisReportingDashboardContent() {
                     done={!!formData.contactNumber.trim()}
                   />
                   <div>
-                    <label htmlFor="contactNumber" className="mb-1.5 block text-base font-extrabold text-slate-900">
-                      {t('contactNumber')} <span className="font-semibold text-slate-700">({t('optional')})</span>
+                    <label htmlFor="contactNumber" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      {t('contactNumber')} <span className="font-normal text-slate-400">({t('optional')})</span>
                     </label>
                     <input
                       id="contactNumber" name="contactNumber" type="tel" inputMode="tel" autoComplete="tel"
-                      className={`${fieldClasses} h-16 text-xl`}
+                      className={`${fieldClasses} h-12 text-base`}
                       placeholder="Example: +94 77 123 4567"
                       value={formData.contactNumber} onChange={handleInputChange}
                     />
-                    <p className="mt-2 text-sm text-slate-800">Provided to response coordinators only.</p>
+                    <p className="mt-1.5 text-xs text-slate-400">Provided to response coordinators only.</p>
                   </div>
                 </div>
               </div>
 
-              {/* SEND: slim floating card, always within thumb reach */}
-              <div className="sticky bottom-3 z-40 space-y-2 rounded-2xl border border-slate-300 bg-white p-3 shadow-[0_8px_30px_rgba(15,23,42,0.2)]">
+              {/* SUBMIT CARD: Non-overlapping, clean inline footer of the form */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                 {feedback && (
                   <div
                     role={feedback.type === 'error' ? 'alert' : 'status'}
-                    className={`rounded-lg border px-3 py-2 text-base font-bold leading-snug ${
+                    className={`rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${
                       feedback.type === 'success'
-                        ? 'border-green-800 bg-green-50 text-green-950'
-                        : 'border-red-800 bg-red-50 text-red-950'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-red-200 bg-red-50 text-red-900'
                     }`}
                   >
                     {feedback.message}
                     {feedback.type === 'success' && submittedRequestId && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm">Request ID: {submittedRequestId}</span>
+                        <span className="font-mono text-xs">Request ID: {submittedRequestId}</span>
                         <button
                           type="button"
                           onClick={handleCopyRequestId}
-                          className="rounded-md border border-green-900 px-3 py-1 text-sm font-extrabold underline hover:bg-green-100"
+                          className="rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                         >
                           Copy ID
                         </button>
-                        {copyMessage && <span className="text-sm font-semibold">{copyMessage}</span>}
+                        {copyMessage && <span className="text-xs font-medium">{copyMessage}</span>}
                       </div>
                     )}
                   </div>
                 )}
 
                 {confirmMissingContact && (
-                  <div role="alert" className="rounded-lg border border-amber-800 bg-amber-50 px-3 py-2 text-base font-bold leading-snug text-amber-950">
-                    No contact number entered. Add one in Step 4, or tap again to send without it.
+                  <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                    No contact number entered. Add one in Step 4, or click again to send without it.
                   </div>
                 )}
 
-                <div className="text-base font-bold text-slate-900 lg:hidden">
-                  Location:{' '}
-                  {position ? (
-                    <span className="text-green-900">{position.lat.toFixed(4)}, {position.lng.toFixed(4)}</span>
-                  ) : (
-                    <span className="text-red-900">Click map to set</span>
-                  )}
-                </div>
-
                 <button
-                  type="submit" disabled={isSubmitting}
-                  className={`min-h-[72px] w-full rounded-xl bg-green-800 px-5 py-3 text-xl font-extrabold leading-snug text-white shadow-md transition-colors hover:bg-green-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-green-800/40 focus-visible:ring-offset-2 disabled:cursor-wait disabled:bg-slate-600 ${confirmMissingContact ? 'ring-4 ring-amber-600 ring-offset-2' : ''}`}
+                  type="submit"
+                  disabled={isSubmitting}
+                  className={`flex min-h-[52px] w-full items-center justify-center rounded-xl bg-teal-600 px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-teal-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-teal-600/30 disabled:cursor-wait disabled:bg-slate-400 ${
+                    confirmMissingContact ? 'ring-2 ring-amber-500 ring-offset-2' : ''
+                  }`}
                 >
-                  {isSubmitting ? t('submitting') : confirmMissingContact ? 'Submit without contact info? (Tap again to confirm)' : t('submitRequest')}
+                  {isSubmitting
+                    ? t('submitting')
+                    : confirmMissingContact
+                      ? 'Submit without contact info? (Click again to confirm)'
+                      : t('submitRequest')}
                 </button>
               </div>
             </div>
           </form>
         </section>
 
-        {/* Safety Alert Banner (moved below the form: useful, but not a decision the user must make first) */}
-        <section className="mx-auto max-w-6xl">
+        {/* Track Your Request (Clean secondary section below the SOS form) */}
+        <section id="track-request" aria-labelledby="track-request-heading" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-slate-50/50 p-6 sm:p-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 id="track-request-heading" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              {t('trackHeading')}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {t('trackDescription')}
+            </p>
+            <form onSubmit={handleTrackRequest} className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <label className="sr-only" htmlFor="trackingId">{t('requestId')}</label>
+              <input
+                id="trackingId"
+                type="text"
+                autoComplete="off"
+                value={trackingId}
+                onChange={(event) => setTrackingId(event.target.value)}
+                placeholder="Enter your Request ID (e.g. 8f3a12bc-...)"
+                className={`${fieldClasses} h-12 font-mono`}
+              />
+              <button
+                type="submit"
+                disabled={isTracking}
+                className="h-12 flex-shrink-0 rounded-xl bg-slate-900 px-6 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-wait disabled:bg-slate-400"
+              >
+                {isTracking ? t('lookingUp') : t('trackRequest')}
+              </button>
+            </form>
+
+            {isTracking && (
+              <p role="status" className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-slate-600">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" aria-hidden="true" />
+                Looking up your request...
+              </p>
+            )}
+            {trackingError && (
+              <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
+                {trackingError}
+              </p>
+            )}
+          </div>
+
+          {trackedRequest && (
+            <div className="mt-6 border-t border-slate-200 pt-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-lg font-bold text-slate-900">{trackedRequest.title}</h3>
+                <p className="text-xs font-medium text-slate-500">
+                  {trackedRequest.crisisType} · {trackedRequest.severity} severity
+                  {trackedRequest.createdAt && ` · Submitted ${new Date(trackedRequest.createdAt).toLocaleString()}`}
+                </p>
+              </div>
+              <ol aria-label="Request progress" className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
+                {requestStatusSteps.map((step, index) => {
+                  const activeIndex = requestStatusSteps.findIndex(
+                    (item) => item.value.toLowerCase() === trackedRequest.status.toLowerCase(),
+                  );
+                  const isComplete = index < activeIndex;
+                  const isCurrent = index === activeIndex;
+                  return (
+                    <li
+                      key={step.value}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={`rounded-xl border px-2 py-2.5 text-center text-xs font-semibold ${
+                        isCurrent
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : isComplete
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-slate-200 bg-white text-slate-500'
+                      }`}
+                    >
+                      <span className="block text-[10px] opacity-75">
+                        {isComplete ? t('complete') : isCurrent ? t('current') : `Step ${index + 1}`}
+                      </span>
+                      {step.value === 'Pending' ? t('pending')
+                        : step.value === 'Verified' ? t('verified')
+                        : step.value === 'Assigned' ? t('assigned')
+                        : step.value === 'Acknowledged' ? t('acknowledged')
+                        : step.value === 'EnRoute' ? t('enRoute')
+                        : step.value === 'Resolved' ? t('resolved')
+                        : t('closed')}
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {trackedRequest.hasFeedback ? (
+                <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+                  Thank you for your feedback.
+                </p>
+              ) : trackedRequest.status === 'Resolved' || trackedRequest.status === 'Closed' ? (
+                <form onSubmit={handleSubmitRequestFeedback} className="mt-6 space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+                  <h4 className="text-base font-bold text-slate-900">How was the assistance you received?</h4>
+                  <fieldset>
+                    <legend className="mb-2 text-xs font-semibold text-slate-600">Rate your experience (1 to 5 stars)</legend>
+                    <div className="flex gap-2">
+                      {[1, 2, 3, 4, 5].map((rating) => (
+                        <button
+                          key={rating}
+                          type="button"
+                          aria-label={`${rating} ${rating === 1 ? 'star' : 'stars'}`}
+                          aria-pressed={feedbackRating === rating}
+                          onClick={() => setFeedbackRating(rating)}
+                          className={`flex h-10 w-10 items-center justify-center rounded-lg border text-xl transition ${
+                            feedbackRating >= rating
+                              ? 'border-amber-400 bg-amber-50 text-amber-500'
+                              : 'border-slate-200 bg-white text-slate-300 hover:border-slate-300'
+                          }`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <div>
+                    <label htmlFor="feedbackComment" className="mb-1 block text-xs font-semibold text-slate-700">
+                      Comment <span className="font-normal text-slate-400">(optional)</span>
+                    </label>
+                    <textarea
+                      id="feedbackComment"
+                      rows={3}
+                      maxLength={1000}
+                      value={feedbackComment}
+                      onChange={(event) => setFeedbackComment(event.target.value)}
+                      className={`${fieldClasses} py-2.5`}
+                      placeholder="Share anything that could help us improve."
+                    />
+                  </div>
+                  {feedbackError && (
+                    <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
+                      {feedbackError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={feedbackRating < 1 || isSubmittingFeedback}
+                    className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                  >
+                    {isSubmittingFeedback ? 'Submitting feedback...' : 'Submit feedback'}
+                  </button>
+                </form>
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        {/* Live Safety Alerts */}
+        <section id="safety-alerts" className="scroll-mt-20 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Live updates</p>
+              <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Active Safety Alerts</h2>
+            </div>
+            {userRole === 'Coordinator' && (
+              <button
+                type="button"
+                onClick={() => setShowPublishAlert((open) => !open)}
+                className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                {showPublishAlert ? 'Close Alert Publisher' : '+ Publish Public Alert'}
+              </button>
+            )}
+          </div>
+
+          {userRole === 'Coordinator' && showPublishAlert && (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Coordinator area</p>
+              <h3 className="mt-1 text-lg font-bold text-slate-900">Publish Public Alert</h3>
+              <form onSubmit={handlePublishAlert} className="mt-4 grid gap-4 md:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-700">
+                  Title
+                  <input
+                    required
+                    value={alertDraft.title}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, title: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 h-11`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Region
+                  <input
+                    required
+                    value={alertDraft.region}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, region: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 h-11`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Severity
+                  <select
+                    value={alertDraft.severity}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, severity: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 h-11`}
+                  >
+                    <option value="Info">Info</option>
+                    <option value="Warning">Warning</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-700">
+                  Expires at
+                  <input
+                    type="datetime-local"
+                    value={alertDraft.expiresAt}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, expiresAt: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 h-11`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 md:col-span-2">
+                  Alert message
+                  <textarea
+                    required
+                    rows={2}
+                    value={alertDraft.message}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, message: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 py-2.5`}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 md:col-span-2">
+                  Safety guidance
+                  <textarea
+                    rows={3}
+                    value={alertDraft.safetyGuidance}
+                    onChange={(event) => setAlertDraft((draft) => ({ ...draft, safetyGuidance: event.target.value }))}
+                    className={`${fieldClasses} mt-1.5 py-2.5`}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={isPublishingAlert}
+                    className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {isPublishingAlert ? 'Publishing...' : 'Publish Public Alert'}
+                  </button>
+                  {publishFeedback && (
+                    <p
+                      role={publishFeedback.type === 'error' ? 'alert' : 'status'}
+                      className={`text-sm font-semibold ${
+                        publishFeedback.type === 'error' ? 'text-red-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {publishFeedback.message}
+                    </p>
+                  )}
+                </div>
+              </form>
+            </div>
+          )}
+
           {alerts.length === 0 ? (
-            <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 text-slate-800">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 text-sm text-slate-500">
               {t('noAlerts')}
             </div>
           ) : (
             <div className="space-y-3">
               {alerts.map((alert) => (
-                <div key={alert.id} className={`border-2 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
-                  alert.severity === 'Critical'
-                    ? 'bg-red-50 border-red-800'
-                    : alert.severity === 'Warning'
-                      ? 'bg-orange-50 border-orange-800'
-                      : 'bg-sky-50 border-sky-800'
-                }`}>
-                  <div className="flex items-start">
-                    <div className="p-2 bg-white/70 text-slate-900 rounded-lg mr-4 mt-1 md:mt-0">
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                <div
+                  key={alert.id}
+                  className={`flex flex-col items-start justify-between gap-4 rounded-2xl border p-5 md:flex-row md:items-center ${
+                    alert.severity === 'Critical'
+                      ? 'border-red-200 bg-red-50/50'
+                      : alert.severity === 'Warning'
+                        ? 'border-amber-200 bg-amber-50/50'
+                        : 'border-sky-200 bg-sky-50/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="mt-0.5 rounded-xl bg-white p-2 text-slate-700 shadow-sm ring-1 ring-slate-200/80">
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                      </svg>
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-slate-900 tracking-wider uppercase mb-1">
-                        {t('liveAlert')} • {alert.severity} • {alert.region}
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        {t('liveAlert')} · {alert.severity} · {alert.region}
                       </p>
-                      <h3 className="text-xl font-bold text-slate-900">{alert.title}</h3>
-                      <p className="text-slate-900 text-base mt-1">{alert.message}</p>
+                      <h3 className="mt-0.5 text-base font-bold text-slate-900">{alert.title}</h3>
+                      <p className="mt-1 text-sm text-slate-600">{alert.message}</p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedAlert(alert)}
-                    className="whitespace-nowrap min-h-[56px] px-5 py-3 bg-white border-2 border-slate-700 rounded-xl text-base font-bold text-slate-900 hover:bg-slate-100"
+                    className="whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
                   >
                     {t('viewGuidance')}
                   </button>
@@ -1210,148 +1378,55 @@ function CrisisReportingDashboardContent() {
           )}
         </section>
 
-        {userRole === 'Coordinator' && (
-          <section className="mx-auto max-w-6xl rounded-2xl border-2 border-slate-400 bg-white p-5 sm:p-6">
-            <p className="text-sm font-bold uppercase tracking-widest text-[#0f4a66]">Coordinator area</p>
-            <h2 className="mt-1 text-2xl font-extrabold text-slate-900">Publish Public Alert</h2>
-            <form onSubmit={handlePublishAlert} className="mt-5 grid gap-4 md:grid-cols-2">
-              <label className="text-sm font-bold text-slate-900">
-                Title
-                <input
-                  required
-                  value={alertDraft.title}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, title: event.target.value }))}
-                  className={fieldClasses + ' mt-2 py-3'}
-                />
-              </label>
-              <label className="text-sm font-bold text-slate-900">
-                Region
-                <input
-                  required
-                  value={alertDraft.region}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, region: event.target.value }))}
-                  className={fieldClasses + ' mt-2 py-3'}
-                />
-              </label>
-              <label className="text-sm font-bold text-slate-900">
-                Severity
-                <select
-                  value={alertDraft.severity}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, severity: event.target.value }))}
-                  className={fieldClasses + ' mt-2 min-h-[48px]'}
-                >
-                  <option value="Info">Info</option>
-                  <option value="Warning">Warning</option>
-                  <option value="Critical">Critical</option>
-                </select>
-              </label>
-              <label className="text-sm font-bold text-slate-900">
-                Expires at
-                <input
-                  type="datetime-local"
-                  value={alertDraft.expiresAt}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, expiresAt: event.target.value }))}
-                  className={fieldClasses + ' mt-2 py-3'}
-                />
-              </label>
-              <label className="text-sm font-bold text-slate-900 md:col-span-2">
-                Alert message
-                <textarea
-                  required
-                  rows={3}
-                  value={alertDraft.message}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, message: event.target.value }))}
-                  className={fieldClasses + ' mt-2 py-3'}
-                />
-              </label>
-              <label className="text-sm font-bold text-slate-900 md:col-span-2">
-                Safety guidance
-                <textarea
-                  rows={4}
-                  value={alertDraft.safetyGuidance}
-                  onChange={(event) => setAlertDraft((draft) => ({ ...draft, safetyGuidance: event.target.value }))}
-                  className={fieldClasses + ' mt-2 py-3'}
-                />
-              </label>
-              <div className="md:col-span-2 flex flex-wrap items-center gap-4">
-                <button
-                  type="submit"
-                  disabled={isPublishingAlert}
-                  className="min-h-[52px] rounded-xl bg-[#0f4a66] px-6 text-base font-bold text-white hover:bg-[#0c3d55] disabled:opacity-60"
-                >
-                  {isPublishingAlert ? 'Publishing...' : 'Publish Public Alert'}
-                </button>
-                {publishFeedback && (
-                  <p role={publishFeedback.type === 'error' ? 'alert' : 'status'} className={`font-bold ${
-                    publishFeedback.type === 'error' ? 'text-red-800' : 'text-green-800'
-                  }`}>
-                    {publishFeedback.message}
-                  </p>
-                )}
-              </div>
-            </form>
-          </section>
-        )}
-
-        {/* Process Indicators */}
-        <section className="mx-auto max-w-6xl py-8 border-t-2 border-slate-300">
-          <p className="text-sm font-bold text-[#0f4a66] tracking-widest uppercase mb-3">What happens next</p>
-          <h2 className="text-3xl font-extrabold text-slate-900 mb-3">A clear path from request to response</h2>
-          <p className="text-slate-800 mb-8">Submitting a request shares your information with authorised coordinators for review. It does not guarantee that resources are immediately available.</p>
-          <div className="grid gap-6 md:grid-cols-3">
-            {[
-              { n: 1, t: 'Tell us what happened', d: 'Share the help needed and select your location on the map.' },
-              { n: 2, t: 'A coordinator reviews it', d: 'A person checks urgency and available options.' },
-              { n: 3, t: 'Track any updates', d: 'Use your request ID to see the latest status.' },
-            ].map((s) => (
-              <div className="flex" key={s.n}>
-                <div className="w-11 h-11 bg-[#0f4a66] text-white font-extrabold rounded-full flex items-center justify-center flex-shrink-0 mt-1">{s.n}</div>
-                <div className="ml-5">
-                  <h3 className="font-bold text-slate-900 text-xl">{s.t}</h3>
-                  <p className="text-slate-800 text-base mt-1">{s.d}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Public Shelter Feed */}
-        <section id="shelters" className="py-6 border-t-2 border-slate-300">
-          <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6">
+        {/* Public Shelter & Service Centres Directory */}
+        <section id="shelters" className="scroll-mt-20 border-t border-slate-200 pt-10">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-sm font-bold text-[#0f4a66] tracking-widest uppercase mb-2">Approved locations</p>
-              <h2 className="text-3xl font-extrabold text-slate-900">{t('shelterHeading')}</h2>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">Approved locations</p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{t('shelterHeading')}</h2>
             </div>
-            <label className="flex items-center gap-3 rounded-xl border border-slate-400 bg-white px-4 py-3 text-sm font-bold text-slate-900">
-              <input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />
-              {t('openNow')}
-            </label>
-          </div>
 
-          <div className="mb-6 flex flex-wrap gap-2 border-b-2 border-slate-300">
-            {(['Shelters', 'Service Centres'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setDirectoryTab(tab)}
-                className={`px-5 py-3 text-base font-bold border-b-4 ${
-                  directoryTab === tab ? 'border-[#0f4a66] text-[#0f4a66]' : 'border-transparent text-slate-700'
-                }`}
-              >
-                {tab === 'Shelters' ? t('shelters') : t('serviceCentres')}
-              </button>
-            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-1">
+                {(['Shelters', 'Service Centres'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setDirectoryTab(tab)}
+                    className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                      directoryTab === tab
+                        ? 'bg-slate-900 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab === 'Shelters' ? t('shelters') : t('serviceCentres')}
+                  </button>
+                ))}
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={openOnly}
+                  onChange={(event) => setOpenOnly(event.target.checked)}
+                  className="rounded border-slate-300 text-teal-600 focus:ring-teal-600"
+                />
+                {t('openNow')}
+              </label>
+            </div>
           </div>
 
           {directoryTab === 'Service Centres' && (
-            <div className="mb-6 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               {['All', 'MedicalClinic', 'FoodDistribution', 'WaterPoint', 'AccessibilityHub'].map((filter) => (
                 <button
                   key={filter}
                   type="button"
                   onClick={() => setServiceFilter(filter)}
-                  className={`rounded-full border-2 px-4 py-2 text-sm font-bold ${
-                    serviceFilter === filter ? 'border-[#0f4a66] bg-[#0f4a66] text-white' : 'border-slate-400 bg-white text-slate-900'
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    serviceFilter === filter
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                   }`}
                 >
                   {filter === 'All' ? 'All service types' : filter.replace(/([A-Z])/g, ' $1').trim()}
@@ -1360,60 +1435,66 @@ function CrisisReportingDashboardContent() {
             </div>
           )}
 
-          {directoryTab === 'Shelters' ? (
-            isLoadingShelters ? (
-              <div className="text-slate-800 font-medium">{t('loadingShelters')}</div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {shelters.length === 0 ? (
-                  <div className="col-span-full text-slate-800">{t('noShelters')}</div>
-                ) : (
-                  shelters.map((shelter) => {
-                    const availableBeds = Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
-                    return (
-                      <div key={shelter.id} className="bg-white rounded-2xl border-2 border-slate-400 p-6">
-                        <div className="flex justify-between items-start mb-5">
-                          {getOccupancyBadge(shelter.currentOccupancy, shelter.totalCapacity)}
+          <div className="mt-6">
+            {directoryTab === 'Shelters' ? (
+              isLoadingShelters ? (
+                <div className="text-sm text-slate-500">{t('loadingShelters')}</div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {shelters.length === 0 ? (
+                    <div className="col-span-full text-sm text-slate-500">{t('noShelters')}</div>
+                  ) : (
+                    shelters.map((shelter) => {
+                      const availableBeds = Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
+                      return (
+                        <div key={shelter.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300">
+                          <div className="mb-3 flex items-start justify-between">
+                            {getOccupancyBadge(shelter.currentOccupancy, shelter.totalCapacity)}
+                          </div>
+                          <h3 className="text-base font-bold text-slate-900">{shelter.name}</h3>
+                          <p className="mt-1 text-xs text-slate-500">{shelter.location || `${shelter.latitude}, ${shelter.longitude}`}</p>
+                          <div className="mt-4 border-t border-slate-100 pt-3 text-sm">
+                            <span className="font-semibold text-slate-900">{availableBeds} places available</span>
+                            <p className="mt-1 text-xs text-slate-500">Contact: {shelter.contactNumber || 'Ask at the centre'}</p>
+                          </div>
                         </div>
-                        <h3 className="font-bold text-xl text-slate-900">{shelter.name}</h3>
-                        <p className="text-slate-800 text-base mt-2">{shelter.location || `${shelter.latitude}, ${shelter.longitude}`}</p>
-                        <p className="mt-4 border-t-2 border-slate-200 pt-4 text-base text-slate-800">
-                          <span className="font-bold text-slate-900">{availableBeds} places available</span>
-                        </p>
-                        <p className="mt-2 text-sm font-semibold text-slate-700">Contact: {shelter.contactNumber || 'Ask at the centre'}</p>
-                      </div>
-                    );
-                  })
+                      );
+                    })
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {serviceCentres
+                  .filter((centre) => !openOnly || centre.isOpen)
+                  .filter((centre) => serviceFilter === 'All' || centre.centreType === serviceFilter)
+                  .map((centre) => (
+                    <div key={centre.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
+                          centre.isOpen
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
+                            : 'bg-red-50 text-red-700 ring-red-600/20'
+                        }`}
+                      >
+                        {centre.isOpen ? 'Open' : 'Closed'}
+                      </span>
+                      <h3 className="mt-3 text-base font-bold text-slate-900">{centre.name}</h3>
+                      <p className="mt-1 text-xs text-slate-500">{centre.address}</p>
+                      <p className="mt-2 text-xs font-semibold text-teal-700">{centre.centreType.replace(/([A-Z])/g, ' $1').trim()}</p>
+                      <p className="mt-2 text-xs text-slate-600">Hours: {centre.operatingHours || 'Not provided'}</p>
+                      <p className="mt-0.5 text-xs text-slate-600">Tel: {centre.contactNumber || 'Not provided'}</p>
+                    </div>
+                  ))}
+                {serviceCentres.filter((centre) => (!openOnly || centre.isOpen) && (serviceFilter === 'All' || centre.centreType === serviceFilter)).length === 0 && (
+                  <div className="col-span-full text-sm text-slate-500">No service centres match this filter.</div>
                 )}
               </div>
-            )
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {serviceCentres
-                .filter((centre) => !openOnly || centre.isOpen)
-                .filter((centre) => serviceFilter === 'All' || centre.centreType === serviceFilter)
-                .map((centre) => (
-                  <div key={centre.id} className="bg-white rounded-2xl border-2 border-slate-400 p-6">
-                    <span className={`inline-flex rounded-full border-2 px-3 py-1 text-sm font-bold ${
-                      centre.isOpen ? 'border-green-800 bg-green-50 text-green-950' : 'border-red-800 bg-red-50 text-red-950'
-                    }`}>
-                      {centre.isOpen ? 'Open' : 'Closed'}
-                    </span>
-                    <h3 className="mt-4 font-bold text-xl text-slate-900">{centre.name}</h3>
-                    <p className="mt-2 text-base text-slate-800">{centre.address}</p>
-                    <p className="mt-3 text-sm font-bold text-slate-700">{centre.centreType.replace(/([A-Z])/g, ' $1').trim()}</p>
-                    <p className="mt-2 text-base text-slate-800">Hours: {centre.operatingHours || 'Not provided'}</p>
-                    <p className="mt-1 text-base text-slate-800">Tel: {centre.contactNumber || 'Not provided'}</p>
-                  </div>
-                ))}
-              {serviceCentres.filter((centre) => (!openOnly || centre.isOpen) && (serviceFilter === 'All' || centre.centreType === serviceFilter)).length === 0 && (
-                <div className="col-span-full text-slate-800">No service centres match this filter.</div>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
-          <div className="mt-8 h-80 overflow-hidden rounded-2xl border-2 border-slate-400">
-            <MapContainer center={defaultCenter} zoom={8} className="h-full w-full ops-map" scrollWheelZoom={false}>
+          <div className="public-crisis-map mt-6 h-80 overflow-hidden rounded-2xl border border-slate-200 shadow-sm">
+            <MapContainer center={defaultCenter} zoom={8} className="h-full w-full" scrollWheelZoom={false}>
               <TileLayer
                 attribution="&copy; OpenStreetMap contributors"
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -1434,11 +1515,38 @@ function CrisisReportingDashboardContent() {
             </MapContainer>
           </div>
         </section>
+
+        {/* How It Works */}
+        <section className="border-t border-slate-200 pt-10">
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">What happens next</p>
+          <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">A clear path from request to response</h2>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">
+            Submitting a request shares your information with authorised coordinators for review. It does not guarantee that resources are immediately available.
+          </p>
+          <div className="mt-6 grid gap-6 md:grid-cols-3">
+            {[
+              { n: 1, t: 'Tell us what happened', d: 'Share the help needed and select your location on the map.' },
+              { n: 2, t: 'A coordinator reviews it', d: 'A person checks urgency and available options.' },
+              { n: 3, t: 'Track any updates', d: 'Use your request ID to see the latest status.' },
+            ].map((s) => (
+              <div className="flex items-start gap-3.5" key={s.n}>
+                <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                  {s.n}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">{s.t}</h3>
+                  <p className="mt-1 text-sm text-slate-500">{s.d}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
 
+      {/* Safety Guidance Modal (Clean light theme) */}
       {selectedAlert && (
         <div
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/70 p-4"
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="safety-guidance-title"
@@ -1446,37 +1554,39 @@ function CrisisReportingDashboardContent() {
             if (event.target === event.currentTarget) setSelectedAlert(null);
           }}
         >
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border-2 border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--tx-body)] shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-bold uppercase tracking-wider text-[#0f4a66]">{selectedAlert.region}</p>
-                <h2 id="safety-guidance-title" className="mt-1 text-2xl font-extrabold text-[var(--tx-head)]">{selectedAlert.title}</h2>
+                <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">{selectedAlert.region}</p>
+                <h2 id="safety-guidance-title" className="mt-1 text-xl font-bold text-slate-900">{selectedAlert.title}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedAlert(null)}
                 aria-label={t('close')}
-                className="min-h-[44px] min-w-[44px] rounded-lg border-2 border-[var(--line-btn)] bg-[var(--surface)] text-xl font-bold text-[var(--tx-head)]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-lg font-semibold text-slate-600 hover:bg-slate-100"
               >
                 ×
               </button>
             </div>
-            <p className="mt-4 text-base">{selectedAlert.message}</p>
-            <h3 className="mt-6 text-lg font-extrabold text-[var(--tx-head)]">{t('safetyGuidance')}</h3>
-            <div className="mt-3 space-y-3">
+            <p className="mt-3 text-sm text-slate-600">{selectedAlert.message}</p>
+            <h3 className="mt-5 text-sm font-bold text-slate-900">{t('safetyGuidance')}</h3>
+            <div className="mt-2.5 space-y-2.5">
               {(selectedAlert.safetyGuidance || 'Stay away from danger, follow local authority instructions, and move to an approved shelter if advised.')
                 .split('\n')
                 .filter(Boolean)
                 .map((step, index) => (
-                  <div key={`${step}-${index}`} className="flex gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-4">
-                    <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#0f4a66] font-bold text-white">{index + 1}</span>
-                    <p className="pt-1 text-base">{step}</p>
+                  <div key={`${step}-${index}`} className="flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                    <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <p className="text-sm text-slate-700">{step}</p>
                   </div>
                 ))}
             </div>
-            <div className="mt-6 rounded-xl border-2 border-red-800 bg-red-50 p-4 text-red-950">
-              <p className="font-extrabold">Sri Lanka emergency hotlines</p>
-              <p className="mt-1">Police: 119 • Ambulance / Suwa Seriya: 1990 • Disaster Management: 117</p>
+            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900">
+              <p className="font-bold">Sri Lanka emergency hotlines</p>
+              <p className="mt-0.5 text-xs">Police: 119 · Ambulance / Suwa Seriya: 1990 · Disaster Management: 117</p>
             </div>
           </div>
         </div>
@@ -1484,31 +1594,23 @@ function CrisisReportingDashboardContent() {
 
       <AiSupportDrawer />
 
-      <nav aria-label="Secondary navigation" className="border-t-2 border-slate-300 bg-white px-4 py-5">
-        <div className="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-8 gap-y-2 text-base font-bold text-slate-900">
-          <a href="#shelters" className="py-2 underline hover:text-[#0f4a66]">Find a Shelter</a>
-          <a href="#" className="py-2 underline hover:text-[#0f4a66]">View Safety Alerts</a>
-          <a href="#track-request" className="py-2 underline hover:text-[#0f4a66]">Track My Request</a>
-        </div>
-      </nav>
-
-      {/* Footer (light theme, AAA contrast) */}
-      <footer className="bg-slate-100 border-t-2 border-slate-300 text-slate-900 py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div>
-            <div className="flex items-center font-bold text-xl text-slate-900 mb-2">
-              <div className="w-6 h-6 bg-[#0f4a66] rounded flex items-center justify-center text-white mr-2">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-              </div>
-              Human Aid
+      {/* Clean Minimal Footer */}
+      <footer className="mt-16 border-t border-slate-200 bg-slate-50/70 py-8 text-slate-600">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+            <div className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-900 text-white">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
             </div>
-            <p className="text-sm text-slate-800">Humanitarian assistance coordination prototype</p>
+            Human Aid
+            <span className="font-normal text-slate-400">· Humanitarian assistance coordination prototype</span>
           </div>
-          <div className="flex flex-wrap justify-center gap-6 text-base font-bold">
-            <a href="#" className="underline hover:text-[#0f4a66] transition-colors">Privacy</a>
-            <a href="#" className="underline hover:text-[#0f4a66] transition-colors">Accessibility</a>
-            <a href="#" className="underline hover:text-[#0f4a66] transition-colors">Help</a>
-            <span className="font-medium text-slate-800">University project • No live services connected</span>
+          <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-500">
+            <a href="#shelters" className="hover:text-slate-900">Find a Shelter</a>
+            <a href="#safety-alerts" className="hover:text-slate-900">Safety Alerts</a>
+            <a href="#track-request" className="hover:text-slate-900">Track Request</a>
+            <span className="text-slate-400">University project · No live services connected</span>
           </div>
         </div>
       </footer>
