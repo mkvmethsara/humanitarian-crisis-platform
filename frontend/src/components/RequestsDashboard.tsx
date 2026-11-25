@@ -202,7 +202,7 @@ type StatusNotification = { type: 'success' | 'error'; message: string };
 type TaskTab = 'assignments' | 'available' | 'completed';
 type PriorityQueueSort = 'priority' | 'latest' | 'oldest' | 'severity';
 type RecentLogSort = 'default' | 'latest' | 'oldest' | 'priority' | 'severity';
-type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved';
+type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved' | 'closed';
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
@@ -352,7 +352,7 @@ export default function RequestsDashboard() {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
   const [priorityQueueSort, setPriorityQueueSort] = useState<PriorityQueueSort>('priority');
   const [recentLogSort, setRecentLogSort] = useState<RecentLogSort>('default');
-  const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('all');
+  const [caseFilter, setCaseFilter] = useState<CaseQuickFilter>('unresolved');
   const [escalateRequest, setEscalateRequest] = useState<AssistanceRequest | null>(null);
   const [escalationReason, setEscalationReason] = useState('');
   const [mergeRequest, setMergeRequest] = useState<AssistanceRequest | null>(null);
@@ -1031,9 +1031,11 @@ export default function RequestsDashboard() {
     Date.now() - new Date(request.createdAt!).getTime() > OVERDUE_THRESHOLD_MS;
 
   const caseFilteredRequests = filteredRequests.filter((request) => {
+    if (!isCoordinator) return true;
     if (caseFilter === 'open' || caseFilter === 'unresolved') return isUnresolvedCase(request);
     if (caseFilter === 'escalated') return Boolean(request.isEscalated);
     if (caseFilter === 'overdue') return isOverdueCase(request);
+    if (caseFilter === 'closed') return normalizeRequestStatus(request.status) === 'CLOSED';
     return true;
   });
 
@@ -1862,7 +1864,7 @@ export default function RequestsDashboard() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="tx-faint text-[11px] font-medium uppercase tracking-wider">Case</span>
                           <div role="group" aria-label="Case quick filters" className="ha-tabs flex flex-wrap gap-1 rounded-full p-1">
-                            {(['all', 'open', 'overdue', 'escalated', 'unresolved'] as CaseQuickFilter[]).map((filter) => (
+                            {(['all', 'open', 'overdue', 'escalated', 'unresolved', 'closed'] as CaseQuickFilter[]).map((filter) => (
                               <button
                                 key={filter}
                                 type="button"
@@ -2213,7 +2215,9 @@ export default function RequestsDashboard() {
                                 {/* Col 6: Dispatch (Coordinator only) */}
                                 {isCoordinator && (
                                   <td className="px-4 py-4">
-                                    {request.volunteerId || normalizeRequestStatus(request.status) === 'ASSIGNED' ? (
+                                    {isClosed ? (
+                                      <span className="text-[11px] font-medium tx-muted">Archived</span>
+                                    ) : request.volunteerId || normalizeRequestStatus(request.status) === 'ASSIGNED' ? (
                                       <div className="flex flex-col items-start gap-2">
                                         <span className="ha-pill pill-green inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
                                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -2335,7 +2339,7 @@ export default function RequestsDashboard() {
 
                                     {/* Smart Match + Timeline */}
                                     <div className="flex flex-wrap justify-end gap-1.5">
-                                      {isCoordinator && (
+                                      {isCoordinator && !isClosed && (
                                         <button
                                           type="button"
                                           onClick={() => setResourceMatchRequestId(request.id)}
