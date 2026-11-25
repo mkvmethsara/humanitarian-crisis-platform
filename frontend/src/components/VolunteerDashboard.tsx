@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
+import { getVolunteerMarkerIcon } from './OperationalMapLayers';
 import '../context/useTheme';
 
 interface Volunteer {
@@ -40,37 +40,6 @@ interface VolunteerActivity {
 }
 
 const volunteersEndpoint = '/volunteers';
-
-const volunteerMarkerStyles = `
-  .volunteer-tactical-marker { background: transparent; border: 0; }
-  .volunteer-marker-ring {
-    position: relative;
-    display: grid;
-    width: 30px;
-    height: 30px;
-    place-items: center;
-    border: 1px solid color-mix(in srgb, var(--marker-color) 55%, transparent);
-    border-radius: 9999px;
-    background: color-mix(in srgb, var(--marker-color) 16%, transparent);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--marker-color) 45%, transparent);
-  }
-  .volunteer-marker-ring::before {
-    position: absolute;
-    inset: -5px;
-    border: 1px solid color-mix(in srgb, var(--marker-color) 30%, transparent);
-    border-radius: 9999px;
-    content: "";
-  }
-  .volunteer-marker-dot {
-    position: relative;
-    z-index: 1;
-    width: 10px;
-    height: 10px;
-    border-radius: 9999px;
-    background: var(--marker-color);
-    box-shadow: 0 0 0 2px var(--map-bg);
-  }
-`;
 
 export default function VolunteerDashboard() {
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
@@ -179,18 +148,6 @@ export default function VolunteerDashboard() {
       v.skills.toLowerCase().includes('technical'),
   ).length;
 
-  const getVolunteerIcon = (volunteer: Volunteer) => {
-    const markerColor = volunteer.isAvailable ? '#14b8a6' : '#f59e0b';
-
-    return L.divIcon({
-      className: 'volunteer-tactical-marker',
-      html: `<span class="volunteer-marker-ring" style="--marker-color: ${markerColor}"><span class="volunteer-marker-dot"></span></span>`,
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
-      popupAnchor: [0, -16],
-    });
-  };
-
   const kpiCards = [
     {
       label: 'Total volunteers',
@@ -228,8 +185,6 @@ export default function VolunteerDashboard() {
 
   return (
     <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
-      <style>{volunteerMarkerStyles}</style>
-
       <Sidebar activeTab="volunteers" criticalRequestsCount={criticalRequestsCount} />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -340,7 +295,7 @@ export default function VolunteerDashboard() {
                           <Marker
                             key={volunteer.id}
                             position={[volunteer.latitude, volunteer.longitude]}
-                            icon={getVolunteerIcon(volunteer)}
+                            icon={getVolunteerMarkerIcon(volunteer.isAvailable)}
                           >
                             <Popup>
                               <div className="p-0.5 text-xs tx-body">
@@ -370,11 +325,11 @@ export default function VolunteerDashboard() {
 
                   <div className="ha-bt tx-body flex flex-wrap items-center justify-center gap-x-7 gap-y-2 px-6 py-3 text-xs">
                     <span className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-teal-400" />
+                      <span className="h-2 w-2 rounded-full bg-violet-500" />
                       {availableNow} Available / Standby
                     </span>
                     <span className="flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-amber-400" />
+                      <span className="h-2 w-2 rounded-full bg-amber-500" />
                       {currentlyAssigned} Deployed
                     </span>
                   </div>

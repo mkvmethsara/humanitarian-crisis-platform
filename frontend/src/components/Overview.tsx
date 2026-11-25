@@ -13,11 +13,13 @@ import {
   MapLayerToggles,
   OperationalMapOverlays,
   getRequestMarkerIcon,
+  isMappableVolunteer,
   type MapLayerKey,
   type MapLayerVisibility,
   type MapOperationalZone,
   type MapServiceCentre,
   type MapShelter,
+  type MapVolunteer,
 } from './OperationalMapLayers';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 import 'leaflet/dist/leaflet.css';
@@ -184,6 +186,7 @@ export default function Overview() {
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
   const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
+  const [mapVolunteers, setMapVolunteers] = useState<MapVolunteer[]>([]);
   const [operationalZones, setOperationalZones] = useState<MapOperationalZone[]>([]);
   const [mapLayers, setMapLayers] = useState<MapLayerVisibility>(initialMapLayerVisibility);
   const [mapDataError, setMapDataError] = useState<string | null>(null);
@@ -249,6 +252,29 @@ export default function Overview() {
     };
 
     void fetchMapLayers();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchMapVolunteers = async () => {
+      try {
+        const response = await axiosClient.get<MapVolunteer[]>('/volunteers', {
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setMapVolunteers(Array.isArray(response.data) ? response.data : []);
+        }
+      } catch (error: unknown) {
+        if (axios.isCancel(error)) return;
+        setMapVolunteers([]);
+        if (!(axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0))) {
+          console.error('Unable to load volunteers for the live map:', error);
+        }
+      }
+    };
+
+    void fetchMapVolunteers();
     return () => controller.abort();
   }, []);
 
@@ -333,11 +359,13 @@ export default function Overview() {
       ...(mapLayers.requests ? mapRequests.map((request) => [request.latitude, request.longitude] as [number, number]) : []),
       ...(mapLayers.shelters ? mapShelters.map((shelter) => [shelter.latitude, shelter.longitude] as [number, number]) : []),
       ...(mapLayers.serviceCentres ? mapServiceCentres.map((centre) => [centre.latitude, centre.longitude] as [number, number]) : []),
+      ...(mapLayers.volunteers ? mapVolunteers.filter(isMappableVolunteer)
+        .map((volunteer) => [volunteer.latitude, volunteer.longitude] as [number, number]) : []),
       ...(mapLayers.operationalZones ? operationalZones
         .filter((zone) => zone.centerLatitude !== null && zone.centerLongitude !== null)
         .map((zone) => [zone.centerLatitude!, zone.centerLongitude!] as [number, number]) : []),
     ],
-    [mapLayers, mapRequests, mapShelters, mapServiceCentres, operationalZones],
+    [mapLayers, mapRequests, mapShelters, mapServiceCentres, mapVolunteers, operationalZones],
   );
 
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -576,6 +604,7 @@ export default function Overview() {
                   <MapLayerToggles
                     layers={mapLayers}
                     onToggle={toggleMapLayer}
+                    showVolunteers
                   />
                 </div>
                 <div className="ha-bt ha-bb relative z-0 min-h-[380px] flex-1">
@@ -605,6 +634,7 @@ export default function Overview() {
                       layers={mapLayers}
                       shelters={mapShelters}
                       serviceCentres={mapServiceCentres}
+                      volunteers={mapVolunteers}
                       zones={operationalZones}
                     />
                   </MapContainer>
