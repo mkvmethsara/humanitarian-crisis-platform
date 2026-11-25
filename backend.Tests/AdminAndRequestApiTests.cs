@@ -5,6 +5,7 @@ using System.Text.Json;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -53,6 +54,87 @@ public class AdminAndRequestApiTests
         var coordinatorRouteForbidden = await fieldVolunteerClient.GetAsync($"/api/ResourceMatching/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.Forbidden, adminForbidden.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, coordinatorRouteForbidden.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task AdminUserRole_CanBeUpdatedToAndFromDonor()
+    {
+        using var factory = new TestApiFactory();
+        var userId = Guid.NewGuid();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+            foreach (var roleName in Enum.GetNames<UserRole>())
+            {
+                if (await roleManager.FindByNameAsync(roleName) is null)
+                {
+                    var createRoleResult = await roleManager.CreateAsync(new IdentityRole<Guid>
+                    {
+                        Id = Guid.NewGuid(),
+                        Name = roleName,
+                        NormalizedName = roleName.ToUpperInvariant()
+                    });
+                    Assert.True(
+                        createRoleResult.Succeeded,
+                        string.Join("; ", createRoleResult.Errors.Select(error => error.Description)));
+                }
+            }
+
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = new User
+            {
+                Id = userId,
+                UserName = "role-update@example.com",
+                Email = "role-update@example.com",
+                NormalizedUserName = "ROLE-UPDATE@EXAMPLE.COM",
+                NormalizedEmail = "ROLE-UPDATE@EXAMPLE.COM",
+                SecurityStamp = Guid.NewGuid().ToString(),
+                Role = UserRole.Citizen,
+                IsActive = true
+            };
+            context.Users.Add(user);
+            await context.SaveChangesAsync();
+
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var addCitizenRoleResult = await userManager.AddToRoleAsync(user, nameof(UserRole.Citizen));
+            Assert.True(
+                addCitizenRoleResult.Succeeded,
+                string.Join("; ", addCitizenRoleResult.Errors.Select(error => error.Description)));
+        }
+
+        using var anonymousClient = factory.CreateClient();
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await anonymousClient.PutAsJsonAsync($"/api/admin/users/{userId}/role", new { role = "Donor" })).StatusCode);
+
+        using var fieldVolunteerClient = CreateAuthenticatedClient(factory, "FieldVolunteer");
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await fieldVolunteerClient.PutAsJsonAsync($"/api/admin/users/{userId}/role", new { role = "Donor" })).StatusCode);
+
+        using var coordinatorClient = CreateAuthenticatedClient(factory, "Coordinator");
+        foreach (var role in new[] { "Donor", "Donor", "Citizen" })
+        {
+            var response = await coordinatorClient.PutAsJsonAsync(
+                $"/api/admin/users/{userId}/role",
+                new { role });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(role, json.RootElement.GetProperty("role").GetString());
+        }
+
+        await using var verifyScope = factory.Services.CreateAsyncScope();
+        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var updatedUser = await verifyContext.Users.SingleAsync(user => user.Id == userId);
+        Assert.Equal(UserRole.Citizen, updatedUser.Role);
+
+        var verifyUserManager = verifyScope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        Assert.Equal(
+            new[] { nameof(UserRole.Citizen) },
+            await verifyUserManager.GetRolesAsync(updatedUser));
     }
 
     [Fact]

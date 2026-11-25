@@ -36,7 +36,7 @@ interface AuditLog {
 
 type AdminTab = 'users' | 'crisis-events' | 'audit-logs';
 
-const userRoles = ['Coordinator', 'ShelterManager', 'FieldVolunteer'];
+const userRoles = ['Coordinator', 'ShelterManager', 'FieldVolunteer', 'Citizen', 'Donor'];
 
 const inputClass =
   'w-full rounded-full border border-[var(--line-btn)] bg-[var(--surface-2)] px-4 py-2.5 text-sm tx-head placeholder-[var(--tx-faint)] outline-none transition-colors focus:border-[var(--primary)]';
@@ -330,6 +330,9 @@ export default function AdminDashboard() {
                     <tbody className="ha-divide">
                       {users.map((user) => {
                         const selectedRole = selectedRoles[user.id] ?? user.role;
+                        const roleOptions = userRoles.includes(user.role)
+                          ? userRoles
+                          : [user.role, ...userRoles];
                         const displayName = user.email ?? user.userName ?? '—';
                         const initials = displayName.slice(0, 2).toUpperCase();
                         const hasRoleChanged = selectedRole !== user.role;
@@ -362,7 +365,7 @@ export default function AdminDashboard() {
                                   onChange={(change) => setSelectedRoles((current) => ({ ...current, [user.id]: change.target.value }))}
                                   className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
                                 >
-                                  {userRoles.map((role) => <option key={role} value={role}>{role}</option>)}
+                                  {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
                                 </select>
                                 <button
                                   type="button"
