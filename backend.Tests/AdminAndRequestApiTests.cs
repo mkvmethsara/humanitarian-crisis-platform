@@ -438,6 +438,104 @@ public class AdminAndRequestApiTests
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task PublicTracking_ExposesVolunteerContactOnlyAfterAcknowledgementAndEnRoute()
+    {
+        using var factory = new TestApiFactory();
+        using var client = factory.CreateClient();
+        var requestId = Guid.NewGuid();
+        var volunteerUserId = Guid.NewGuid();
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            context.Users.Add(new User
+            {
+                Id = volunteerUserId,
+                UserName = "responder-user",
+                NormalizedUserName = "RESPONDER-USER",
+                Email = "responder@example.com",
+                NormalizedEmail = "RESPONDER@EXAMPLE.COM",
+                PhoneNumber = "555-0199",
+                SecurityStamp = Guid.NewGuid().ToString(),
+                Role = UserRole.FieldVolunteer,
+                IsActive = true
+            });
+            context.Volunteers.Add(new Volunteer
+            {
+                UserId = volunteerUserId,
+                FullName = "Assigned Responder",
+                ContactNumber = "555-0101",
+                Skills = "Rescue",
+                Latitude = 6.9,
+                Longitude = 79.8
+            });
+            context.AssistanceRequests.Add(new AssistanceRequest
+            {
+                Id = requestId,
+                Title = "Flood rescue",
+                Description = "Residents need assistance",
+                CrisisType = "Flood",
+                Severity = CrisisSeverity.High,
+                VolunteerId = volunteerUserId
+            });
+            await context.SaveChangesAsync();
+        }
+
+        foreach (var status in new[]
+                 {
+                     RequestStatus.Pending,
+                     RequestStatus.Assigned,
+                     RequestStatus.Acknowledged,
+                     RequestStatus.EnRoute,
+                     RequestStatus.Resolved,
+                     RequestStatus.Closed
+                 })
+        {
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var request = await context.AssistanceRequests.SingleAsync(item => item.Id == requestId);
+                request.Status = status;
+                await context.SaveChangesAsync();
+            }
+
+            var response = await client.GetAsync($"/api/AssistanceRequests/{requestId}/track");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var trackingJson = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var tracking = trackingJson.RootElement;
+            var expectedToExposeContact = status is RequestStatus.Acknowledged or RequestStatus.EnRoute;
+
+            Assert.Equal(
+                expectedToExposeContact ? "Assigned Responder" : null,
+                tracking.GetProperty("assignedVolunteerName").GetString());
+            Assert.Equal(
+                expectedToExposeContact ? "555-0101" : null,
+                tracking.GetProperty("assignedVolunteerContact").GetString());
+            Assert.False(tracking.TryGetProperty("email", out _));
+            Assert.False(tracking.TryGetProperty("latitude", out _));
+            Assert.False(tracking.TryGetProperty("longitude", out _));
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var volunteer = await context.Volunteers.SingleAsync(profile => profile.UserId == volunteerUserId);
+            volunteer.FullName = " ";
+            volunteer.ContactNumber = string.Empty;
+            var request = await context.AssistanceRequests.SingleAsync(item => item.Id == requestId);
+            request.Status = RequestStatus.Acknowledged;
+            await context.SaveChangesAsync();
+        }
+
+        using var fallbackResponse = await client.GetAsync($"/api/AssistanceRequests/{requestId}/track");
+        using var fallbackJson = JsonDocument.Parse(await fallbackResponse.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, fallbackResponse.StatusCode);
+        Assert.Equal("responder-user", fallbackJson.RootElement.GetProperty("assignedVolunteerName").GetString());
+        Assert.Equal("555-0199", fallbackJson.RootElement.GetProperty("assignedVolunteerContact").GetString());
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task CreateRequest_WhenRecentActiveRequestHasSameContact_ReturnsConflictWithoutDuplicate()
     {
         using var factory = new TestApiFactory();

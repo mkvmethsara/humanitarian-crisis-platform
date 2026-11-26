@@ -269,6 +269,30 @@ public class AssistanceRequestsController : ControllerBase
             .Select(log => (DateTime?)log.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 
+        string? assignedVolunteerName = null;
+        string? assignedVolunteerContact = null;
+        if (request.VolunteerId is Guid volunteerId &&
+            (request.Status is RequestStatus.Acknowledged or RequestStatus.EnRoute))
+        {
+            var volunteer = await _context.Volunteers
+                .AsNoTracking()
+                .Where(profile => profile.UserId == volunteerId)
+                .Select(profile => new { profile.FullName, profile.ContactNumber })
+                .FirstOrDefaultAsync(cancellationToken);
+            var volunteerUser = await _context.Users
+                .AsNoTracking()
+                .Where(user => user.Id == volunteerId)
+                .Select(user => new { user.UserName, user.PhoneNumber })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            assignedVolunteerName = !string.IsNullOrWhiteSpace(volunteer?.FullName)
+                ? volunteer.FullName
+                : volunteerUser?.UserName;
+            assignedVolunteerContact = !string.IsNullOrWhiteSpace(volunteer?.ContactNumber)
+                ? volunteer.ContactNumber
+                : volunteerUser?.PhoneNumber;
+        }
+
         return Ok(new PublicAssistanceRequestTrackingDto(
             request.Id,
             request.Title,
@@ -276,7 +300,9 @@ public class AssistanceRequestsController : ControllerBase
             request.Status,
             request.Severity,
             createdAt,
-            request.FeedbackSubmittedAt.HasValue));
+            request.FeedbackSubmittedAt.HasValue,
+            assignedVolunteerName,
+            assignedVolunteerContact));
     }
 
     [HttpPost("{id:guid}/feedback")]
@@ -1259,7 +1285,9 @@ public sealed record PublicAssistanceRequestTrackingDto(
     RequestStatus Status,
     CrisisSeverity Severity,
     DateTime? CreatedAt,
-    bool HasFeedback);
+    bool HasFeedback,
+    string? AssignedVolunteerName = null,
+    string? AssignedVolunteerContact = null);
 
 /// <summary>Feedback submitted for a resolved or closed assistance request.</summary>
 public sealed record SubmitAssistanceRequestFeedbackDto
