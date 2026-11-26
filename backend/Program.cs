@@ -166,6 +166,7 @@ var app = builder.Build();
 var webRoot = app.Environment.WebRootPath
     ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
 Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "evidence"));
+Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "volunteers"));
 app.Environment.WebRootPath = webRoot;
 
 if (app.Environment.IsDevelopment())

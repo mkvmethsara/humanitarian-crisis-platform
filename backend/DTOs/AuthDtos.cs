@@ -14,6 +14,7 @@ public record RegisterRequestDto
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string? AvailableShift { get; set; }
+    public string? ProfilePhotoUrl { get; set; }
 }
 
 public record LoginRequestDto

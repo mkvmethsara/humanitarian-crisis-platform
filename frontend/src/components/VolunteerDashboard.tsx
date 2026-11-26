@@ -11,6 +11,7 @@ import '../context/useTheme';
 interface Volunteer {
   id: number;
   fullName: string;
+  profilePhotoUrl?: string | null;
   contactNumber: string;
   skills: string;
   certifications: string | null;
@@ -40,6 +41,33 @@ interface VolunteerActivity {
 }
 
 const volunteersEndpoint = '/volunteers';
+
+const resolveVolunteerPhotoUrl = (profilePhotoUrl: string | null | undefined) => {
+  if (!profilePhotoUrl) return null;
+
+  try {
+    return new URL(profilePhotoUrl, axiosClient.defaults.baseURL ?? window.location.origin).toString();
+  } catch {
+    return null;
+  }
+};
+
+function VolunteerAvatar({ fullName, profilePhotoUrl }: Pick<Volunteer, 'fullName' | 'profilePhotoUrl'>) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = resolveVolunteerPhotoUrl(profilePhotoUrl);
+  const initials = fullName.trim().split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((part) => part[0]).join('').toUpperCase() || '?';
+
+  return (
+    <div role='img' aria-label={`${fullName} avatar`} className='flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 text-xs font-semibold text-teal-200'>
+      {imageUrl && !imageFailed ? (
+        <img src={imageUrl} alt='' onError={() => setImageFailed(true)} className='h-full w-full object-cover' />
+      ) : (
+        <span>{initials}</span>
+      )}
+    </div>
+  );
+}
 
 export default function VolunteerDashboard() {
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
@@ -366,6 +394,7 @@ export default function VolunteerDashboard() {
                           onClick={() => handleViewDetails(v)}
                           className="ha-subcard flex w-full items-center justify-between gap-3 rounded-2xl p-4 text-left"
                         >
+                          <VolunteerAvatar fullName={v.fullName} profilePhotoUrl={v.profilePhotoUrl} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <span className="truncate text-sm font-semibold tx-head">{v.fullName}</span>
@@ -430,18 +459,23 @@ export default function VolunteerDashboard() {
                         volunteers.map((volunteer) => (
                           <tr key={volunteer.id} className="ha-row group transition-colors duration-150">
                             <td className="px-6 py-4">
-                              <p className="tx-head text-sm font-medium transition-colors group-hover:text-[var(--primary)]">
-                                {volunteer.fullName}
-                              </p>
-                              <p className="mt-1 text-xs tx-muted">
-                                {volunteer.contactNumber ? (
-                                  <a href={`tel:${volunteer.contactNumber}`} className="ha-link font-medium">
-                                    {volunteer.contactNumber}
-                                  </a>
-                                ) : (
-                                  'No contact'
-                                )}
-                              </p>
+                              <div className='flex items-center gap-3'>
+                                <VolunteerAvatar fullName={volunteer.fullName} profilePhotoUrl={volunteer.profilePhotoUrl} />
+                                <div>
+                                  <p className="tx-head text-sm font-medium transition-colors group-hover:text-[var(--primary)]">
+                                    {volunteer.fullName}
+                                  </p>
+                                  <p className="mt-1 text-xs tx-muted">
+                                    {volunteer.contactNumber ? (
+                                      <a href={`tel:${volunteer.contactNumber}`} className="ha-link font-medium">
+                                        {volunteer.contactNumber}
+                                      </a>
+                                    ) : (
+                                      'No contact'
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
                             </td>
 
                             <td className="px-5 py-4">
