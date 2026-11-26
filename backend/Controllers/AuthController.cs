@@ -122,7 +122,8 @@ public class AuthController : ControllerBase
                         IsAvailable = true,
                         Latitude = request.Latitude ?? 0,
                         Longitude = request.Longitude ?? 0,
-                        AvailableShift = request.AvailableShift?.Trim()
+                        AvailableShift = request.AvailableShift?.Trim(),
+                        ProfilePhotoUrl = request.ProfilePhotoUrl?.Trim()
                     });
                     await _context.SaveChangesAsync();
                 }

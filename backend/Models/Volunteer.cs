@@ -26,6 +26,8 @@ public class Volunteer
 
     public string? AvailableShift { get; set; }
 
+    public string? ProfilePhotoUrl { get; set; }
+
     public bool IsAvailable { get; set; } = true;
 
     public double Latitude { get; set; }

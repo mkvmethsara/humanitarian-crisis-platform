@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
@@ -7,6 +7,8 @@ const inputClasses =
   'w-full rounded-full border border-slate-700/70 bg-slate-950/55 px-4 py-2.5 text-sm font-normal text-slate-100 placeholder-slate-500 transition-all duration-200 focus:border-teal-400/80 focus:bg-slate-950/80 focus:outline-none focus:ring-4 focus:ring-teal-500/15';
 
 const labelClasses = 'block text-xs font-normal text-slate-400 mb-1.5 ml-3';
+const maxProfilePhotoSize = 5 * 1024 * 1024;
+const allowedProfilePhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export default function Register() {
   const navigate = useNavigate();
@@ -17,11 +19,25 @@ export default function Register() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [availableShift, setAvailableShift] = useState('');
+  const [profilePhotoFile, setProfilePhotoFile] = useState<File | null>(null);
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(null);
+  const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager' | 'Donor'>('Citizen');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profilePhotoFile) {
+      setProfilePhotoPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(profilePhotoFile);
+    setProfilePhotoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [profilePhotoFile]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -40,6 +56,14 @@ export default function Register() {
     setIsSubmitting(true);
 
     try {
+      let profilePhotoUrl: string | null = null;
+      if (role === 'FieldVolunteer' && profilePhotoFile) {
+        const photoFormData = new FormData();
+        photoFormData.append('file', profilePhotoFile);
+        const photoResponse = await axiosClient.post<{ url: string }>('/Volunteers/photo', photoFormData);
+        profilePhotoUrl = photoResponse.data.url;
+      }
+
       const response = await axiosClient.post('/Auth/register', {
         fullName: fullName.trim(),
         contactNumber: contactNumber.trim(),
@@ -48,6 +72,7 @@ export default function Register() {
         latitude: role === 'FieldVolunteer' && latitude.trim() ? Number(latitude) : null,
         longitude: role === 'FieldVolunteer' && longitude.trim() ? Number(longitude) : null,
         availableShift: role === 'FieldVolunteer' ? availableShift || null : null,
+        profilePhotoUrl,
         email: email.trim(),
         password,
         role,
@@ -234,6 +259,56 @@ export default function Register() {
                   <p className='ml-1 text-xs font-medium uppercase tracking-wider text-teal-400'>
                     Field Volunteer Details
                   </p>
+
+                  <div className='flex flex-col items-center gap-4 sm:flex-row'>
+                    <div className='flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/30 bg-slate-900 text-lg font-medium text-teal-200'>
+                      {profilePhotoPreview ? (
+                        <img src={profilePhotoPreview} alt='Profile photo preview' className='h-full w-full object-cover' />
+                      ) : (
+                        fullName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?'
+                      )}
+                    </div>
+                    <div className='w-full'>
+                      <label htmlFor='register-profile-photo' className={labelClasses}>
+                        Profile Photo <span className='text-slate-500'>(optional, up to 5 MB)</span>
+                      </label>
+                      <input
+                        id='register-profile-photo'
+                        type='file'
+                        accept='image/jpeg,image/png,image/webp'
+                        disabled={isSubmitting}
+                        onChange={(event) => {
+                          const selectedFile = event.currentTarget.files?.[0] ?? null;
+                          if (!selectedFile) {
+                            setProfilePhotoFile(null);
+                            setProfilePhotoError(null);
+                            return;
+                          }
+
+                          if (!allowedProfilePhotoTypes.has(selectedFile.type)) {
+                            event.currentTarget.value = '';
+                            setProfilePhotoFile(null);
+                            setProfilePhotoError('Choose a JPG, PNG, or WEBP image.');
+                            return;
+                          }
+
+                          if (selectedFile.size > maxProfilePhotoSize) {
+                            event.currentTarget.value = '';
+                            setProfilePhotoFile(null);
+                            setProfilePhotoError('Profile photos must be 5 MB or smaller.');
+                            return;
+                          }
+
+                          setProfilePhotoError(null);
+                          setProfilePhotoFile(selectedFile);
+                        }}
+                        className='w-full text-xs text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-teal-500/15 file:px-4 file:py-2 file:text-xs file:font-medium file:text-teal-200 hover:file:bg-teal-500/25'
+                      />
+                      {profilePhotoError && (
+                        <p role='alert' className='mt-2 text-xs text-red-300'>{profilePhotoError}</p>
+                      )}
+                    </div>
+                  </div>
 
                   <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                     <div>

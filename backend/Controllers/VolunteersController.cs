@@ -9,18 +9,101 @@ using Microsoft.AspNetCore.Identity;
 
 namespace HumanitarianPlatform.API.Controllers;
 
+/// <summary>Profile fields a volunteer may update, including the optional photo URL.</summary>
+public sealed record UpdateMyVolunteerProfileRequest
+{
+    public string? Skills { get; init; }
+    public string? Certifications { get; init; }
+    public double Latitude { get; init; }
+    public double Longitude { get; init; }
+    public bool IsAvailable { get; init; }
+    public string? AvailableDays { get; init; }
+    public string? AvailableShift { get; init; }
+    public string? ProfilePhotoUrl { get; init; }
+}
+
+/// <summary>Volunteer profile data returned to its owner.</summary>
+public sealed record VolunteerProfileWithPhotoResponse(
+    int Id,
+    Guid? UserId,
+    string FullName,
+    string ContactNumber,
+    string Skills,
+    string? Certifications,
+    bool IsVerified,
+    string? VerifiedBy,
+    DateTime? VerifiedAt,
+    string? AvailableDays,
+    string? AvailableShift,
+    bool IsAvailable,
+    double Latitude,
+    double Longitude,
+    string? ProfilePhotoUrl);
+
 [Route("api/[controller]")]
 [ApiController]
 [Authorize]
 public class VolunteersController : ControllerBase
 {
+    private const long MaxProfilePhotoFileSize = 5 * 1024 * 1024;
+    private static readonly HashSet<string> AllowedProfilePhotoExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
+
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
+    private readonly IWebHostEnvironment _environment;
 
-    public VolunteersController(ApplicationDbContext context, UserManager<User> userManager)
+    public VolunteersController(
+        ApplicationDbContext context,
+        UserManager<User> userManager,
+        IWebHostEnvironment environment)
     {
         _context = context;
         _userManager = userManager;
+        _environment = environment;
+    }
+
+    [HttpPost("photo")]
+    [AllowAnonymous]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult> UploadProfilePhoto(
+        IFormFile? file,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest("A non-empty profile photo file is required.");
+        }
+
+        if (file.Length > MaxProfilePhotoFileSize)
+        {
+            return BadRequest("Profile photos must be 5 MB or smaller.");
+        }
+
+        var clientFileName = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        var extension = Path.GetExtension(clientFileName);
+        if (!AllowedProfilePhotoExtensions.Contains(extension))
+        {
+            return BadRequest("Profile photos must be JPG, JPEG, PNG, or WEBP.");
+        }
+
+        var storedFileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
+        var uploadDirectory = Path.Combine(_environment.WebRootPath, "uploads", "volunteers");
+        Directory.CreateDirectory(uploadDirectory);
+        var filePath = Path.Combine(uploadDirectory, storedFileName);
+
+        await using (var stream = new FileStream(
+            filePath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 81920,
+            useAsync: true))
+        {
+            await file.CopyToAsync(stream, cancellationToken);
+        }
+
+        return Ok(new { url = $"/uploads/volunteers/{storedFileName}" });
     }
 
     [HttpGet]
@@ -96,7 +179,8 @@ public class VolunteersController : ControllerBase
 
     [HttpGet("me")]
     [Authorize(Roles = "FieldVolunteer")]
-    public async Task<ActionResult<VolunteerProfileResponse>> GetMyProfile(CancellationToken cancellationToken)
+    public async Task<ActionResult<VolunteerProfileWithPhotoResponse>> GetMyProfile(
+        CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(userId, out var parsedUserId))
@@ -117,8 +201,8 @@ public class VolunteersController : ControllerBase
 
     [HttpPut("me")]
     [Authorize(Roles = "FieldVolunteer")]
-    public async Task<ActionResult<VolunteerProfileResponse>> UpdateMyProfile(
-        [FromBody] UpdateVolunteerProfileRequest request,
+    public async Task<ActionResult<VolunteerProfileWithPhotoResponse>> UpdateMyProfile(
+        [FromBody] UpdateMyVolunteerProfileRequest request,
         CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -147,6 +231,12 @@ public class VolunteersController : ControllerBase
         volunteer.IsAvailable = request.IsAvailable;
         volunteer.AvailableDays = request.AvailableDays?.Trim();
         volunteer.AvailableShift = request.AvailableShift?.Trim();
+        if (request.ProfilePhotoUrl is not null)
+        {
+            volunteer.ProfilePhotoUrl = string.IsNullOrWhiteSpace(request.ProfilePhotoUrl)
+                ? null
+                : request.ProfilePhotoUrl.Trim();
+        }
         user.IsAvailable = request.IsAvailable;
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -305,7 +395,7 @@ public class VolunteersController : ControllerBase
         return Ok(new { isAvailable = user.IsAvailable });
     }
 
-    private static VolunteerProfileResponse ToProfileResponse(Volunteer volunteer) =>
+    private static VolunteerProfileWithPhotoResponse ToProfileResponse(Volunteer volunteer) =>
         new(
             volunteer.Id,
             volunteer.UserId,
@@ -320,5 +410,6 @@ public class VolunteersController : ControllerBase
             volunteer.AvailableShift,
             volunteer.IsAvailable,
             volunteer.Latitude,
-            volunteer.Longitude);
+            volunteer.Longitude,
+            volunteer.ProfilePhotoUrl);
 }
