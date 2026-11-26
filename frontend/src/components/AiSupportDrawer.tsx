@@ -60,12 +60,13 @@ export default function AiSupportDrawer() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-4 right-4 z-[900] flex min-h-[44px] items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-4 text-xs font-semibold text-white shadow-md transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/20 sm:bottom-5 sm:right-5 sm:min-h-[46px] sm:px-5 sm:text-sm"
+          className="fixed bottom-4 right-4 z-[900] flex h-12 w-12 min-h-[44px] items-center justify-center rounded-full border border-slate-800 bg-slate-900 p-0 text-xs font-semibold text-white shadow-md transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/20 sm:bottom-5 sm:right-5 sm:h-auto sm:w-auto sm:min-h-[46px] sm:gap-2 sm:px-5 sm:text-sm"
           aria-haspopup="dialog"
           aria-expanded="false"
+          aria-label="AI Crisis Assistant"
         >
           <span className="h-2 w-2 rounded-full bg-teal-400" aria-hidden="true" />
-          {t('aiAssistant')}
+          <span className="hidden sm:inline">{t('aiAssistant')}</span>
         </button>
       )}
 

@@ -111,6 +111,11 @@ L.Icon.Default.mergeOptions({
 
 // Clean, high-contrast light zoom controls for both public maps
 const cleanMapControlsCss = `
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
   .public-crisis-map .leaflet-control-zoom a {
     width: 36px;
     height: 36px;
@@ -815,13 +820,13 @@ function CrisisReportingDashboardContent() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 text-sm font-medium text-slate-700">
-            <label className="hidden items-center sm:flex">
+          <div className="flex items-center gap-1.5 text-sm font-medium text-slate-700 sm:gap-2.5">
+            <label className="flex items-center">
               <span className="sr-only">Language</span>
               <select
                 value={language}
                 onChange={(event) => setLanguage(event.target.value as 'en' | 'si' | 'ta')}
-                className="min-h-[36px] cursor-pointer rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 focus:border-teal-600 focus:outline-none"
+                className="min-h-[36px] w-[72px] cursor-pointer rounded-full border border-slate-300 bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-800 transition-colors hover:bg-slate-50 focus:border-teal-600 focus:outline-none sm:w-auto sm:px-3 sm:text-xs"
               >
                 <option value="en">English</option>
                 <option value="si">සිංහල</option>
@@ -830,7 +835,7 @@ function CrisisReportingDashboardContent() {
             </label>
             <a
               href="/login"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-semibold text-slate-900 transition-colors hover:bg-slate-50 sm:gap-1.5 sm:px-4 sm:text-xs"
             >
               {t('staffSignIn')} <span aria-hidden="true">→</span>
             </a>
@@ -838,15 +843,22 @@ function CrisisReportingDashboardContent() {
         </div>
       </header>
 
+      <nav aria-label="Quick navigation" className="sticky top-16 z-40 grid grid-cols-4 border-b border-slate-200 bg-white px-2 py-1 md:hidden">
+        <a href="#report-form" className="flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50">SOS</a>
+        <a href="#track-request" className="flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50">Track</a>
+        <a href="#safety-alerts" className="flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50">Alerts</a>
+        <a href="#shelters" className="flex min-h-10 items-center justify-center rounded-lg text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50">Shelters</a>
+      </nav>
+
       {/* FIRST SCREEN: Unified Split Card Workspace */}
-      <section id="report-form" className="scroll-mt-16 px-4 py-5 sm:px-6 sm:py-8 lg:px-8">
+      <section id="report-form" className="scroll-mt-28 px-4 py-3 sm:px-6 sm:py-8 lg:px-8 md:scroll-mt-16">
         <div className="mx-auto max-w-6xl">
           <form
             onSubmit={handleSubmit}
             className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-12"
           >
             {/* LEFT PANEL: Calm Context + Vertical Clickable Step Rail + Hotlines */}
-            <aside className="flex flex-col justify-between border-b border-slate-200 bg-gradient-to-b from-slate-50 via-teal-50/40 to-slate-50 p-5 sm:p-7 lg:col-span-5 lg:border-b-0 lg:border-r lg:p-8">
+            <aside className="flex flex-col justify-between border-b border-slate-200 bg-gradient-to-b from-slate-50 via-teal-50/40 to-slate-50 p-4 sm:p-7 lg:col-span-5 lg:border-b-0 lg:border-r lg:p-8">
               <div>
                 {topAlert && (
                   <button
@@ -870,12 +882,12 @@ function CrisisReportingDashboardContent() {
                   </button>
                 )}
 
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:leading-tight">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-3xl lg:leading-tight">
                   {t('heroTitle')}{' '}
                   <span className="text-teal-700">{t('heroSubtitle')}</span>
                 </h1>
                 <h2 className="sr-only">{t('submitHeading')}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-xs leading-snug text-slate-600 sm:mt-2 sm:text-sm sm:leading-relaxed">
                   {t('heroDescription')}
                 </p>
                 <p className="sr-only">
@@ -929,7 +941,7 @@ function CrisisReportingDashboardContent() {
             </aside>
 
             {/* RIGHT PANEL: Pure Interactive Step Workspace */}
-            <div className="flex flex-col justify-between bg-white p-5 sm:p-7 lg:col-span-7 lg:p-8">
+            <div className="flex flex-col justify-between bg-white p-4 sm:p-7 lg:col-span-7 lg:p-8">
               <div>
                 {/* Compact Mobile Step Indicator */}
                 <div className="mb-4 flex items-center justify-between lg:hidden">
@@ -1403,7 +1415,7 @@ function CrisisReportingDashboardContent() {
       <main className="mx-auto max-w-6xl space-y-10 px-4 pb-12 pt-4 sm:px-6 lg:px-8">
 
         {/* Track Your Request */}
-        <section id="track-request" aria-labelledby="track-request-heading" className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
+        <section id="track-request" aria-labelledby="track-request-heading" className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7 md:scroll-mt-20">
           <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <h2 id="track-request-heading" className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
@@ -1572,7 +1584,7 @@ function CrisisReportingDashboardContent() {
         </section>
 
         {/* Live Safety Alerts */}
-        <section id="safety-alerts" className="scroll-mt-20 space-y-4">
+        <section id="safety-alerts" className="scroll-mt-28 space-y-4 md:scroll-mt-20">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Active Safety Alerts</h2>
             {userRole === 'Coordinator' && (
@@ -1722,7 +1734,7 @@ function CrisisReportingDashboardContent() {
         </section>
 
         {/* Public Shelter & Service Centres Directory */}
-        <section id="shelters" className="scroll-mt-20 space-y-4">
+        <section id="shelters" className="scroll-mt-28 space-y-4 md:scroll-mt-20">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{t('shelterHeading')}</h2>
 
