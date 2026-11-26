@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
+import { OpenStreetMapProvider } from 'leaflet-geosearch';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
@@ -216,6 +217,9 @@ const fieldClasses =
 const availableShelterPlaces = (shelter: Shelter) =>
   Math.max(0, shelter.totalCapacity - shelter.currentOccupancy);
 
+const locationSearchProvider = new OpenStreetMapProvider();
+type LocationSearchResult = Awaited<ReturnType<typeof locationSearchProvider.search>>[number];
+
 function CrisisReportingDashboardContent() {
   const { userRole } = useAuth();
   const { language, setLanguage, t } = useI18n();
@@ -227,6 +231,10 @@ function CrisisReportingDashboardContent() {
   const [map, setMap] = useState<L.Map | null>(null);
   const [isLocationFallback, setIsLocationFallback] = useState(false);
   const [locationSearch, setLocationSearch] = useState('');
+  const [locationSearchResults, setLocationSearchResults] = useState<LocationSearchResult[]>([]);
+  const [isSearchingLocations, setIsSearchingLocations] = useState(false);
+  const [isLocationSearchOpen, setIsLocationSearchOpen] = useState(false);
+  const [locationSearchError, setLocationSearchError] = useState(false);
   const [selectedTriageTags, setSelectedTriageTags] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmMissingContact, setConfirmMissingContact] = useState(false);
@@ -242,9 +250,67 @@ function CrisisReportingDashboardContent() {
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
   const locationFallbackInputRef = useRef<HTMLInputElement>(null);
+  const locationSearchContainerRef = useRef<HTMLDivElement>(null);
+  const locationSearchDebounceRef = useRef<number | null>(null);
+  const locationSearchRequestIdRef = useRef(0);
+  const locationSearchAbortRef = useRef<AbortController | null>(null);
+  const locationSearchSelectionRef = useRef<string | null>(null);
   const evidenceInputRef = useRef<HTMLInputElement>(null);
   const [selectedEvidence, setSelectedEvidence] = useState<File | null>(null);
   const [evidencePreviewUrl, setEvidencePreviewUrl] = useState<string | null>(null);
+
+  const performLocationSearch = useCallback(async (query: string) => {
+    const normalizedQuery = query.trim();
+    if (normalizedQuery.length < 3) {
+      return;
+    }
+
+    locationSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    locationSearchAbortRef.current = controller;
+    const requestId = ++locationSearchRequestIdRef.current;
+    setIsLocationSearchOpen(true);
+    setIsSearchingLocations(true);
+    setLocationSearchError(false);
+
+    try {
+      const results = await locationSearchProvider.search({
+        query: normalizedQuery,
+        signal: controller.signal,
+      });
+      if (requestId === locationSearchRequestIdRef.current) {
+        setLocationSearchResults(results);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && requestId === locationSearchRequestIdRef.current) {
+        console.error('Failed to search map locations:', error);
+        setLocationSearchResults([]);
+        setLocationSearchError(true);
+      }
+    } finally {
+      if (requestId === locationSearchRequestIdRef.current) {
+        locationSearchAbortRef.current = null;
+        setIsSearchingLocations(false);
+      }
+    }
+  }, []);
+
+  const closeLocationSearch = useCallback(() => {
+    if (locationSearchDebounceRef.current !== null) {
+      window.clearTimeout(locationSearchDebounceRef.current);
+      locationSearchDebounceRef.current = null;
+    }
+    locationSearchAbortRef.current?.abort();
+    locationSearchAbortRef.current = null;
+    locationSearchRequestIdRef.current += 1;
+    setIsLocationSearchOpen(false);
+    setIsSearchingLocations(false);
+  }, []);
+  const isLocationSearchVisible =
+    isLocationSearchOpen &&
+    activeStep === 1 &&
+    !isLocationFallback &&
+    locationSearch.trim().length >= 3;
 
   const [formData, setFormData] = useState<AssistanceRequestForm>({
     title: '',
@@ -283,6 +349,61 @@ function CrisisReportingDashboardContent() {
       return () => window.clearTimeout(timer);
     }
   }, [activeStep, map]);
+
+  useEffect(() => {
+    if (locationSearchSelectionRef.current !== null) {
+      const selectedLabel = locationSearchSelectionRef.current;
+      locationSearchSelectionRef.current = null;
+      if (locationSearch === selectedLabel) {
+        return;
+      }
+    }
+
+    const query = locationSearch.trim();
+    if (locationSearchDebounceRef.current !== null) {
+      window.clearTimeout(locationSearchDebounceRef.current);
+      locationSearchDebounceRef.current = null;
+    }
+    locationSearchAbortRef.current?.abort();
+    locationSearchAbortRef.current = null;
+    locationSearchRequestIdRef.current += 1;
+
+    if (activeStep !== 1 || isLocationFallback || query.length < 3) {
+      return;
+    }
+
+    locationSearchDebounceRef.current = window.setTimeout(() => {
+      locationSearchDebounceRef.current = null;
+      void performLocationSearch(query);
+    }, 375);
+
+    return () => {
+      if (locationSearchDebounceRef.current !== null) {
+        window.clearTimeout(locationSearchDebounceRef.current);
+        locationSearchDebounceRef.current = null;
+      }
+      locationSearchAbortRef.current?.abort();
+      locationSearchRequestIdRef.current += 1;
+    };
+  }, [activeStep, isLocationFallback, locationSearch, performLocationSearch]);
+
+  useEffect(() => {
+    if (!isLocationSearchVisible) {
+      return;
+    }
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !locationSearchContainerRef.current?.contains(event.target)
+      ) {
+        closeLocationSearch();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, [closeLocationSearch, isLocationSearchVisible]);
 
   useEffect(() => {
     if (isLocationFallback) {
@@ -905,14 +1026,88 @@ function CrisisReportingDashboardContent() {
                     <div className="space-y-3">
                       {/* Single-row toolbar on desktop; thumb-first GPS button on top for mobile */}
                       <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
-                        <input
-                          type="text"
-                          placeholder="Search for a city, street, or landmark..."
-                          aria-label="Search map location"
-                          value={locationSearch}
-                          onChange={(event) => setLocationSearch(event.target.value)}
-                          className={`${fieldClasses} h-11 flex-1`}
-                        />
+                        <div ref={locationSearchContainerRef} className="relative z-20 min-w-0 flex-1">
+                          <input
+                            type="text"
+                            placeholder="Search for a city, street, or landmark..."
+                            aria-label="Search map location"
+                            aria-autocomplete="list"
+                            aria-controls="crisis-location-search-results"
+                            aria-expanded={isLocationSearchVisible}
+                            aria-haspopup="listbox"
+                            value={locationSearch}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setLocationSearch(value);
+                              if (value.trim().length >= 3) {
+                                setIsLocationSearchOpen(true);
+                                setIsSearchingLocations(true);
+                                setLocationSearchResults([]);
+                                setLocationSearchError(false);
+                              } else {
+                                closeLocationSearch();
+                                setLocationSearchResults([]);
+                                setLocationSearchError(false);
+                              }
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' && locationSearch.trim().length >= 3) {
+                                event.preventDefault();
+                                if (locationSearchDebounceRef.current !== null) {
+                                  window.clearTimeout(locationSearchDebounceRef.current);
+                                  locationSearchDebounceRef.current = null;
+                                }
+                                void performLocationSearch(locationSearch);
+                              } else if (event.key === 'Escape') {
+                                closeLocationSearch();
+                              }
+                            }}
+                            className={`${fieldClasses} h-11`}
+                          />
+                          {isLocationSearchVisible && (
+                            <div
+                              id="crisis-location-search-results"
+                              className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+                            >
+                              {isSearchingLocations ? (
+                                <div role="status" aria-live="polite" className="px-3.5 py-3 text-sm text-slate-600">
+                                  Searching locations...
+                                </div>
+                              ) : locationSearchError ? (
+                                <div role="alert" className="px-3.5 py-3 text-sm text-red-700">
+                                  Location search is unavailable. Please try again.
+                                </div>
+                              ) : locationSearchResults.length === 0 ? (
+                                <div role="status" aria-live="polite" className="px-3.5 py-3 text-sm text-slate-600">
+                                  No locations found
+                                </div>
+                              ) : (
+                                <div role="listbox" aria-label="Location search results">
+                                  {locationSearchResults.map((result, index) => (
+                                    <button
+                                      key={`${result.x}-${result.y}-${index}`}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={false}
+                                      onClick={() => {
+                                        const selectedPosition = L.latLng(result.y, result.x);
+                                        setPosition(selectedPosition);
+                                        setFlyToTarget({ latlng: selectedPosition, zoom: 16 });
+                                        locationSearchSelectionRef.current = result.label;
+                                        setLocationSearch(result.label);
+                                        setLocationSearchResults([]);
+                                        closeLocationSearch();
+                                      }}
+                                      className="block w-full px-3.5 py-2.5 text-left text-sm text-slate-800 hover:bg-teal-50 focus:bg-teal-50 focus:outline-none"
+                                    >
+                                      {result.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                         <button
                           type="button"
                           onClick={handleUseMyLocation}
