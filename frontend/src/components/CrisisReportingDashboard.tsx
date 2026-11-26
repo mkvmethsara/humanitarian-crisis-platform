@@ -69,6 +69,8 @@ interface PublicAssistanceRequestTracking {
   severity: string;
   createdAt: string | null;
   hasFeedback: boolean;
+  assignedVolunteerName?: string | null;
+  assignedVolunteerContact?: string | null;
 }
 
 const defaultCenter: [number, number] = [6.9271, 79.8612];
@@ -1489,6 +1491,25 @@ function CrisisReportingDashboardContent() {
                   );
                 })}
               </ol>
+
+              {(trackedRequest.assignedVolunteerName || trackedRequest.assignedVolunteerContact) && (
+                <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4">
+                  <h4 className="text-sm font-bold text-teal-950">Assigned Responder</h4>
+                  {trackedRequest.assignedVolunteerName && (
+                    <p className="mt-1 text-sm font-medium text-teal-900">
+                      {trackedRequest.assignedVolunteerName}
+                    </p>
+                  )}
+                  {trackedRequest.assignedVolunteerContact && (
+                    <a
+                      href={`tel:${trackedRequest.assignedVolunteerContact}`}
+                      className="mt-1 inline-block text-sm font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950"
+                    >
+                      {trackedRequest.assignedVolunteerContact}
+                    </a>
+                  )}
+                </div>
+              )}
 
               {trackedRequest.hasFeedback ? (
                 <p role="status" className="mt-5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
