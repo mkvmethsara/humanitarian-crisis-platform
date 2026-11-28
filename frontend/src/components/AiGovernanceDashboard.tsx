@@ -64,11 +64,19 @@ export default function AiGovernanceDashboard() {
   const [endDate, setEndDate] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [dateValidationError, setDateValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const fetchAuditLogs = async () => {
       try {
+        if (startDate && endDate && startDate > endDate) {
+          setDateValidationError('Start date must be on or before end date.');
+          setIsLoading(false);
+          return;
+        }
+
+        setDateValidationError(null);
         setIsLoading(true);
         setErrorMessage(null);
         const params: Record<string, string> = {};
@@ -273,6 +281,11 @@ export default function AiGovernanceDashboard() {
                     </label>
                   </div>
                 </div>
+                {dateValidationError && (
+                  <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium">
+                    {dateValidationError}
+                  </div>
+                )}
               </div>
 
               <div className="ops-scroll overflow-x-auto">

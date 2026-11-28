@@ -66,6 +66,9 @@ export default function AdminDashboard() {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [latitudeError, setLatitudeError] = useState<string | null>(null);
+  const [longitudeError, setLongitudeError] = useState<string | null>(null);
+  const [coordinatePairError, setCoordinatePairError] = useState<string | null>(null);
 
   const loadData = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -138,8 +141,25 @@ export default function AdminDashboard() {
     event.preventDefault();
     const latitude = centerLatitude.trim() ? Number(centerLatitude) : null;
     const longitude = centerLongitude.trim() ? Number(centerLongitude) : null;
+
+    setLatitudeError(null);
+    setLongitudeError(null);
+    setCoordinatePairError(null);
+
+    let hasValidationError = false;
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+      setLatitudeError('Latitude must be between -90 and 90.');
+      hasValidationError = true;
+    }
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+      setLongitudeError('Longitude must be between -180 and 180.');
+      hasValidationError = true;
+    }
     if ((latitude === null) !== (longitude === null)) {
-      setErrorMessage('Provide both center coordinates or leave both empty.');
+      setCoordinatePairError('Provide both center coordinates or leave both empty.');
+      hasValidationError = true;
+    }
+    if (hasValidationError) {
       return;
     }
 
@@ -460,6 +480,9 @@ export default function AdminDashboard() {
                         className={inputClass}
                         placeholder="6.9271"
                       />
+                      {latitudeError && (
+                        <p role="alert" className="mt-1.5 text-xs text-red-400">{latitudeError}</p>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="event-center-longitude" className="tx-muted mb-1.5 block text-xs font-medium">Center longitude (optional)</label>
@@ -474,6 +497,9 @@ export default function AdminDashboard() {
                         className={inputClass}
                         placeholder="79.8612"
                       />
+                      {longitudeError && (
+                        <p role="alert" className="mt-1.5 text-xs text-red-400">{longitudeError}</p>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="event-radius-km" className="tx-muted mb-1.5 block text-xs font-medium">Zone radius (km)</label>
@@ -489,6 +515,11 @@ export default function AdminDashboard() {
                         className={inputClass}
                       />
                     </div>
+                    {coordinatePairError && (
+                      <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium sm:col-span-2 xl:col-span-5">
+                        {coordinatePairError}
+                      </div>
+                    )}
                     <div className="pt-1 sm:col-span-2 xl:col-span-5">
                       <button
                         type="submit"

@@ -121,27 +121,17 @@ public sealed class AnalyticsController : ControllerBase
             ? (double)humanOverrides / totalAiDecisions * 100
             : 0;
 
-        var requestCreationTimes = await _context.AiDecisionAuditLogs
-            .AsNoTracking()
-            .GroupBy(log => log.AssistanceRequestId)
-            .Select(group => new
-            {
-                RequestId = group.Key,
-                CreatedAt = group.Min(log => log.CreatedAt)
-            })
-            .ToDictionaryAsync(entry => entry.RequestId, entry => entry.CreatedAt, cancellationToken);
         var acceptedRequests = await _context.AssistanceRequests
             .AsNoTracking()
             .Where(request => request.VolunteerId.HasValue && request.AcceptedAt.HasValue)
-            .Select(request => new { request.Id, request.AcceptedAt })
+            .Select(request => new { request.CreatedAt, request.AcceptedAt })
             .ToListAsync(cancellationToken);
         var responseTimes = acceptedRequests
             .Where(request =>
                 request.AcceptedAt.HasValue &&
-                requestCreationTimes.TryGetValue(request.Id, out var createdAt) &&
-                request.AcceptedAt.Value >= createdAt)
+                request.AcceptedAt.Value >= request.CreatedAt)
             .Select(request =>
-                (request.AcceptedAt!.Value - requestCreationTimes[request.Id]).TotalMinutes)
+                (request.AcceptedAt!.Value - request.CreatedAt).TotalMinutes)
             .ToArray();
         var averageResponseTimeMinutes = responseTimes.Length > 0
             ? responseTimes.Average()
