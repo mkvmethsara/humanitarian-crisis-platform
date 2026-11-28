@@ -64,6 +64,7 @@ public class OperationalKpisApiTests
                 CrisisType = "Flood",
                 Status = RequestStatus.Acknowledged,
                 VolunteerId = Guid.NewGuid(),
+                CreatedAt = createdAt,
                 AcceptedAt = createdAt.AddMinutes(60)
             },
             new AssistanceRequest
