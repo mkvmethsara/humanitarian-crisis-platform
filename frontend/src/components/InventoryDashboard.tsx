@@ -60,6 +60,7 @@ export default function InventoryDashboard() {
   const [allocateNotes, setAllocateNotes] = useState('');
   const [allocateError, setAllocateError] = useState<string | null>(null);
   const [isAllocating, setIsAllocating] = useState(false);
+  const [assetValidationError, setAssetValidationError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     category: 'Medical' as InventoryItem['category'],
@@ -263,10 +264,20 @@ export default function InventoryDashboard() {
     const quantity = Number(formData.quantity);
     const minimumThreshold = Number(formData.minimumThreshold);
 
-    if (!formData.name.trim() || !formData.location.trim() || !Number.isFinite(quantity) || !Number.isFinite(minimumThreshold)) {
+    if (!formData.name.trim() || !formData.location.trim()) {
+      setAssetValidationError('Asset name and location are required.');
+      return;
+    }
+    if (!Number.isFinite(quantity) || !Number.isInteger(quantity) || quantity < 0) {
+      setAssetValidationError('Quantity must be a whole number greater than or equal to zero.');
+      return;
+    }
+    if (!Number.isFinite(minimumThreshold) || !Number.isInteger(minimumThreshold) || minimumThreshold < 0) {
+      setAssetValidationError('Minimum threshold must be a whole number greater than or equal to zero.');
       return;
     }
 
+    setAssetValidationError(null);
     const status: InventoryItem['status'] =
       quantity === 0 ? 'Depleted' : quantity < minimumThreshold ? 'Low Stock' : 'In Stock';
 
@@ -331,6 +342,7 @@ export default function InventoryDashboard() {
 
   const closeAssetModal = () => {
     setIsAddModalOpen(false);
+    setAssetValidationError(null);
     setFormData({ name: '', category: 'Medical', quantity: '', minimumThreshold: '', location: '', unit: 'units' });
   };
 
@@ -396,7 +408,10 @@ export default function InventoryDashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsAddModalOpen(true)}
+                onClick={() => {
+                  setAssetValidationError(null);
+                  setIsAddModalOpen(true);
+                }}
                 className="btn-teal inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
               >
                 <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -565,7 +580,10 @@ export default function InventoryDashboard() {
                             {inventory.length === 0 && (
                               <button
                                 type="button"
-                                onClick={() => setIsAddModalOpen(true)}
+                                onClick={() => {
+                                  setAssetValidationError(null);
+                                  setIsAddModalOpen(true);
+                                }}
                                 className="btn-teal mt-4 rounded-full px-4 py-2 text-xs font-medium"
                               >
                                 + Register First Asset
@@ -719,6 +737,11 @@ export default function InventoryDashboard() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4 p-6">
+              {assetValidationError && (
+                <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium">
+                  {assetValidationError}
+                </div>
+              )}
               <label className="block">
                 <span className="mb-1.5 block text-xs font-medium tx-muted">Asset Name <span className="fg-teal">*</span></span>
                 <input name="name" required placeholder="e.g. Emergency Medical Kits" value={formData.name} onChange={handleFormChange} className={inputClass} />

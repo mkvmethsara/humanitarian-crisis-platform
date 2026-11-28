@@ -156,6 +156,7 @@ export default function DonationsDashboard() {
     title: '', description: '', targetAmount: '', raisedAmount: '0',
     startDate: '', endDate: '', status: 'Active',
   });
+  const [campaignDateError, setCampaignDateError] = useState<string | null>(null);
   const [donationToAllocate, setDonationToAllocate] = useState<Donation | null>(null);
   const [allocationForm, setAllocationForm] = useState({
     allocatedTargetType: 'Shelter', allocatedTargetName: '', allocatedAmount: '',
@@ -307,6 +308,13 @@ export default function DonationsDashboard() {
 
   const createCampaign = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (campaignForm.startDate && campaignForm.endDate &&
+        new Date(campaignForm.endDate).getTime() < new Date(campaignForm.startDate).getTime()) {
+      setCampaignDateError('End date must be on or after start date.');
+      return;
+    }
+
+    setCampaignDateError(null);
     setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -436,7 +444,10 @@ export default function DonationsDashboard() {
               {isCoordinator && (
                 <button
                   type="button"
-                  onClick={() => setIsCampaignModalOpen(true)}
+                  onClick={() => {
+                    setCampaignDateError(null);
+                    setIsCampaignModalOpen(true);
+                  }}
                   className="btn-teal inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-medium transition-all duration-200"
                 >
                   <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1012,7 +1023,10 @@ export default function DonationsDashboard() {
           <section className="ha-card w-full max-w-lg rounded-3xl p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="campaign-modal-heading">
             <div className="ha-bb flex items-center justify-between pb-4">
               <h2 id="campaign-modal-heading" className="tx-head text-lg font-semibold">Create campaign</h2>
-              <button type="button" onClick={() => setIsCampaignModalOpen(false)} className="btn-ghost rounded-full px-3 py-1 text-xs">
+              <button type="button" onClick={() => {
+                setCampaignDateError(null);
+                setIsCampaignModalOpen(false);
+              }} className="btn-ghost rounded-full px-3 py-1 text-xs">
                 Close
               </button>
             </div>
@@ -1041,6 +1055,11 @@ export default function DonationsDashboard() {
                 <span className="tx-muted mb-1.5 block text-xs font-medium">End Date</span>
                 <input required type="datetime-local" value={campaignForm.endDate} onChange={(event) => setCampaignForm((c) => ({ ...c, endDate: event.target.value }))} className={inputClass} />
               </label>
+              {campaignDateError && (
+                <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium sm:col-span-2">
+                  {campaignDateError}
+                </div>
+              )}
               <label className="sm:col-span-2">
                 <span className="tx-muted mb-1.5 block text-xs font-medium">Status</span>
                 <select value={campaignForm.status} onChange={(event) => setCampaignForm((c) => ({ ...c, status: event.target.value }))} className={inputClass}>
@@ -1050,7 +1069,10 @@ export default function DonationsDashboard() {
                 </select>
               </label>
               <div className="ha-bt flex justify-end gap-2 pt-4 sm:col-span-2">
-                <button type="button" onClick={() => setIsCampaignModalOpen(false)} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">Cancel</button>
+                <button type="button" onClick={() => {
+                  setCampaignDateError(null);
+                  setIsCampaignModalOpen(false);
+                }} className="btn-ghost rounded-full px-4 py-2 text-xs font-medium">Cancel</button>
                 <button type="submit" disabled={isSaving} className="btn-teal rounded-full px-5 py-2 text-xs font-medium">Create Campaign</button>
               </div>
             </form>

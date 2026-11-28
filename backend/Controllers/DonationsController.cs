@@ -286,12 +286,32 @@ public class DonationsController : ControllerBase
         if (donation is null) return NotFound();
         if (!donation.IsFlagged)
             return BadRequest("Only flagged donations or allocations can be reviewed.");
+        if (!donation.ReviewStatus.Equals("PendingReview", StringComparison.OrdinalIgnoreCase))
+            return BadRequest("This donation has already been reviewed.");
 
         var status = request.ReviewStatus.Trim();
         if (!status.Equals("Cleared", StringComparison.OrdinalIgnoreCase) &&
             !status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
         {
             return BadRequest("Review status must be Cleared or Rejected.");
+        }
+
+        var isRejected = status.Equals("Rejected", StringComparison.OrdinalIgnoreCase);
+        if (isRejected &&
+            (donation.Status.Equals("Received", StringComparison.OrdinalIgnoreCase) ||
+             donation.Status.Equals("Allocated", StringComparison.OrdinalIgnoreCase)) &&
+            donation.DonationType.Equals("Monetary", StringComparison.OrdinalIgnoreCase) &&
+            donation.Amount.HasValue &&
+            donation.CampaignId.HasValue)
+        {
+            var campaign = await _context.Campaigns.FirstOrDefaultAsync(
+                item => item.Id == donation.CampaignId.Value, cancellationToken);
+            if (campaign is not null)
+            {
+                campaign.RaisedAmount = Math.Max(
+                    0m,
+                    campaign.RaisedAmount - donation.Amount.Value);
+            }
         }
 
         donation.ReviewStatus = status.Equals("Cleared", StringComparison.OrdinalIgnoreCase)

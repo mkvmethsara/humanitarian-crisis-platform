@@ -80,6 +80,7 @@ export default function PartnerOrganizationsDashboard() {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [formValidationError, setFormValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -115,17 +116,53 @@ export default function PartnerOrganizationsDashboard() {
   const resetForm = () => {
     setForm(emptyForm);
     setEditingPartnerId(null);
+    setFormValidationError(null);
   };
 
   const handleSavePartner = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const normalizedForm: PartnerForm = {
+      ...form,
+      name: form.name.trim(),
+      contactPerson: form.contactPerson.trim(),
+      contactEmail: form.contactEmail.trim(),
+      contactPhone: form.contactPhone.trim(),
+      operationalArea: form.operationalArea.trim(),
+      capabilities: form.capabilities.trim(),
+    };
+
+    if (!normalizedForm.name) {
+      setFormValidationError('Organisation name is required.');
+      return;
+    }
+    if (!normalizedForm.contactPerson) {
+      setFormValidationError('Contact person is required.');
+      return;
+    }
+    if (!normalizedForm.operationalArea) {
+      setFormValidationError('Operational area is required.');
+      return;
+    }
+    if (!normalizedForm.capabilities) {
+      setFormValidationError('Capabilities are required.');
+      return;
+    }
+
+    const phoneDigits = normalizedForm.contactPhone.replace(/\D/g, '');
+    const validPhoneCharacters = /^\+?[0-9][0-9\s().-]*$/.test(normalizedForm.contactPhone);
+    if (!validPhoneCharacters || phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setFormValidationError('Enter a valid contact phone number (7 to 15 digits).');
+      return;
+    }
+
+    setFormValidationError(null);
     setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const response = editingPartnerId
-        ? await axiosClient.put<PartnerOrganization>(`/partners/${editingPartnerId}`, form)
-        : await axiosClient.post<PartnerOrganization>('/partners', form);
+        ? await axiosClient.put<PartnerOrganization>(`/partners/${editingPartnerId}`, normalizedForm)
+        : await axiosClient.post<PartnerOrganization>('/partners', normalizedForm);
       setPartners((current) => editingPartnerId
         ? current.map((partner) => partner.id === editingPartnerId ? response.data : partner)
         : [...current, response.data].sort((a, b) => a.name.localeCompare(b.name)));
@@ -141,6 +178,7 @@ export default function PartnerOrganizationsDashboard() {
 
   const handleEditPartner = (partner: PartnerOrganization) => {
     setEditingPartnerId(partner.id);
+    setFormValidationError(null);
     setForm({
       name: partner.name,
       organizationType: partner.organizationType,
@@ -409,6 +447,11 @@ export default function PartnerOrganizationsDashboard() {
                 </div>
 
                 <form onSubmit={(event) => void handleSavePartner(event)} className="grid gap-3.5 sm:grid-cols-2">
+                  {formValidationError && (
+                    <div role="alert" className="ha-pill pill-red rounded-2xl px-4 py-3 text-xs font-medium sm:col-span-2">
+                      {formValidationError}
+                    </div>
+                  )}
                   <label className="tx-muted block text-xs font-medium sm:col-span-2">
                     Organisation name
                     <input
