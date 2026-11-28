@@ -4,12 +4,13 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
-import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
+import { countUnresolvedCriticalRequests, normalizeRequestStatus } from '../utils/requestStatus';
 import { getVolunteerMarkerIcon } from './OperationalMapLayers';
 import '../context/useTheme';
 
 interface Volunteer {
   id: number;
+  userId?: string | null;
   fullName: string;
   profilePhotoUrl?: string | null;
   contactNumber: string;
@@ -24,6 +25,7 @@ interface Volunteer {
 interface CriticalRequest {
   severity: number;
   status?: number | string;
+  volunteerId?: string | null;
 }
 
 interface VolunteerActivity {
@@ -59,7 +61,7 @@ function VolunteerAvatar({ fullName, profilePhotoUrl }: Pick<Volunteer, 'fullNam
     .map((part) => part[0]).join('').toUpperCase() || '?';
 
   return (
-    <div role='img' aria-label={`${fullName} avatar`} className='flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 text-xs font-semibold text-teal-200'>
+    <div role='img' aria-label={`${fullName} avatar`} className='flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 text-xs font-semibold text-teal-800 dark:text-teal-200'>
       {imageUrl && !imageFailed ? (
         <img src={imageUrl} alt='' onError={() => setImageFailed(true)} className='h-full w-full object-cover' />
       ) : (
@@ -74,6 +76,8 @@ export default function VolunteerDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [criticalRequestsCount, setCriticalRequestsCount] = useState(0);
+  const [activeDeploymentUserIds, setActiveDeploymentUserIds] = useState<string[] | null>(null);
+  const [deploymentDataError, setDeploymentDataError] = useState<string | null>(null);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
   const [isVerifyingId, setIsVerifyingId] = useState<number | null>(null);
   const [activityVolunteer, setActivityVolunteer] = useState<Volunteer | null>(null);
@@ -107,8 +111,20 @@ export default function VolunteerDashboard() {
       try {
         const response = await axiosClient.get<CriticalRequest[]>('/assistancerequests');
         setCriticalRequestsCount(countUnresolvedCriticalRequests(response.data));
+        const activeDeploymentIds = new Set(
+          response.data
+            .filter((request): request is CriticalRequest & { volunteerId: string } =>
+              typeof request.volunteerId === 'string' &&
+              ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE'].includes(normalizeRequestStatus(request.status)),
+            )
+            .map((request) => request.volunteerId.toLowerCase()),
+        );
+        setActiveDeploymentUserIds([...activeDeploymentIds]);
+        setDeploymentDataError(null);
       } catch (error: unknown) {
         console.error('Unable to load critical request count:', error);
+        setActiveDeploymentUserIds(null);
+        setDeploymentDataError('Active deployment counts are unavailable because requests could not be loaded.');
       }
     };
 
@@ -166,9 +182,28 @@ export default function VolunteerDashboard() {
     }
   };
 
+  const activeDeploymentIdSet = new Set(activeDeploymentUserIds ?? []);
+  const isActivelyDeployed = (volunteer: Volunteer) => {
+    if (!volunteer.isVerified || !volunteer.userId) return false;
+    return activeDeploymentIdSet.has(volunteer.userId.toLowerCase());
+  };
+  const isReadyForDeployment = (volunteer: Volunteer) =>
+    volunteer.isVerified &&
+    volunteer.isAvailable &&
+    Boolean(volunteer.userId) &&
+    !isActivelyDeployed(volunteer);
+  const getVolunteerStatusLabel = (volunteer: Volunteer) => {
+    if (!volunteer.isVerified) return 'Pending verification';
+    if (isActivelyDeployed(volunteer)) return 'Deployed';
+    if (isReadyForDeployment(volunteer)) return 'Available';
+    return 'Unavailable';
+  };
+
   const totalVolunteers = volunteers.length;
-  const availableNow = volunteers.filter((v) => v.isAvailable).length;
-  const currentlyAssigned = totalVolunteers - availableNow;
+  const availableNow = volunteers.filter(isReadyForDeployment).length;
+  const currentlyAssigned = activeDeploymentUserIds === null
+    ? null
+    : volunteers.filter(isActivelyDeployed).length;
   const specialistCount = volunteers.filter(
     (v) =>
       v.skills.toLowerCase().includes('medical') ||
@@ -180,7 +215,7 @@ export default function VolunteerDashboard() {
     {
       label: 'Total volunteers',
       value: totalVolunteers.toLocaleString(),
-      sub: 'Verified roster size',
+      sub: 'Registered volunteers',
       subClass: 'tx-muted',
       valueClass: 'tx-head',
       glow: 'bg-teal-400/15',
@@ -195,10 +230,12 @@ export default function VolunteerDashboard() {
     },
     {
       label: 'Active deployments',
-      value: currentlyAssigned.toLocaleString(),
-      sub: currentlyAssigned > 0 ? 'Assigned to field' : 'No active deployments',
-      subClass: currentlyAssigned > 0 ? 'fg-amber' : 'tx-muted',
-      valueClass: currentlyAssigned > 0 ? 'fg-amber' : 'tx-head',
+      value: currentlyAssigned === null ? '—' : currentlyAssigned.toLocaleString(),
+      sub: currentlyAssigned === null
+        ? deploymentDataError ? 'Assignment data unavailable' : 'Loading assignments'
+        : currentlyAssigned > 0 ? 'Assigned to active requests' : 'No active deployments',
+      subClass: currentlyAssigned !== null && currentlyAssigned > 0 ? 'fg-amber' : 'tx-muted',
+      valueClass: currentlyAssigned !== null && currentlyAssigned > 0 ? 'fg-amber' : 'tx-head',
       glow: 'bg-amber-400/15',
     },
     {
@@ -261,8 +298,13 @@ export default function VolunteerDashboard() {
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
+              </div>
+            )}
+            {deploymentDataError && (
+              <div role="alert" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-5 py-3.5 text-sm text-amber-800 dark:text-amber-300">
+                {deploymentDataError}
               </div>
             )}
 
@@ -323,7 +365,7 @@ export default function VolunteerDashboard() {
                           <Marker
                             key={volunteer.id}
                             position={[volunteer.latitude, volunteer.longitude]}
-                            icon={getVolunteerMarkerIcon(volunteer.isAvailable)}
+                            icon={getVolunteerMarkerIcon(isReadyForDeployment(volunteer))}
                           >
                             <Popup>
                               <div className="p-0.5 text-xs tx-body">
@@ -338,11 +380,11 @@ export default function VolunteerDashboard() {
                                 </div>
                                 <span
                                   className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                                    volunteer.isAvailable ? 'pill-green' : 'pill-amber'
+                                    isReadyForDeployment(volunteer) ? 'pill-green' : isActivelyDeployed(volunteer) ? 'pill-amber' : 'pill-slate'
                                   }`}
                                 >
-                                  <span className={`h-1.5 w-1.5 rounded-full ${volunteer.isAvailable ? 'bg-teal-400' : 'bg-amber-400'}`} />
-                                  {volunteer.isAvailable ? 'Available' : 'Deployed'}
+                                  <span className={`h-1.5 w-1.5 rounded-full ${isReadyForDeployment(volunteer) ? 'bg-teal-400' : isActivelyDeployed(volunteer) ? 'bg-amber-400' : 'bg-slate-400'}`} />
+                                  {getVolunteerStatusLabel(volunteer)}
                                 </span>
                               </div>
                             </Popup>
@@ -358,7 +400,7 @@ export default function VolunteerDashboard() {
                     </span>
                     <span className="flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-amber-500" />
-                      {currentlyAssigned} Deployed
+                      {currentlyAssigned ?? '—'} Deployed
                     </span>
                   </div>
                 </section>
@@ -387,7 +429,10 @@ export default function VolunteerDashboard() {
                         <p className="tx-muted mt-1 text-xs">Registered volunteers will appear here for quick dispatch.</p>
                       </div>
                     ) : (
-                      volunteers.map((v) => (
+                      volunteers.map((v) => {
+                        const ready = isReadyForDeployment(v);
+                        const deployed = isActivelyDeployed(v);
+                        return (
                         <button
                           key={v.id}
                           type="button"
@@ -402,19 +447,24 @@ export default function VolunteerDashboard() {
                             </div>
                             <div className="mt-1 truncate text-xs tx-muted">{v.skills || 'General response'}</div>
                           </div>
-                          {v.isAvailable ? (
+                          {ready ? (
                             <span className="ha-pill pill-green inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
                               <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
                               Standby
                             </span>
-                          ) : (
+                          ) : deployed ? (
                             <span className="ha-pill pill-amber inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
                               <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                               Deployed
                             </span>
+                          ) : (
+                            <span className="ha-pill pill-slate inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                              {getVolunteerStatusLabel(v)}
+                            </span>
                           )}
                         </button>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </section>
@@ -501,22 +551,28 @@ export default function VolunteerDashboard() {
                             </td>
 
                             <td className="px-5 py-4">
-                              {volunteer.isAvailable ? (
+                              {isReadyForDeployment(volunteer) ? (
                                 <span className="ha-pill pill-green inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
                                   <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
                                   Standby (Available)
                                 </span>
-                              ) : (
+                              ) : isActivelyDeployed(volunteer) ? (
                                 <span className="ha-pill pill-amber inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
                                   <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                                   Active (Deployed)
+                                </span>
+                              ) : (
+                                <span className="ha-pill pill-slate inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
+                                  {getVolunteerStatusLabel(volunteer)}
                                 </span>
                               )}
                             </td>
 
                             <td className="px-5 py-4">
                               <div className="tx-strong text-xs font-medium">
-                                {volunteer.isAvailable ? 'Unassigned' : 'Theater En Route'}
+                                {isActivelyDeployed(volunteer)
+                                  ? 'Assigned to active request'
+                                  : isReadyForDeployment(volunteer) ? 'Unassigned' : getVolunteerStatusLabel(volunteer)}
                               </div>
                               <div className="mt-1 font-mono text-[11px] tx-muted">
                                 {volunteer.latitude.toFixed(4)}, {volunteer.longitude.toFixed(4)}
@@ -594,7 +650,7 @@ export default function VolunteerDashboard() {
                 <div>
                   <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Deployment status</dt>
                   <dd className="mt-1 text-sm font-medium tx-head">
-                    {selectedVolunteer.isAvailable ? 'Standby (Available)' : 'Active (Deployed)'}
+                    {getVolunteerStatusLabel(selectedVolunteer)}
                   </dd>
                 </div>
                 {selectedVolunteer.certifications && (

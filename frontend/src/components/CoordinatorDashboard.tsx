@@ -93,6 +93,9 @@ const normalizeStatus = (status: number | string) =>
     ? ['Pending', 'Verified', 'Assigned', 'Resolved', 'Closed', 'Acknowledged', 'EnRoute'][status] ?? 'Pending'
     : status;
 
+const isTerminalRequest = (request: AssistanceRequest) =>
+  ['resolved', 'closed'].includes(normalizeStatus(request.status).trim().toLowerCase());
+
 const OVERDUE_THRESHOLD_MS = 2 * 60 * 60 * 1000;
 
 export default function CoordinatorDashboard() {
@@ -107,6 +110,7 @@ export default function CoordinatorDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
   );
+  const [volunteerLoadError, setVolunteerLoadError] = useState<string | null>(null);
 
   const [selectedRequest, setSelectedRequest] = useState<AssistanceRequest | null>(null);
   const [timelineRequest, setTimelineRequest] = useState<CaseTimelineRequest | null>(null);
@@ -129,11 +133,24 @@ export default function CoordinatorDashboard() {
       return;
     }
 
+    setVolunteerLoadError(null);
     try {
+      const volunteersRequest = axiosClient.get<Volunteer[]>('/volunteers', { signal })
+        .then((response) => {
+          setVolunteerLoadError(null);
+          return response;
+        })
+        .catch((error: unknown) => {
+          if (axios.isCancel(error)) {
+            throw error;
+          }
+          console.error('Unable to load volunteers:', error);
+          setVolunteerLoadError('Volunteer availability could not be loaded. Other operations data is still available.');
+          return { data: [] as Volunteer[] };
+        });
       const [requestsRes, volunteersRes, summaryRes, auditLogsRes] = await Promise.all([
         axiosClient.get<AssistanceRequest[]>('/assistancerequests', { signal }),
-        axiosClient.get<Volunteer[]>('/volunteers', { signal })
-          .catch(() => ({ data: [] as Volunteer[] })),
+        volunteersRequest,
         axiosClient.get<CoordinatorOperationalSummary>('/coordinator/operational-summary', { signal }),
         axiosClient.get<{ auditLogs: AiDecisionAuditLog[] }>('/AiDecisionAuditLogs', { signal }),
       ]);
@@ -170,6 +187,9 @@ export default function CoordinatorDashboard() {
   }, [fetchData]);
 
   const handleOpenDispatchModal = (request: AssistanceRequest) => {
+    if (isTerminalRequest(request)) {
+      return;
+    }
     setSelectedRequest(request);
     setSelectedVolunteerId(request.volunteerId || '');
     setDispatchError(null);
@@ -186,6 +206,11 @@ export default function CoordinatorDashboard() {
   const handleDispatch = async () => {
     if (!selectedRequest || !selectedVolunteerId) {
       setDispatchError('Please select or enter a volunteer ID.');
+      return;
+    }
+    const currentRequest = requests.find((request) => request.id === selectedRequest.id);
+    if (!currentRequest || isTerminalRequest(currentRequest)) {
+      setDispatchError('Resolved or closed requests cannot be dispatched.');
       return;
     }
 
@@ -307,13 +332,13 @@ export default function CoordinatorDashboard() {
     }
   };
 
-  const criticalRequestsCount = countUnresolvedCriticalRequests(requests);
-  const warningRequestsCount = requests.filter((request) => normalizeSeverity(request.severity) === 2).length;
-  const stableRequestsCount = Math.max(0, requests.length - criticalRequestsCount - warningRequestsCount);
+  const activeRequests = requests.filter((request) => !isTerminalRequest(request));
+  const criticalRequestsCount = countUnresolvedCriticalRequests(activeRequests);
+  const warningRequestsCount = activeRequests.filter((request) => normalizeSeverity(request.severity) === 2).length;
+  const stableRequestsCount = Math.max(0, activeRequests.length - criticalRequestsCount - warningRequestsCount);
   const hasCritical = criticalRequestsCount > 0;
 
-  const isUnresolved = (request: AssistanceRequest) =>
-    !['Resolved', 'Closed'].includes(normalizeStatus(request.status));
+  const isUnresolved = (request: AssistanceRequest) => !isTerminalRequest(request);
 
   const now = Date.now();
   const isOverdue = (request: AssistanceRequest) =>
@@ -404,7 +429,7 @@ export default function CoordinatorDashboard() {
             </div>
 
             {briefingError && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {briefingError}
               </div>
             )}
@@ -466,13 +491,18 @@ export default function CoordinatorDashboard() {
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
               </div>
             )}
 
             {!isLoading && !errorMessage && (
               <>
+                {volunteerLoadError && (
+                  <div role="alert" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-5 py-3.5 text-sm text-amber-800 dark:text-amber-300">
+                    {volunteerLoadError}
+                  </div>
+                )}
                 {/* Top Metrics */}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <StatPanel label="Total requests" tone="teal" value={requests.length}>
@@ -742,7 +772,7 @@ export default function CoordinatorDashboard() {
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={['Resolved', 'Closed'].includes(normalizeStatus(req.status))}
+                                      disabled={isTerminalRequest(req)}
                                       onClick={() => {
                                         setCaseActionError(null);
                                         setMergeTargetId('');
@@ -754,8 +784,9 @@ export default function CoordinatorDashboard() {
                                     </button>
                                     <button
                                       type="button"
+                                      disabled={isTerminalRequest(req)}
                                       onClick={() => handleOpenDispatchModal(req)}
-                                      className="btn-teal rounded-full px-3.5 py-1 text-[11px] font-medium transition-all duration-200"
+                                      className="btn-teal rounded-full px-3.5 py-1 text-[11px] font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40"
                                     >
                                       {req.volunteerId ? 'Re-assign' : 'Dispatch'}
                                     </button>
@@ -926,9 +957,9 @@ export default function CoordinatorDashboard() {
               </button>
               <button
                 type="button"
-                disabled={isDispatching}
+                disabled={isDispatching || isTerminalRequest(selectedRequest)}
                 onClick={handleDispatch}
-                className="btn-teal rounded-full px-5 py-2 text-xs font-medium transition-all duration-200 disabled:opacity-50"
+                className="btn-teal rounded-full px-5 py-2 text-xs font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isDispatching ? 'Dispatching...' : 'Confirm dispatch'}
               </button>

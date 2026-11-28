@@ -150,6 +150,69 @@ public class ResourceMatchingServiceTests
     }
 
     [Fact]
+    public async Task GetRecommendedResourcesAsync_ExcludesUnrelatedInventoryFromSplitAndSubstituteAlternatives()
+    {
+        await using var context = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseInMemoryDatabase($"ResourceMatchingRelevantAlternatives-{Guid.NewGuid():N}")
+                .Options);
+        var request = new AssistanceRequest
+        {
+            Id = Guid.NewGuid(),
+            Title = "Medical response",
+            Description = "Need 10 medical kits",
+            CrisisType = "Medical",
+            Latitude = 7,
+            Longitude = 80,
+            Severity = CrisisSeverity.High
+        };
+        context.AssistanceRequests.Add(request);
+        context.InventoryItems.AddRange(
+            new InventoryItem
+            {
+                Id = "MEDICAL-KITS",
+                Name = "Medical Kits",
+                Category = "Medical",
+                Quantity = 4,
+                Location = "Warehouse A"
+            },
+            new InventoryItem
+            {
+                Id = "EMERGENCY-MEDICAL-KITS",
+                Name = "Medical Kits",
+                Category = "Emergency",
+                Quantity = 3,
+                Location = "Warehouse B"
+            },
+            new InventoryItem
+            {
+                Id = "FAMILY-TENTS",
+                Name = "Family Tents",
+                Category = "Shelter",
+                Quantity = 100,
+                Location = "Warehouse C"
+            });
+        await context.SaveChangesAsync();
+
+        var result = await new ResourceMatchingService(context)
+            .GetRecommendedResourcesAsync(request.Id);
+
+        Assert.NotNull(result);
+        var split = Assert.Single(result.Alternatives, alternative =>
+            alternative.Type == "PartialSplitFulfillment");
+        Assert.Equal(7, split.Quantity);
+        Assert.Equal(
+            ["EMERGENCY-MEDICAL-KITS", "MEDICAL-KITS"],
+            split.Items.Select(item => item.InventoryItemId).OrderBy(id => id));
+
+        var substitute = Assert.Single(result.Alternatives, alternative =>
+            alternative.Type == "SubstituteResource");
+        Assert.Equal("EMERGENCY-MEDICAL-KITS", substitute.InventoryItemId);
+        Assert.DoesNotContain(result.Alternatives.SelectMany(alternative => alternative.Items),
+            item => item.InventoryItemId == "FAMILY-TENTS");
+    }
+
+    [Fact]
     public async Task GetRecommendedResourcesAsync_ReturnsStructuredFallbacksForZeroStockAndBusyVolunteers()
     {
         await using var context = new ApplicationDbContext(

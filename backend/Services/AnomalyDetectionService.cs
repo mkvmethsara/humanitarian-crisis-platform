@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +8,12 @@ namespace HumanitarianPlatform.API.Services;
 public class AnomalyDetectionService : IAnomalyDetectionService
 {
     private static readonly ConcurrentDictionary<string, ConcurrentQueue<DateTime>> SubmissionTimes = new();
+    private static readonly TimeSpan SubmissionWindow = TimeSpan.FromMinutes(10);
+    private static readonly Timer SubmissionTimesCleanupTimer = new(
+        static _ => CleanupExpiredSubmissionQueues(DateTime.UtcNow - SubmissionWindow),
+        null,
+        TimeSpan.FromMinutes(1),
+        TimeSpan.FromMinutes(1));
     private readonly ApplicationDbContext _context;
     private readonly ILogger<AnomalyDetectionService> _logger;
 
@@ -41,7 +46,7 @@ public class AnomalyDetectionService : IAnomalyDetectionService
         }
 
         var normalizedPhone = NormalizePhone(request.ContactNumber);
-        var cutoff = DateTime.UtcNow.AddMinutes(-10);
+        var cutoff = DateTime.UtcNow - SubmissionWindow;
 
         if (!string.IsNullOrWhiteSpace(normalizedPhone))
         {
@@ -106,12 +111,55 @@ public class AnomalyDetectionService : IAnomalyDetectionService
 
     private static bool RecordBurst(string key, DateTime cutoff)
     {
-        var queue = SubmissionTimes.GetOrAdd(key, _ => new ConcurrentQueue<DateTime>());
         var now = DateTime.UtcNow;
-        queue.Enqueue(now);
+        GC.KeepAlive(SubmissionTimesCleanupTimer);
+
+        while (true)
+        {
+            var queue = SubmissionTimes.GetOrAdd(key, _ => new ConcurrentQueue<DateTime>());
+            lock (queue)
+            {
+                if (!SubmissionTimes.TryGetValue(key, out var currentQueue) ||
+                    !ReferenceEquals(currentQueue, queue))
+                {
+                    continue;
+                }
+
+                RemoveExpiredTimestamps(queue, cutoff);
+                queue.Enqueue(now);
+                return queue.Count >= 3;
+            }
+        }
+    }
+
+    private static void CleanupExpiredSubmissionQueues(DateTime cutoff)
+    {
+        foreach (var entry in SubmissionTimes)
+        {
+            lock (entry.Value)
+            {
+                if (!SubmissionTimes.TryGetValue(entry.Key, out var currentQueue) ||
+                    !ReferenceEquals(currentQueue, entry.Value))
+                {
+                    continue;
+                }
+
+                RemoveExpiredTimestamps(entry.Value, cutoff);
+                if (entry.Value.IsEmpty)
+                {
+                    ((ICollection<KeyValuePair<string, ConcurrentQueue<DateTime>>>)SubmissionTimes)
+                        .Remove(new KeyValuePair<string, ConcurrentQueue<DateTime>>(entry.Key, entry.Value));
+                }
+            }
+        }
+    }
+
+    private static void RemoveExpiredTimestamps(ConcurrentQueue<DateTime> queue, DateTime cutoff)
+    {
         while (queue.TryPeek(out var timestamp) && timestamp < cutoff)
+        {
             queue.TryDequeue(out _);
-        return queue.Count >= 3;
+        }
     }
 
     private static string NormalizePhone(string? phone)
@@ -136,7 +184,6 @@ public class AnomalyDetectionService : IAnomalyDetectionService
         var alpha = new string(text.Where(char.IsLetter).ToArray()).ToLowerInvariant();
         var vowels = alpha.Count(c => "aeiou".Contains(c));
         var vowelRatio = (double)vowels / alpha.Length;
-        var consonantRuns = Regex.Matches(alpha, @"[^aeiou]{5,}").Count;
-        return vowelRatio < 0.12 || consonantRuns > 0;
+        return vowelRatio < 0.12;
     }
 }
