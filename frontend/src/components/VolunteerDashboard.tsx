@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
@@ -54,22 +54,387 @@ const resolveVolunteerPhotoUrl = (profilePhotoUrl: string | null | undefined) =>
   }
 };
 
-function VolunteerAvatar({ fullName, profilePhotoUrl }: Pick<Volunteer, 'fullName' | 'profilePhotoUrl'>) {
-  const [imageFailed, setImageFailed] = useState(false);
+function VolunteerAvatar({
+  fullName,
+  profilePhotoUrl,
+  size = 'sm',
+  featured = false,
+  onPhotoClick,
+}: Pick<Volunteer, 'fullName' | 'profilePhotoUrl'> & {
+  size?: 'sm' | 'popup' | 'modal';
+  featured?: boolean;
+  onPhotoClick?: () => void;
+}) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const imageUrl = resolveVolunteerPhotoUrl(profilePhotoUrl);
   const initials = fullName.trim().split(/\s+/).filter(Boolean).slice(0, 2)
     .map((part) => part[0]).join('').toUpperCase() || '?';
+  const sizeClasses = size === 'modal'
+    ? 'h-[72px] w-[72px] text-lg'
+    : size === 'popup' ? 'h-12 w-12 text-base' : 'h-10 w-10 text-xs';
+  const avatarClasses = `flex ${sizeClasses} shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 font-semibold text-teal-800 dark:text-teal-200 ${featured ? 'ring-2 ring-teal-300/35' : ''}`;
+
+  if (imageUrl && failedImageUrl !== imageUrl && onPhotoClick) {
+    return (
+      <button
+        type="button"
+        aria-label={`View ${fullName}'s full-size profile photo`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onPhotoClick();
+        }}
+        className={`${avatarClasses} cursor-zoom-in transition-transform duration-200 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500`}
+      >
+        <img
+          src={imageUrl}
+          alt=""
+          onError={() => setFailedImageUrl(imageUrl)}
+          className="h-full w-full object-cover object-top"
+        />
+      </button>
+    );
+  }
 
   return (
-    <div role='img' aria-label={`${fullName} avatar`} className='flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 text-xs font-semibold text-teal-800 dark:text-teal-200'>
-      {imageUrl && !imageFailed ? (
-        <img src={imageUrl} alt='' onError={() => setImageFailed(true)} className='h-full w-full object-cover' />
+    <div role="img" aria-label={`${fullName} avatar`} className={avatarClasses}>
+      {imageUrl && failedImageUrl !== imageUrl ? (
+        <img
+          src={imageUrl}
+          alt=""
+          onError={() => setFailedImageUrl(imageUrl)}
+          className="h-full w-full object-cover object-top"
+        />
       ) : (
         <span>{initials}</span>
       )}
     </div>
   );
 }
+
+function VolunteerMapPopupCard({
+  volunteer,
+  isReady,
+  isDeployed,
+  statusLabel,
+  onViewProfile,
+  onOpenPhoto,
+}: {
+  volunteer: Volunteer;
+  isReady: boolean;
+  isDeployed: boolean;
+  statusLabel: string;
+  onViewProfile: () => void;
+  onOpenPhoto: () => void;
+}) {
+  const map = useMap();
+  const isUnavailable = !isReady && !isDeployed && volunteer.isVerified;
+  const compactStatus = isReady ? 'Standby' : isUnavailable ? 'Unavailable' : statusLabel;
+  const statusClasses = isReady
+    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+    : isDeployed || !volunteer.isVerified
+      ? 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+      : 'border-slate-500/20 bg-slate-500/10 text-slate-700 dark:text-slate-300';
+  const statusToneClass = isReady
+    ? 'volunteer-status-ready'
+    : isDeployed || !volunteer.isVerified
+      ? 'volunteer-status-warning'
+      : 'volunteer-status-neutral';
+  const primarySkills = volunteer.skills.split(',').map((skill) => skill.trim()).filter(Boolean).join(', ');
+
+  return (
+    <>
+      <style>{`
+        .volunteer-map-popup .leaflet-popup-content-wrapper {
+          padding: 0 !important;
+          overflow: visible;
+          border-radius: 14px;
+          background: transparent !important;
+          box-shadow: 0 12px 32px rgba(2, 6, 23, 0.3);
+        }
+        .volunteer-map-popup .leaflet-popup-content {
+          width: 250px !important;
+          margin: 0 !important;
+          line-height: normal;
+        }
+        .volunteer-map-popup .leaflet-popup-tip-container {
+          display: none;
+        }
+      `}</style>
+      <article className="volunteer-map-glass relative w-[250px] rounded-xl p-3 text-slate-800">
+        <button
+          type="button"
+          aria-label="Close volunteer popup"
+          onClick={(event) => {
+            event.stopPropagation();
+            map.closePopup();
+          }}
+          className="absolute right-1.5 top-1 flex h-6 w-6 items-center justify-center rounded-full text-lg leading-none text-slate-500 transition hover:bg-slate-500/10 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+        >
+          ×
+        </button>
+
+        <div className="flex items-center gap-2.5 pr-4">
+          <VolunteerAvatar
+            fullName={volunteer.fullName}
+            profilePhotoUrl={volunteer.profilePhotoUrl}
+            size="popup"
+            featured
+            onPhotoClick={() => {
+              map.closePopup();
+              onOpenPhoto();
+            }}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-1">
+              <p className="volunteer-glass-value min-w-0 flex-1 break-words text-xs font-semibold leading-tight text-slate-900 drop-shadow-sm dark:text-white">
+                {volunteer.fullName}
+              </p>
+              {volunteer.isVerified && (
+                <span
+                  title="Verified volunteer"
+                  aria-label="Verified volunteer"
+                  className="volunteer-glass-verified mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                >
+                  <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4" aria-hidden="true">
+                    <path d="M10 1.8 16.8 4v5.1c0 4.2-2.7 7.3-6.8 9.1-4.1-1.8-6.8-4.9-6.8-9.1V4L10 1.8Z" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="m7 9.8 2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              )}
+            </div>
+            <p className="volunteer-glass-muted mt-0.5 text-[9px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">
+              Field volunteer
+            </p>
+            <span className={`volunteer-map-status ${statusToneClass} mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${statusClasses}`}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isReady ? 'bg-emerald-500 shadow-[0_0_7px_rgba(16,185,129,0.8)]' : isDeployed || !volunteer.isVerified ? 'bg-amber-500' : 'bg-slate-500'}`} />
+              <span className="truncate">{compactStatus}</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-2 space-y-1 border-t border-slate-200/80 pt-2 text-[10px] dark:border-white/10">
+          <p className="volunteer-glass-value volunteer-map-value truncate text-slate-700 drop-shadow-sm dark:text-white" title={volunteer.contactNumber || 'Not provided'}>
+            <span className="volunteer-glass-muted volunteer-map-label mr-1 font-medium text-slate-500 dark:text-slate-300/90">Phone</span>
+            {volunteer.contactNumber || 'Not provided'}
+          </p>
+          <p className="volunteer-glass-value volunteer-map-value truncate text-slate-700 drop-shadow-sm dark:text-white" title={primarySkills || 'Not listed'}>
+            <span className="volunteer-glass-muted volunteer-map-label mr-1 font-medium text-slate-500 dark:text-slate-300/90">Skills</span>
+            {primarySkills || 'Not listed'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            map.closePopup();
+            onViewProfile();
+          }}
+          className="volunteer-map-action mt-2.5 w-full rounded-lg border border-emerald-600/25 bg-emerald-600 px-3 py-1.5 text-[10px] font-semibold text-white transition hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-400/25 dark:bg-emerald-500/90 dark:hover:bg-emerald-400"
+        >
+          View Details →
+        </button>
+      </article>
+    </>
+  );
+}
+
+const volunteerGlassThemeStyles = `
+  .volunteer-details-backdrop {
+    background: rgba(2, 8, 13, 0.48);
+    backdrop-filter: blur(4px);
+  }
+  :root[data-theme="light"] .volunteer-details-backdrop {
+    background: rgba(15, 23, 42, 0.16);
+    backdrop-filter: blur(2px);
+  }
+  .volunteer-details-glass {
+    --volunteer-glass-divider: rgba(148, 163, 184, 0.35);
+    background: rgba(6, 19, 26, 0.72);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(45, 212, 191, 0.22);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    color: #f8fafc;
+  }
+  :root[data-theme="light"] .volunteer-details-glass {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(20px) saturate(140%);
+    border-color: rgba(15, 23, 42, 0.14);
+    --volunteer-glass-divider: rgba(15, 23, 42, 0.10);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    color: #0f172a;
+  }
+  :root[data-theme="dark"] .volunteer-details-glass {
+    --volunteer-glass-divider: rgba(255, 255, 255, 0.1);
+  }
+  .volunteer-details-glass .divide-y > :not(:last-child) {
+    border-bottom-color: var(--volunteer-glass-divider);
+  }
+  .volunteer-details-glass .border-t {
+    border-top-color: var(--volunteer-glass-divider);
+  }
+  :root[data-theme="dark"] .volunteer-map-glass .border-t {
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+  .volunteer-details-header {
+    background: linear-gradient(90deg, rgba(13, 148, 136, 0.34) 0%, rgba(15, 118, 110, 0.14) 65%, rgba(6, 19, 26, 0.10) 100%);
+    border-bottom: 1px solid rgba(45, 212, 191, 0.16);
+  }
+  :root[data-theme="light"] .volunteer-details-header {
+    background: linear-gradient(90deg, rgba(13, 148, 136, 0.14), rgba(20, 184, 166, 0.04) 65%, transparent);
+    border-bottom-color: rgba(148, 163, 184, 0.35);
+  }
+  .volunteer-details-sheen {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0.008) 35%, rgba(20, 184, 166, 0.035) 100%);
+  }
+  :root[data-theme="light"] .volunteer-details-sheen {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(20, 184, 166, 0.025));
+  }
+  .volunteer-details-glow {
+    background: rgba(20, 184, 166, 0.08);
+  }
+  :root[data-theme="light"] .volunteer-details-glow {
+    background: rgba(20, 184, 166, 0.035);
+  }
+  .volunteer-details-close,
+  .volunteer-details-close-action {
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: rgba(255, 255, 255, 0.5);
+    color: #334155;
+  }
+  .volunteer-details-close:hover,
+  .volunteer-details-close-action:hover {
+    background: rgba(255, 255, 255, 0.8);
+  }
+  :root[data-theme="dark"] .volunteer-details-close,
+  :root[data-theme="dark"] .volunteer-details-close-action {
+    border-color: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.05);
+    color: #f8fafc;
+  }
+  :root[data-theme="dark"] .volunteer-details-close:hover,
+  :root[data-theme="dark"] .volunteer-details-close-action:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .volunteer-map-glass {
+    background: rgba(6, 19, 26, 0.45);
+    backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    color: #f8fafc;
+  }
+  :root[data-theme="light"] .volunteer-map-glass {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    color: #0f172a;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-value,
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-glass-value {
+    color: #0f172a !important;
+    text-shadow: none;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-muted,
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-glass-muted {
+    color: #475569 !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-badge-teal,
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-skill {
+    border-color: rgba(13, 148, 136, 0.35) !important;
+    background: rgba(13, 148, 136, 0.12) !important;
+    color: #0f766e !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status.volunteer-status-ready,
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-map-status.volunteer-status-ready {
+    border-color: rgba(13, 148, 136, 0.35) !important;
+    background: rgba(13, 148, 136, 0.12) !important;
+    color: #0f766e !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status.volunteer-status-warning,
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-map-status.volunteer-status-warning {
+    border-color: rgba(180, 83, 9, 0.32) !important;
+    background: rgba(245, 158, 11, 0.12) !important;
+    color: #b45309 !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status.volunteer-status-neutral,
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-map-status.volunteer-status-neutral {
+    border-color: rgba(71, 85, 105, 0.2) !important;
+    background: rgba(71, 85, 105, 0.08) !important;
+    color: #475569 !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status-value.volunteer-status-ready {
+    color: #0f766e !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status-value.volunteer-status-warning {
+    color: #b45309 !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-status-value.volunteer-status-neutral {
+    color: #475569 !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-glass-verified {
+    color: #0f766e !important;
+  }
+  :root[data-theme="light"] .volunteer-map-glass .volunteer-glass-verified {
+    color: #0f766e !important;
+  }
+  :root[data-theme="light"] .volunteer-details-glass .volunteer-telemetry-accent {
+    border-left-color: #0d9488;
+  }
+  :root[data-theme="light"] .volunteer-map-glass .border-t {
+    border-top-color: rgba(15, 23, 42, 0.10);
+  }
+  :root[data-theme="light"] .volunteer-map-action {
+    border-color: rgba(15, 118, 110, 0.35);
+    background: #0f766e;
+    color: #ffffff;
+  }
+  :root[data-theme="light"] .volunteer-map-action:hover {
+    background: #115e59;
+  }
+  :root[data-theme="light"] .volunteer-activity-button {
+    color: #0f172a !important;
+  }
+  .volunteer-details-open .volunteer-map-popup {
+    display: none !important;
+  }
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-900,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-800,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-700,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-200,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-100,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-900,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-800,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-700 {
+    color: #f8fafc !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-600,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-500,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-400,
+  :root[data-theme="dark"] .volunteer-details-glass .text-slate-300,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-600,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-500,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-400,
+  :root[data-theme="dark"] .volunteer-map-glass .text-slate-300 {
+    color: #94a3b8 !important;
+  }
+  :root[data-theme="dark"] .volunteer-details-glass .text-teal-800,
+  :root[data-theme="dark"] .volunteer-details-glass .text-teal-700,
+  :root[data-theme="dark"] .volunteer-details-glass .text-emerald-800,
+  :root[data-theme="dark"] .volunteer-details-glass .text-emerald-700,
+  :root[data-theme="dark"] .volunteer-map-glass .text-teal-800,
+  :root[data-theme="dark"] .volunteer-map-glass .text-teal-700,
+  :root[data-theme="dark"] .volunteer-map-glass .text-emerald-800,
+  :root[data-theme="dark"] .volunteer-map-glass .text-emerald-700 {
+    color: #2dd4bf !important;
+  }
+  :root[data-theme="dark"] .volunteer-details-glass .text-amber-800,
+  :root[data-theme="dark"] .volunteer-details-glass .text-amber-700,
+  :root[data-theme="dark"] .volunteer-map-glass .text-amber-800,
+  :root[data-theme="dark"] .volunteer-map-glass .text-amber-700 {
+    color: #fbbf24 !important;
+  }
+`;
 
 export default function VolunteerDashboard() {
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
@@ -79,6 +444,7 @@ export default function VolunteerDashboard() {
   const [activeDeploymentUserIds, setActiveDeploymentUserIds] = useState<string[] | null>(null);
   const [deploymentDataError, setDeploymentDataError] = useState<string | null>(null);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<{ url: string; fullName: string } | null>(null);
   const [isVerifyingId, setIsVerifyingId] = useState<number | null>(null);
   const [activityVolunteer, setActivityVolunteer] = useState<Volunteer | null>(null);
   const [volunteerActivity, setVolunteerActivity] = useState<VolunteerActivity | null>(null);
@@ -131,8 +497,31 @@ export default function VolunteerDashboard() {
     void fetchCriticalRequests();
   }, []);
 
+  useEffect(() => {
+    if (!selectedVolunteer && !photoLightbox) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (photoLightbox) {
+        setPhotoLightbox(null);
+      } else {
+        setSelectedVolunteer(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [photoLightbox, selectedVolunteer]);
+
   const handleViewDetails = (volunteer: Volunteer) => {
     setSelectedVolunteer(volunteer);
+  };
+
+  const handleOpenVolunteerPhoto = (volunteer: Volunteer) => {
+    const url = resolveVolunteerPhotoUrl(volunteer.profilePhotoUrl);
+    if (url) {
+      setPhotoLightbox({ url, fullName: volunteer.fullName });
+    }
   };
 
   const handleViewActivityHistory = async (volunteer: Volunteer) => {
@@ -248,8 +637,32 @@ export default function VolunteerDashboard() {
     },
   ];
 
+  const selectedVolunteerIsReady = selectedVolunteer
+    ? isReadyForDeployment(selectedVolunteer)
+    : false;
+  const selectedVolunteerIsDeployed = selectedVolunteer
+    ? isActivelyDeployed(selectedVolunteer)
+    : false;
+  const selectedVolunteerStatus = selectedVolunteer
+    ? getVolunteerStatusLabel(selectedVolunteer)
+    : '';
+  const selectedVolunteerStatusTone = selectedVolunteerIsReady
+    ? 'volunteer-status-ready'
+    : selectedVolunteerIsDeployed || !selectedVolunteer?.isVerified
+      ? 'volunteer-status-warning'
+      : 'volunteer-status-neutral';
+  const selectedVolunteerSkills = selectedVolunteer
+    ? selectedVolunteer.skills.split(',').map((skill) => skill.trim()).filter(Boolean)
+    : [];
+  const selectedVolunteerCoordinates = selectedVolunteer &&
+    Number.isFinite(selectedVolunteer.latitude) &&
+    Number.isFinite(selectedVolunteer.longitude)
+    ? `${selectedVolunteer.latitude.toFixed(4)}, ${selectedVolunteer.longitude.toFixed(4)}`
+    : 'Unavailable';
+
   return (
-    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+    <div className={`ha-page flex h-screen overflow-hidden font-sans antialiased ${selectedVolunteer ? 'volunteer-details-open' : ''}`}>
+      <style>{volunteerGlassThemeStyles}</style>
       <Sidebar activeTab="volunteers" criticalRequestsCount={criticalRequestsCount} />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -367,26 +780,22 @@ export default function VolunteerDashboard() {
                             position={[volunteer.latitude, volunteer.longitude]}
                             icon={getVolunteerMarkerIcon(isReadyForDeployment(volunteer))}
                           >
-                            <Popup>
-                              <div className="p-0.5 text-xs tx-body">
-                                <div className="mb-1.5 text-sm font-semibold tx-head">{volunteer.fullName}</div>
-                                <div className="mb-1">
-                                  <span className="font-medium tx-muted">Tel: </span>
-                                  {volunteer.contactNumber}
-                                </div>
-                                <div className="mb-2">
-                                  <span className="font-medium tx-muted">Skills: </span>
-                                  {volunteer.skills}
-                                </div>
-                                <span
-                                  className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                                    isReadyForDeployment(volunteer) ? 'pill-green' : isActivelyDeployed(volunteer) ? 'pill-amber' : 'pill-slate'
-                                  }`}
-                                >
-                                  <span className={`h-1.5 w-1.5 rounded-full ${isReadyForDeployment(volunteer) ? 'bg-teal-400' : isActivelyDeployed(volunteer) ? 'bg-amber-400' : 'bg-slate-400'}`} />
-                                  {getVolunteerStatusLabel(volunteer)}
-                                </span>
-                              </div>
+                            <Popup
+                              closeButton={false}
+                              minWidth={240}
+                              maxWidth={270}
+                              autoPan={true}
+                              autoPanPadding={[24, 24]}
+                              className="volunteer-map-popup"
+                            >
+                              <VolunteerMapPopupCard
+                                volunteer={volunteer}
+                                isReady={isReadyForDeployment(volunteer)}
+                                isDeployed={isActivelyDeployed(volunteer)}
+                                statusLabel={getVolunteerStatusLabel(volunteer)}
+                                onViewProfile={() => handleViewDetails(volunteer)}
+                                onOpenPhoto={() => handleOpenVolunteerPhoto(volunteer)}
+                              />
                             </Popup>
                           </Marker>
                         ))}
@@ -622,81 +1031,217 @@ export default function VolunteerDashboard() {
 
         {/* Volunteer Details Modal */}
         {selectedVolunteer && (
-          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/65 p-6 backdrop-blur-sm">
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="volunteer-details-heading"
-              className="ha-card w-full max-w-lg rounded-3xl p-6 shadow-2xl"
-            >
-              <div className="ha-bb flex items-start justify-between gap-4 pb-4">
-                <div>
-                  <p className="fg-teal text-xs font-medium uppercase tracking-wider">Volunteer profile</p>
-                  <h2 id="volunteer-details-heading" className="mt-1 text-lg font-semibold tx-head">
-                    {selectedVolunteer.fullName}
-                  </h2>
-                </div>
-                <span className={`ha-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${selectedVolunteer.isVerified ? 'pill-teal' : 'pill-amber'}`}>
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                  {selectedVolunteer.isVerified ? 'Verified' : 'Pending'}
-                </span>
-              </div>
+          <div className="volunteer-details-backdrop fixed inset-0 z-[1000] overflow-y-auto">
+            <div className="flex min-h-full flex-col items-center px-4 py-6 sm:px-6">
+              <div className="my-auto w-full max-w-md">
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="volunteer-details-heading"
+                  className="volunteer-details-glass relative isolate w-full overflow-hidden rounded-2xl backdrop-blur-2xl backdrop-saturate-150"
+                >
+                  <div aria-hidden="true" className="volunteer-details-glow pointer-events-none absolute -left-20 -top-24 z-0 h-72 w-72 rounded-full blur-3xl" />
+                  <div
+                    aria-hidden="true"
+                    className="volunteer-details-sheen pointer-events-none absolute inset-0 z-[1]"
+                  />
+                  <div className="relative z-10">
+                    <header className="volunteer-details-header flex items-center justify-between gap-4 px-5 py-3.5">
+                      <h2 id="volunteer-details-heading" className="text-sm font-semibold tracking-wide text-slate-800 drop-shadow-sm">
+                        Volunteer Details
+                      </h2>
+                      <button
+                        type="button"
+                        aria-label="Close volunteer details"
+                        onClick={() => setSelectedVolunteer(null)}
+                        className="volunteer-details-close flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none transition"
+                      >
+                        ×
+                      </button>
+                    </header>
 
-              <dl className="ha-subcard mt-5 grid grid-cols-1 gap-4 rounded-2xl p-4 sm:grid-cols-2">
-                <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Contact</dt>
-                  <dd className="mt-1 text-sm font-medium tx-head">{selectedVolunteer.contactNumber || 'Not provided'}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Deployment status</dt>
-                  <dd className="mt-1 text-sm font-medium tx-head">
-                    {getVolunteerStatusLabel(selectedVolunteer)}
-                  </dd>
-                </div>
-                {selectedVolunteer.certifications && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Certifications</dt>
-                    <dd className="mt-1 text-sm tx-body">{selectedVolunteer.certifications}</dd>
+                    <div className="space-y-5 p-5">
+                      <section className="flex items-center gap-4">
+                        <VolunteerAvatar
+                          fullName={selectedVolunteer.fullName}
+                          profilePhotoUrl={selectedVolunteer.profilePhotoUrl}
+                          size="modal"
+                          featured
+                          onPhotoClick={() => handleOpenVolunteerPhoto(selectedVolunteer)}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="volunteer-glass-value break-words text-base font-semibold leading-tight text-slate-900 drop-shadow-sm dark:text-white">
+                              {selectedVolunteer.fullName}
+                            </p>
+                            {selectedVolunteer.isVerified && (
+                              <span
+                                title="Verified volunteer"
+                                aria-label="Verified volunteer"
+                                className="volunteer-glass-verified shrink-0 text-teal-700 dark:text-teal-300"
+                              >
+                                <svg viewBox="0 0 20 20" fill="none" className="h-5 w-5" aria-hidden="true">
+                                  <path d="M10 1.8 16.8 4v5.1c0 4.2-2.7 7.3-6.8 9.1-4.1-1.8-6.8-4.9-6.8-9.1V4L10 1.8Z" stroke="currentColor" strokeWidth="1.5" />
+                                  <path d="m7 9.8 2 2 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                              </span>
+                            )}
+                          </div>
+                          <p className="volunteer-glass-muted mt-1 text-[11px] text-slate-500 dark:text-slate-300/90">
+                            Field Volunteer · #{selectedVolunteer.id.toString().padStart(4, '0')}
+                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {selectedVolunteer.isVerified && (
+                              <span className="volunteer-glass-badge-teal rounded-full border border-teal-500/20 bg-teal-500/10 px-2 py-0.5 text-[9px] font-semibold text-teal-800 dark:text-teal-300">
+                                Verified
+                              </span>
+                            )}
+                            {selectedVolunteerIsReady ? (
+                              <>
+                                <span className="volunteer-glass-badge-teal volunteer-glass-status volunteer-status-ready inline-flex items-center gap-1 rounded-full border border-teal-500/20 bg-teal-500/10 px-2 py-0.5 text-[9px] font-semibold text-teal-800 dark:text-teal-300">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-teal-500 shadow-[0_0_7px_rgba(20,184,166,0.8)]" />
+                                  Standby
+                                </span>
+                                <span className="volunteer-glass-badge-teal rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2 py-0.5 text-[9px] font-medium text-emerald-800 dark:text-emerald-300">
+                                  Available
+                                </span>
+                              </>
+                            ) : (
+                              <span className={`volunteer-glass-status ${selectedVolunteerStatusTone} inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-semibold ${
+                                selectedVolunteerIsDeployed || !selectedVolunteer.isVerified
+                                  ? 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                                  : 'border-slate-500/20 bg-slate-500/10 text-slate-700 dark:text-slate-300'
+                              }`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${selectedVolunteerIsDeployed || !selectedVolunteer.isVerified ? 'bg-amber-500' : 'bg-slate-500'}`} />
+                                {selectedVolunteerStatus}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </section>
+
+                      <div className="grid gap-x-8 sm:grid-cols-2">
+                        <dl className="divide-y divide-slate-200/70 dark:divide-white/10">
+                          <div className="py-2.5">
+                            <dt className="volunteer-glass-muted text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Name</dt>
+                            <dd className="volunteer-glass-value mt-1 break-words text-xs font-medium text-slate-800 drop-shadow-sm dark:text-white">
+                              {selectedVolunteer.fullName}
+                            </dd>
+                          </div>
+                          <div className="py-2.5">
+                            <dt className="volunteer-glass-muted text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Contact</dt>
+                            <dd className="volunteer-glass-value mt-1 break-words text-xs text-slate-800 drop-shadow-sm dark:text-white">
+                              {selectedVolunteer.contactNumber || 'Not provided'}
+                            </dd>
+                          </div>
+                        </dl>
+                        <dl className="divide-y divide-slate-200/70 dark:divide-white/10">
+                          <div className="py-2.5">
+                            <dt className="volunteer-glass-muted text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Status</dt>
+                            <dd className={`volunteer-glass-status-value ${selectedVolunteerStatusTone} mt-1 text-xs font-semibold ${
+                              selectedVolunteerIsReady
+                                ? 'text-teal-700 dark:text-teal-300'
+                                : selectedVolunteerIsDeployed || !selectedVolunteer.isVerified
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-700 dark:text-slate-300'
+                            }`}>
+                              {selectedVolunteerIsReady ? 'Standby (Available)' : selectedVolunteerStatus}
+                            </dd>
+                          </div>
+                          <div className="py-2.5">
+                            <dt className="volunteer-glass-muted text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Certifications</dt>
+                            <dd className="volunteer-glass-value mt-1 break-words text-xs text-slate-800 drop-shadow-sm dark:text-white">
+                              {selectedVolunteer.certifications?.trim() || 'None listed'}
+                            </dd>
+                          </div>
+                        </dl>
+                        <dl className="divide-y divide-slate-200/70 dark:divide-white/10 sm:col-span-2">
+                          <div className="py-2.5">
+                            <dt className="volunteer-glass-muted text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Skills</dt>
+                            <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                              {selectedVolunteerSkills.length > 0 ? selectedVolunteerSkills.map((skill, index) => (
+                                <span
+                                  key={`${skill}-${index}`}
+                                  className="volunteer-glass-skill rounded-full border border-teal-500/15 bg-teal-500/5 px-2 py-0.5 text-[10px] font-medium text-slate-700 drop-shadow-sm dark:text-white"
+                                >
+                                  {skill}
+                                </span>
+                              )) : (
+                                <span className="volunteer-glass-muted text-xs text-slate-500 dark:text-slate-300/90">None listed</span>
+                              )}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      <section aria-label="Operational telemetry" className="grid grid-cols-2 gap-4 border-t border-slate-200/70 pt-4 dark:border-white/10">
+                        <div className="volunteer-telemetry-accent border-l-2 border-teal-400/80 pl-3">
+                          <p className="volunteer-glass-muted text-[9px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">GPS Coordinates</p>
+                          <p className="volunteer-glass-value mt-1 font-mono text-[11px] font-medium text-slate-800 drop-shadow-sm dark:text-white">
+                            {selectedVolunteerCoordinates}
+                          </p>
+                        </div>
+                        <div className="volunteer-telemetry-accent border-l-2 border-teal-400/80 pl-3">
+                          <p className="volunteer-glass-muted text-[9px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-300/90">Registry ID</p>
+                          <p className="volunteer-glass-value mt-1 font-mono text-[11px] font-semibold text-slate-800 drop-shadow-sm dark:text-white">
+                            #{selectedVolunteer.id.toString().padStart(4, '0')}
+                          </p>
+                        </div>
+                      </section>
+
+                      <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-200/70 pt-4 dark:border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = selectedVolunteer;
+                            setSelectedVolunteer(null);
+                            void handleViewActivityHistory(target);
+                          }}
+                          className="volunteer-activity-button rounded-full bg-gradient-to-r from-teal-400 to-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-teal-500/20 transition hover:brightness-110"
+                        >
+                          View Activity History
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVolunteer(null)}
+                          className="volunteer-details-close-action rounded-full px-4 py-2 text-xs font-medium transition"
+                        >
+                          Close
+                        </button>
+                      </footer>
+                    </div>
                   </div>
-                )}
-                <div className="sm:col-span-2">
-                  <dt className="text-[11px] font-medium uppercase tracking-wider tx-muted">Specialized skills</dt>
-                  <dd className="mt-2 flex flex-wrap gap-1.5">
-                    {selectedVolunteer.skills
-                      ? selectedVolunteer.skills.split(',').map((skill, index) => (
-                          <span
-                            key={`${skill}-${index}`}
-                            className="ha-pill pill-slate inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                          >
-                            {skill.trim()}
-                          </span>
-                        ))
-                      : <span className="text-sm tx-head">Not provided</span>}
-                  </dd>
                 </div>
-              </dl>
-
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = selectedVolunteer;
-                    setSelectedVolunteer(null);
-                    void handleViewActivityHistory(target);
-                  }}
-                  className="ha-pill pill-teal rounded-full px-4 py-2 text-xs font-medium transition hover:brightness-110"
-                >
-                  View Activity History
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedVolunteer(null)}
-                  className="btn-ghost rounded-full px-4 py-2 text-xs font-medium"
-                >
-                  Close
-                </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {photoLightbox && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${photoLightbox.fullName} profile photo`}
+            onClick={() => setPhotoLightbox(null)}
+            className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/90 p-5 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              aria-label="Close full-size profile photo"
+              onClick={() => setPhotoLightbox(null)}
+              className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/10 text-2xl leading-none text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              ×
+            </button>
+            <img
+              src={photoLightbox.url}
+              alt={`${photoLightbox.fullName} profile photo`}
+              onClick={(event) => event.stopPropagation()}
+              className="max-h-[85vh] max-w-[90vw] rounded-2xl object-contain shadow-2xl shadow-black/50"
+            />
+            <p className="absolute bottom-5 left-1/2 -translate-x-1/2 text-sm font-medium text-white/85">
+              {photoLightbox.fullName}
+            </p>
           </div>
         )}
 
