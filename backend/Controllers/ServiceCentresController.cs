@@ -49,6 +49,11 @@ public class ServiceCentresController : ControllerBase
         {
             return BadRequest("Name and address are required.");
         }
+        var coordinateError = ValidateCoordinates(request.Latitude, request.Longitude);
+        if (coordinateError is not null)
+        {
+            return BadRequest(coordinateError);
+        }
 
         var centre = new ServiceCentre
         {
@@ -88,6 +93,11 @@ public class ServiceCentresController : ControllerBase
         {
             return BadRequest("Name and address are required.");
         }
+        var coordinateError = ValidateCoordinates(request.Latitude, request.Longitude);
+        if (coordinateError is not null)
+        {
+            return BadRequest(coordinateError);
+        }
 
         var oldValue = $"{centre.Name}; {centre.CentreType}; open: {centre.IsOpen}";
         centre.Name = request.Name.Trim();
@@ -106,6 +116,21 @@ public class ServiceCentresController : ControllerBase
         await _context.SaveChangesAsync(cancellationToken);
 
         return Ok(centre);
+    }
+
+    private static string? ValidateCoordinates(double latitude, double longitude)
+    {
+        if (!double.IsFinite(latitude) || latitude < -90 || latitude > 90)
+        {
+            return "Latitude must be a finite number between -90 and 90.";
+        }
+
+        if (!double.IsFinite(longitude) || longitude < -180 || longitude > 180)
+        {
+            return "Longitude must be a finite number between -180 and 180.";
+        }
+
+        return null;
     }
 
     private AuditLog CreateAuditLog(string action, string oldValue, string newValue) =>

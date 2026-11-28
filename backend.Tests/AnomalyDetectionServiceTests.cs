@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
@@ -62,6 +64,80 @@ public class AnomalyDetectionServiceTests
 
         Assert.True(burstResult.IsSuspicious);
         Assert.Contains("IP", burstResult.Reason);
+    }
+
+    [Theory]
+    [InlineData("strengths")]
+    [InlineData("lengths")]
+    [InlineData("twelfths")]
+    public async Task DetectAsync_DoesNotFlagValidWordsWithConsonantClusters(string validWord)
+    {
+        await using var context = CreateContext();
+        var service = new AnomalyDetectionService(context, NullLogger<AnomalyDetectionService>.Instance);
+        var request = new AssistanceRequest
+        {
+            Title = validWord,
+            Description = "People need help and supplies",
+            CrisisType = "General",
+            Latitude = 7,
+            Longitude = 80
+        };
+
+        var result = await service.DetectAsync(request, null);
+
+        Assert.False(result.IsSuspicious);
+    }
+
+    [Theory]
+    [InlineData("bcdfghjkl")]
+    [InlineData("asdfghjkl")]
+    public async Task DetectAsync_StillFlagsConsonantMash(string gibberish)
+    {
+        await using var context = CreateContext();
+        var service = new AnomalyDetectionService(context, NullLogger<AnomalyDetectionService>.Instance);
+        var request = new AssistanceRequest
+        {
+            Title = gibberish,
+            Description = string.Empty,
+            CrisisType = "General",
+            Latitude = 7,
+            Longitude = 80
+        };
+
+        var result = await service.DetectAsync(request, null);
+
+        Assert.True(result.IsSuspicious);
+        Assert.Contains("gibberish", result.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ExpiredSubmissionQueueCleanup_RemovesKeysAfterWindow()
+    {
+        const string expiredKey = "ip:anomaly-expiry-test";
+        var queueField = typeof(AnomalyDetectionService).GetField(
+            "SubmissionTimes",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        var cleanupMethod = typeof(AnomalyDetectionService).GetMethod(
+            "CleanupExpiredSubmissionQueues",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(queueField);
+        Assert.NotNull(cleanupMethod);
+
+        var submissionTimes = Assert.IsType<ConcurrentDictionary<string, ConcurrentQueue<DateTime>>>(
+            queueField.GetValue(null));
+        var staleQueue = new ConcurrentQueue<DateTime>(
+            [DateTime.UtcNow.AddMinutes(-11)]);
+        submissionTimes[expiredKey] = staleQueue;
+        try
+        {
+            cleanupMethod.Invoke(null, [DateTime.UtcNow.AddMinutes(-10)]);
+
+            Assert.False(submissionTimes.ContainsKey(expiredKey));
+        }
+        finally
+        {
+            submissionTimes.TryRemove(expiredKey, out _);
+        }
     }
 
     private static ApplicationDbContext CreateContext() =>

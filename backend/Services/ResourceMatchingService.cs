@@ -322,7 +322,7 @@ public class ResourceMatchingService : IResourceMatchingService
                 Matches = GetMatchingTerms(item.Category, requestText).Count +
                           GetMatchingTerms(item.Name, requestText).Count
             })
-            .Where(entry => entry.Available > 0)
+            .Where(entry => entry.Available > 0 && entry.Matches > 0)
             .OrderByDescending(entry => entry.Matches)
             .ThenByDescending(entry => entry.Available)
             .ToList();

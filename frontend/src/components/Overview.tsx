@@ -416,7 +416,7 @@ export default function Overview() {
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
               </div>
             )}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import { RequestStatusBadge } from './RequestStatus';
@@ -203,6 +203,7 @@ type TaskTab = 'assignments' | 'available' | 'completed';
 type PriorityQueueSort = 'priority' | 'latest' | 'oldest' | 'severity';
 type RecentLogSort = 'default' | 'latest' | 'oldest' | 'priority' | 'severity';
 type CaseQuickFilter = 'all' | 'open' | 'overdue' | 'escalated' | 'unresolved' | 'closed';
+type NavigationFilter = 'high-priority' | 'unassigned' | null;
 
 const mapCenter: [number, number] = [7.8731, 80.7718];
 
@@ -336,6 +337,8 @@ function RouteSummary({ route }: { route: CalculatedRoute }) {
 
 export default function RequestsDashboard() {
   const { userRole, userId } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   useSignalR();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
@@ -347,6 +350,7 @@ export default function RequestsDashboard() {
   const [errorMessage, setErrorMessage] = useState<string | null>(
     token ? null : 'Your session has expired. Please log in to view requests.',
   );
+  const [volunteerError, setVolunteerError] = useState<string | null>(null);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [timelineRequest, setTimelineRequest] = useState<{ id: string; title: string } | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
@@ -367,6 +371,7 @@ export default function RequestsDashboard() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [coordinateDrafts, setCoordinateDrafts] = useState({ latitude: '', longitude: '' });
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
   const [resourceMatchRequestId, setResourceMatchRequestId] = useState<string | null>(null);
@@ -395,6 +400,34 @@ export default function RequestsDashboard() {
   const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
   const [routeResultsByTarget, setRouteResultsByTarget] = useState<Record<string, CalculatedRoute>>({});
   const [routeErrorsByTarget, setRouteErrorsByTarget] = useState<Record<string, string>>({});
+
+  const routerState = location.state && typeof location.state === 'object' && !Array.isArray(location.state)
+    ? location.state as Record<string, unknown>
+    : {};
+  const routerFilter = typeof routerState.filter === 'string' ? routerState.filter : null;
+  const routerRequestIds = Array.isArray(routerState.requestIds)
+    ? routerState.requestIds.filter((requestId): requestId is string => typeof requestId === 'string')
+    : [];
+  const navigationSelectedRequestId = typeof routerState.selectedRequestId === 'string'
+    ? routerState.selectedRequestId
+    : routerRequestIds[0] ?? null;
+  const hasNavigationContext =
+    ['high-priority', 'unassigned', 'unresolved', 'request'].includes(routerFilter ?? '') ||
+    navigationSelectedRequestId !== null;
+  const navigationFilter: NavigationFilter =
+    routerFilter === 'high-priority' || routerFilter === 'unassigned' ? routerFilter : null;
+  const activeCaseFilter = hasNavigationContext
+    ? routerFilter === 'request' || !routerFilter ? 'all' : 'unresolved'
+    : caseFilter;
+  const activeSelectedRequestId = hasNavigationContext
+    ? navigationSelectedRequestId
+    : selectedRequestId;
+
+  const clearNavigationContext = () => {
+    if (location.state) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  };
   const [activeRouteTarget, setActiveRouteTarget] = useState<string | null>(null);
   const [calculatingRouteTarget, setCalculatingRouteTarget] = useState<string | null>(null);
   const [isCalculatingRoute, setIsCalculatingRoute] = useState(false);
@@ -512,6 +545,10 @@ export default function RequestsDashboard() {
           signal: controller.signal,
         });
         setVolunteerProfile(response.data);
+        setCoordinateDrafts({
+          latitude: String(response.data.latitude),
+          longitude: String(response.data.longitude),
+        });
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;
@@ -626,17 +663,21 @@ export default function RequestsDashboard() {
         const fetchedVolunteers = Array.isArray(response.data) ? response.data : [];
         setMapVolunteers(fetchedVolunteers);
         setVolunteers(fetchedVolunteers.filter((volunteer) => Boolean(volunteer.userId)));
+        setVolunteerError(null);
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;
         }
 
         setMapVolunteers([]);
+        setVolunteers([]);
         const permissionDenied = axios.isAxiosError(error) &&
           [401, 403].includes(error.response?.status ?? 0);
         if (isCoordinator) {
           console.error('Unable to load volunteers:', error);
-          setErrorMessage('Unable to load volunteers for dispatch. Please try again.');
+          setVolunteerError(
+            'Unable to load volunteers for dispatch. Request triage and map view remain available.',
+          );
         } else if (!permissionDenied) {
           console.error('Unable to load volunteers for the live map:', error);
         }
@@ -648,7 +689,9 @@ export default function RequestsDashboard() {
   }, [isCoordinator, isFieldVolunteer, token]);
 
   const handleDispatch = async (requestId: string, volunteerId: string) => {
-    if (normalizeRequestStatus(requests.find((request) => request.id === requestId)?.status) === 'CLOSED') {
+    const request = requests.find((candidate) => candidate.id === requestId);
+    if (!request || ['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status))) {
+      setNotification({ type: 'error', message: 'Resolved or closed requests cannot be dispatched.' });
       return;
     }
 
@@ -745,6 +788,21 @@ export default function RequestsDashboard() {
       return;
     }
 
+    const latitudeText = coordinateDrafts.latitude.trim();
+    const longitudeText = coordinateDrafts.longitude.trim();
+    const latitude = Number(latitudeText);
+    const longitude = Number(longitudeText);
+    if (!latitudeText || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      setProfileError('Enter a valid latitude between -90 and 90.');
+      setProfileSaved(false);
+      return;
+    }
+    if (!longitudeText || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      setProfileError('Enter a valid longitude between -180 and 180.');
+      setProfileSaved(false);
+      return;
+    }
+
     setIsSavingProfile(true);
     setProfileError(null);
     setProfileSaved(false);
@@ -752,13 +810,17 @@ export default function RequestsDashboard() {
       const response = await axiosClient.put<VolunteerProfile>('/volunteers/me', {
         skills: volunteerProfile.skills,
         certifications: volunteerProfile.certifications,
-        latitude: volunteerProfile.latitude,
-        longitude: volunteerProfile.longitude,
+        latitude,
+        longitude,
         isAvailable,
         availableDays: volunteerProfile.availableDays,
         availableShift: volunteerProfile.availableShift,
       });
       setVolunteerProfile(response.data);
+      setCoordinateDrafts({
+        latitude: String(response.data.latitude),
+        longitude: String(response.data.longitude),
+      });
       setProfileSaved(true);
     } catch (error: unknown) {
       console.error('Unable to save volunteer profile:', error);
@@ -1021,7 +1083,9 @@ export default function RequestsDashboard() {
   );
 
   const filteredRequests =
-    severityFilter === 'all' ? requests : requests.filter((request) => getNumericSeverity(request.severity) === severityFilter);
+    hasNavigationContext || severityFilter === 'all'
+      ? requests
+      : requests.filter((request) => getNumericSeverity(request.severity) === severityFilter);
 
   const isUnresolvedCase = (request: AssistanceRequest) =>
     !['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status));
@@ -1032,10 +1096,16 @@ export default function RequestsDashboard() {
 
   const caseFilteredRequests = filteredRequests.filter((request) => {
     if (!isCoordinator) return true;
-    if (caseFilter === 'open' || caseFilter === 'unresolved') return isUnresolvedCase(request);
-    if (caseFilter === 'escalated') return Boolean(request.isEscalated);
-    if (caseFilter === 'overdue') return isOverdueCase(request);
-    if (caseFilter === 'closed') return normalizeRequestStatus(request.status) === 'CLOSED';
+    if (navigationFilter === 'high-priority') {
+      return isUnresolvedCase(request) && getNumericSeverity(request.severity) >= 2;
+    }
+    if (navigationFilter === 'unassigned') {
+      return isUnresolvedCase(request) && !request.volunteerId;
+    }
+    if (activeCaseFilter === 'open' || activeCaseFilter === 'unresolved') return isUnresolvedCase(request);
+    if (activeCaseFilter === 'escalated') return Boolean(request.isEscalated);
+    if (activeCaseFilter === 'overdue') return isOverdueCase(request);
+    if (activeCaseFilter === 'closed') return normalizeRequestStatus(request.status) === 'CLOSED';
     return true;
   });
 
@@ -1075,7 +1145,7 @@ export default function RequestsDashboard() {
     return 0;
   });
 
-  const selectedRequest = activeRequests.find((request) => request.id === selectedRequestId) ?? null;
+  const selectedRequest = requests.find((request) => request.id === activeSelectedRequestId) ?? null;
   const selectedAssignedVolunteer = selectedRequest
     ? volunteers.find((volunteer) =>
         volunteer.userId?.toLowerCase() === selectedRequest.volunteerId?.toLowerCase())
@@ -1095,6 +1165,7 @@ export default function RequestsDashboard() {
   }, [aiDecisionAuditLogs]);
 
   const focusRequest = (request: AssistanceRequest) => {
+    clearNavigationContext();
     setSelectedRequestId(request.id);
     setCalculatedRoute(null);
     setActiveRouteTarget(null);
@@ -1102,6 +1173,7 @@ export default function RequestsDashboard() {
   };
 
   const resetMapView = () => {
+    clearNavigationContext();
     setSelectedRequestId(null);
     setCalculatedRoute(null);
     setActiveRouteTarget(null);
@@ -1355,12 +1427,17 @@ export default function RequestsDashboard() {
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
               </div>
             )}
+            {isCoordinator && volunteerError && (
+              <div role="alert" className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                {volunteerError}
+              </div>
+            )}
             {isCoordinator && aiDecisionAuditError && (
-              <div role="alert" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-5 py-3.5 text-sm text-amber-300">
+              <div role="alert" className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-5 py-3.5 text-sm text-amber-800 dark:text-amber-300">
                 {aiDecisionAuditError}
               </div>
             )}
@@ -1372,7 +1449,7 @@ export default function RequestsDashboard() {
                   <h2 id="volunteer-profile-heading" className="tx-head text-[15px] font-semibold">Volunteer profile &amp; availability</h2>
                   <p className="tx-muted mt-1 text-xs">Keep your skills, base location, and scheduling preferences current.</p>
                 </div>
-                <form className="grid gap-4 md:grid-cols-2" onSubmit={(event) => void saveVolunteerProfile(event)}>
+                <form noValidate className="grid gap-4 md:grid-cols-2" onSubmit={(event) => void saveVolunteerProfile(event)}>
                   <label className="grid gap-1.5 text-xs tx-muted">
                     Skills
                     <input
@@ -1400,9 +1477,12 @@ export default function RequestsDashboard() {
                     <input
                       type="number"
                       step="any"
-                      value={volunteerProfile.latitude}
+                      min="-90"
+                      max="90"
+                      value={coordinateDrafts.latitude}
                       onChange={(event) => {
-                        setVolunteerProfile({ ...volunteerProfile, latitude: Number(event.target.value) });
+                        setCoordinateDrafts((current) => ({ ...current, latitude: event.target.value }));
+                        setProfileError(null);
                         setProfileSaved(false);
                       }}
                       className={inputClass}
@@ -1413,9 +1493,12 @@ export default function RequestsDashboard() {
                     <input
                       type="number"
                       step="any"
-                      value={volunteerProfile.longitude}
+                      min="-180"
+                      max="180"
+                      value={coordinateDrafts.longitude}
                       onChange={(event) => {
-                        setVolunteerProfile({ ...volunteerProfile, longitude: Number(event.target.value) });
+                        setCoordinateDrafts((current) => ({ ...current, longitude: event.target.value }));
+                        setProfileError(null);
                         setProfileSaved(false);
                       }}
                       className={inputClass}
@@ -1625,7 +1708,10 @@ export default function RequestsDashboard() {
                             </p>
                             <button
                               type="button"
-                              onClick={() => setSelectedRequestId(null)}
+                              onClick={() => {
+                                clearNavigationContext();
+                                setSelectedRequestId(null);
+                              }}
                               className="-mr-1 -mt-1 rounded-full p-1 tx-faint transition-colors hover:bg-[var(--hover)] hover:text-[var(--tx-head)]"
                               aria-label="Close request details"
                             >
@@ -1708,7 +1794,7 @@ export default function RequestsDashboard() {
                   {priorityQueue.length > 0 ? (
                     <ul className="ops-scroll ha-divide flex-1 overflow-y-auto">
                       {priorityQueue.map((request) => {
-                        const isSelected = request.id === selectedRequestId;
+                        const isSelected = request.id === activeSelectedRequestId;
                         return (
                           <li key={request.id}>
                             <button
@@ -1868,8 +1954,12 @@ export default function RequestsDashboard() {
                               <button
                                 key={filter}
                                 type="button"
-                                onClick={() => setCaseFilter(filter)}
-                                className={`ha-tab ${caseFilter === filter ? 'ha-tab-active' : ''} rounded-full px-3 py-1 text-xs font-medium transition-all duration-200`}
+                                onClick={() => {
+                                  clearNavigationContext();
+                                  setSelectedRequestId(null);
+                                  setCaseFilter(filter);
+                                }}
+                                className={`ha-tab ${activeCaseFilter === filter ? 'ha-tab-active' : ''} rounded-full px-3 py-1 text-xs font-medium transition-all duration-200`}
                               >
                                 {filter[0].toUpperCase() + filter.slice(1)}
                               </button>
@@ -1887,7 +1977,11 @@ export default function RequestsDashboard() {
                               <button
                                 key={filter}
                                 type="button"
-                                onClick={() => setSeverityFilter(filter)}
+                                onClick={() => {
+                                  clearNavigationContext();
+                                  setSelectedRequestId(null);
+                                  setSeverityFilter(filter);
+                                }}
                                 aria-pressed={isActive}
                                 className={`ha-tab ${isActive ? 'ha-tab-active' : ''} rounded-full px-3 py-1 text-xs font-medium transition-all duration-200`}
                               >
@@ -1978,7 +2072,7 @@ export default function RequestsDashboard() {
                         </thead>
                         <tbody className="ha-divide">
                           {displayedRequests.map((request) => {
-                            const isSelected = request.id === selectedRequestId;
+                            const isSelected = request.id === activeSelectedRequestId;
                             const aiDecision = latestAiDecisionByRequest.get(request.id);
                             const pendingAiLog = pendingAiLogByRequest.get(request.id);
                             const requestStatus = normalizeRequestStatus(request.status);
@@ -1987,6 +2081,7 @@ export default function RequestsDashboard() {
                               volunteer.userId?.toLowerCase() === request.volunteerId?.toLowerCase());
                             const isResolved = requestStatus === 'RESOLVED';
                             const isClosed = requestStatus === 'CLOSED';
+                            const isDispatchBlocked = isResolved || isClosed;
                             const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
                             const isPendingAcceptance = request.assignmentStatus === 'PendingAcceptance';
                             const isTaskAccepted = request.assignmentStatus === 'Accepted' ||
@@ -2215,8 +2310,10 @@ export default function RequestsDashboard() {
                                 {/* Col 6: Dispatch (Coordinator only) */}
                                 {isCoordinator && (
                                   <td className="px-4 py-4">
-                                    {isClosed ? (
-                                      <span className="text-[11px] font-medium tx-muted">Archived</span>
+                                    {isDispatchBlocked ? (
+                                      <span className="text-[11px] font-medium tx-muted">
+                                        {isResolved ? 'Resolved' : 'Archived'}
+                                      </span>
                                     ) : request.volunteerId || normalizeRequestStatus(request.status) === 'ASSIGNED' ? (
                                       <div className="flex flex-col items-start gap-2">
                                         <span className="ha-pill pill-green inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
@@ -2255,7 +2352,7 @@ export default function RequestsDashboard() {
                                         <select
                                           id={`volunteer-${request.id}`}
                                           value={selectedVolunteerIds[request.id] ?? ''}
-                                          disabled={isClosed || isUpdatingStatus}
+                                          disabled={isDispatchBlocked || isUpdatingStatus || Boolean(volunteerError)}
                                           onChange={(event) =>
                                             setSelectedVolunteerIds((currentSelections) => ({
                                               ...currentSelections,
@@ -2271,9 +2368,14 @@ export default function RequestsDashboard() {
                                             </option>
                                           ))}
                                         </select>
+                                        {volunteerError && (
+                                          <span className="max-w-[155px] text-[10px] tx-muted">
+                                            Volunteer assignment is unavailable until the volunteer list loads.
+                                          </span>
+                                        )}
                                         <button
                                           type="button"
-                                          disabled={isClosed || isUpdatingStatus || !selectedVolunteerIds[request.id]}
+                                          disabled={isDispatchBlocked || isUpdatingStatus || Boolean(volunteerError) || !selectedVolunteerIds[request.id]}
                                           onClick={() => void handleDispatch(request.id, selectedVolunteerIds[request.id] ?? '')}
                                           className="btn-teal rounded-full px-3.5 py-1 text-[11px] font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40"
                                         >

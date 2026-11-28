@@ -234,6 +234,9 @@ export default function ShelterDashboard() {
   });
   const [supplyRequests, setSupplyRequests] = useState<ShelterSupplyRequest[]>([]);
   const [showSupplyReview, setShowSupplyReview] = useState(false);
+  const [isLoadingSupplyRequests, setIsLoadingSupplyRequests] = useState(false);
+  const [supplyReviewError, setSupplyReviewError] = useState<string | null>(null);
+  const [updatingSupplyRequestId, setUpdatingSupplyRequestId] = useState<number | null>(null);
   const shelterMarkerRefs = useRef<Record<number, L.Marker | null>>({});
   const [routeRequests, setRouteRequests] = useState<CriticalRequest[]>([]);
   const [selectedRouteRequestId, setSelectedRouteRequestId] = useState('');
@@ -582,20 +585,30 @@ export default function ShelterDashboard() {
 
   const openSupplyReview = async () => {
     setShowSupplyReview(true);
+    setSupplyReviewError(null);
+    setIsLoadingSupplyRequests(true);
     try {
       const response = await axiosClient.get<ShelterSupplyRequest[]>('/shelters/supply-requests');
       setSupplyRequests(response.data);
-    } catch (error) {
+    } catch (error: unknown) {
       console.error('Unable to load supply requests:', error);
+      setSupplyReviewError('Unable to load supply requests. Please try again.');
+    } finally {
+      setIsLoadingSupplyRequests(false);
     }
   };
 
   const updateSupplyStatus = async (requestId: number, status: string) => {
+    setSupplyReviewError(null);
+    setUpdatingSupplyRequestId(requestId);
     try {
       await axiosClient.put(`/shelters/supply-requests/${requestId}/status`, { status });
       await openSupplyReview();
-    } catch (error) {
+    } catch (error: unknown) {
       console.error('Unable to update supply request:', error);
+      setSupplyReviewError('Unable to update the supply request. Please try again.');
+    } finally {
+      setUpdatingSupplyRequestId(null);
     }
   };
 
@@ -652,12 +665,13 @@ export default function ShelterDashboard() {
 
   const totalShelters = shelters.length;
   const activeRouteRequest = routeRequests.find((request) => request.id === selectedRouteRequestId);
-  const availablePlaces = shelters.reduce((acc, s) => acc + Math.max(0, s.totalCapacity - s.currentOccupancy), 0);
-  const nearCapacityCount = shelters.filter((s) => {
+  const activeShelters = shelters.filter((shelter) => shelter.isActive);
+  const availablePlaces = activeShelters.reduce((acc, s) => acc + Math.max(0, s.totalCapacity - s.currentOccupancy), 0);
+  const nearCapacityCount = activeShelters.filter((s) => {
     const ratio = s.totalCapacity > 0 ? s.currentOccupancy / s.totalCapacity : 0;
     return ratio >= 0.85 && ratio < 1 && !s.isFull;
   }).length;
-  const fullSheltersCount = shelters.filter((s) => s.isFull || s.currentOccupancy >= s.totalCapacity).length;
+  const fullSheltersCount = activeShelters.filter((s) => s.isFull || s.currentOccupancy >= s.totalCapacity).length;
 
   const getAvailabilityStatus = (shelter: Shelter) => {
     if (shelter.isFull || shelter.currentOccupancy >= shelter.totalCapacity) {
@@ -788,7 +802,7 @@ export default function ShelterDashboard() {
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-3.5 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
               </div>
             )}
@@ -1655,6 +1669,16 @@ export default function ShelterDashboard() {
               </button>
             </div>
             <div className="mt-4 space-y-2.5">
+              {isLoadingSupplyRequests && (
+                <p role="status" className="ha-subcard tx-muted rounded-2xl px-4 py-6 text-center text-sm">
+                  Loading supply requests...
+                </p>
+              )}
+              {supplyReviewError && (
+                <p role="alert" className="fg-red rounded-2xl px-4 py-3 text-sm font-medium">
+                  {supplyReviewError}
+                </p>
+              )}
               {supplyRequests.map((request) => (
                 <div key={request.id} className="ha-subcard flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3.5">
                   <div>
@@ -1662,16 +1686,16 @@ export default function ShelterDashboard() {
                     <p className="tx-muted mt-0.5 text-xs">{request.urgency} · {request.status} · Shelter #{request.shelterId}</p>
                   </div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Approved')} className="btn-teal rounded-full px-3.5 py-1.5 text-xs font-medium">
-                      Approve
+                    <button type="button" disabled={updatingSupplyRequestId !== null} onClick={() => void updateSupplyStatus(request.id, 'Approved')} className="btn-teal rounded-full px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50">
+                      {updatingSupplyRequestId === request.id ? 'Updating...' : 'Approve'}
                     </button>
-                    <button type="button" onClick={() => void updateSupplyStatus(request.id, 'Fulfilled')} className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium">
+                    <button type="button" disabled={updatingSupplyRequestId !== null} onClick={() => void updateSupplyStatus(request.id, 'Fulfilled')} className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50">
                       Fulfill
                     </button>
                   </div>
                 </div>
               ))}
-              {supplyRequests.length === 0 && (
+              {!isLoadingSupplyRequests && !supplyReviewError && supplyRequests.length === 0 && (
                 <p className="ha-subcard tx-muted rounded-2xl px-4 py-6 text-center text-sm">No supply requests.</p>
               )}
             </div>
@@ -1851,7 +1875,7 @@ function ShelterManagerDashboard({
               </div>
             )}
             {errorMessage && (
-              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-4 text-sm text-red-400">
+              <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-5 py-4 text-sm text-red-700 dark:text-red-400">
                 {errorMessage}
               </div>
             )}
