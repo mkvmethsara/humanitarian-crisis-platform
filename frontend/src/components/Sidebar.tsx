@@ -140,14 +140,22 @@ export default function Sidebar({ activeTab, criticalRequestsCount }: SidebarPro
 
     const fetchActiveCrisisEvent = async () => {
       try {
-        const response = await axiosClient.get<{ name: string; operationalArea: string }>(
+        const response = await axiosClient.get<{ name: string; operationalArea: string } | null>(
           '/admin/crisis-events/active',
           { signal: controller.signal },
         );
-        if (!controller.signal.aborted) {
-          setWorkspaceName(response.data.name || defaultWorkspaceName);
-          setOperationalArea(response.data.operationalArea || 'Coordination workspace');
+        if (controller.signal.aborted) {
+          return;
         }
+
+        if (!response.data) {
+          setWorkspaceName(defaultWorkspaceName);
+          setOperationalArea('Coordination workspace');
+          return;
+        }
+
+        setWorkspaceName(response.data.name || defaultWorkspaceName);
+        setOperationalArea(response.data.operationalArea || 'Coordination workspace');
       } catch (error: unknown) {
         if (axios.isCancel(error)) {
           return;

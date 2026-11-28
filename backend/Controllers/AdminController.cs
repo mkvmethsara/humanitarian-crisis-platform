@@ -60,6 +60,23 @@ public class AdminController : ControllerBase
             return NotFound();
         }
 
+        if (string.Equals(_userManager.GetUserId(User), id.ToString(), StringComparison.OrdinalIgnoreCase) &&
+            role != UserRole.Coordinator)
+        {
+            return BadRequest("You cannot change your own Coordinator role.");
+        }
+
+        if (user.IsActive && user.Role == UserRole.Coordinator && role != UserRole.Coordinator)
+        {
+            var activeCoordinatorCount = await _context.Users.CountAsync(
+                candidate => candidate.IsActive && candidate.Role == UserRole.Coordinator,
+                cancellationToken);
+            if (activeCoordinatorCount <= 1)
+            {
+                return BadRequest("Cannot remove the last remaining Coordinator.");
+            }
+        }
+
         var newRole = role.ToString();
         var oldRole = user.Role.ToString();
         var currentRoles = await _userManager.GetRolesAsync(user);
@@ -163,7 +180,7 @@ public class AdminController : ControllerBase
             .Select(crisisEvent => ToResponse(crisisEvent))
             .FirstOrDefaultAsync(cancellationToken);
 
-        return activeEvent is null ? NotFound() : Ok(activeEvent);
+        return activeEvent is null ? NoContent() : Ok(activeEvent);
     }
 
     [HttpGet("crisis-events/map")]
