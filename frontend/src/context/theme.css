@@ -225,12 +225,64 @@
 .ha-page {
   background: var(--page-bg);
   color: var(--tx-body);
+  overflow-x: clip;
+  overflow-y: visible;
 }
 .ha-header {
   background: var(--header-bg);
   border-bottom: 1px solid var(--line);
+  min-width: 0;
+  overflow: visible;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+}
+.ha-page > main.relative {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+.ha-page .ha-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  overflow: visible;
+}
+@media (max-width: 767px) {
+  .ha-page .ha-header {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .ha-header > div > span.ha-card {
+    gap: 0;
+    padding: 0.375rem;
+    font-size: 0;
+  }
+}
+:root[data-theme="light"] .volunteer-profile-photo-input::file-selector-button {
+  color: #134e4a;
+  background-color: #ccfbf1;
+}
+:root[data-theme="light"] .volunteer-profile-photo-input:hover::file-selector-button {
+  background-color: #99f6e4;
+}
+:root[data-theme="dark"] .volunteer-profile-photo-input::file-selector-button {
+  color: #99f6e4;
+  background-color: rgba(20, 184, 166, 0.15);
+}
+:root[data-theme="dark"] .volunteer-profile-photo-input:hover::file-selector-button {
+  background-color: rgba(20, 184, 166, 0.25);
+}
+.ha-mobile-drawer {
+  animation: ha-mobile-drawer-enter 220ms ease-out;
+}
+@keyframes ha-mobile-drawer-enter {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 .ha-card {
   background: var(--surface-card);
