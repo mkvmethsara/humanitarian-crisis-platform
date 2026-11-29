@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
 import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
+import useSignOut from '../hooks/useSignOut';
 import '../context/useTheme'; // loads the shared theme tokens (theme.css)
 
 interface SidebarProps {
@@ -126,52 +127,59 @@ const NAVIGATION_MENU: Array<{
 
 const baseLinkClass = 'ha-sb-link flex items-center px-3.5 py-2.5 rounded-xl text-sm transition-all duration-200';
 const activeLinkClass = 'ha-sb-link ha-sb-link-active flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-200';
-const defaultWorkspaceName = 'Western Province Floods';
+
+function formatRoleLabel(role: string) {
+  return role.replace(/([a-z0-9])([A-Z])/g, '$1 $2') || 'User';
+}
+
+function SidebarAccountCard({
+  userEmail,
+  userRole,
+  onSignOut,
+}: {
+  userEmail: string;
+  userRole: string;
+  onSignOut: () => void;
+}) {
+  return (
+    <div className="ha-sb-card rounded-2xl p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="ha-avatar flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-medium">
+          {userEmail.slice(0, 2).toUpperCase() || 'U'}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="tx-head truncate text-xs font-medium" title={userEmail || undefined}>
+            {userEmail || 'Signed in user'}
+          </p>
+          <p className="tx-muted mt-1 flex min-w-0 items-center gap-2 text-[11px]">
+            <span className="ha-sb-dot h-2 w-2 shrink-0 rounded-full" aria-hidden="true" />
+            <span className="truncate">{formatRoleLabel(userRole)}</span>
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 border-t border-[var(--sb-card-border)] pt-3">
+        <button
+          type="button"
+          onClick={onSignOut}
+          className={`${baseLinkClass} w-full gap-2`}
+        >
+          <svg className="ha-sb-icon h-4 w-4 shrink-0 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 17l5-5-5-5M15 12H3" />
+            <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+          </svg>
+          <span>Sign out</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function Sidebar({ activeTab, criticalRequestsCount }: SidebarProps) {
-  const { userRole } = useAuth();
-  const [workspaceName, setWorkspaceName] = useState(defaultWorkspaceName);
-  const [operationalArea, setOperationalArea] = useState('Coordination workspace');
+  const { userEmail, userRole } = useAuth();
+  const handleSignOut = useSignOut();
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [fallbackCriticalRequestsCount, setFallbackCriticalRequestsCount] = useState(0);
   const getLinkClass = (tab: string) => (activeTab === tab ? activeLinkClass : baseLinkClass);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    const fetchActiveCrisisEvent = async () => {
-      try {
-        const response = await axiosClient.get<{ name: string; operationalArea: string } | null>(
-          '/admin/crisis-events/active',
-          { signal: controller.signal },
-        );
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        if (!response.data) {
-          setWorkspaceName(defaultWorkspaceName);
-          setOperationalArea('Coordination workspace');
-          return;
-        }
-
-        setWorkspaceName(response.data.name || defaultWorkspaceName);
-        setOperationalArea(response.data.operationalArea || 'Coordination workspace');
-      } catch (error: unknown) {
-        if (axios.isCancel(error)) {
-          return;
-        }
-
-        console.error('Unable to load the active crisis event:', error);
-        if (!controller.signal.aborted) {
-          setWorkspaceName(defaultWorkspaceName);
-          setOperationalArea('Coordination workspace');
-        }
-      }
-    };
-
-    void fetchActiveCrisisEvent();
-    return () => controller.abort();
-  }, []);
 
   const canViewRequests = ['Coordinator', 'EmergencyCoordinator', 'IncidentManager', 'FieldVolunteer', 'SystemAdministrator']
     .some((role) => role.toLowerCase() === userRole.toLowerCase());
@@ -217,9 +225,36 @@ export default function Sidebar({ activeTab, criticalRequestsCount }: SidebarPro
   }, [criticalRequestsCount, fetchFallbackCriticalRequests]);
 
   const requestsBadgeCount = criticalRequestsCount ?? fallbackCriticalRequestsCount;
+  const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
+
+  useEffect(() => {
+    const openMobileSidebar = () => setIsMobileOpen(true);
+    window.addEventListener('ha:open-mobile-sidebar', openMobileSidebar);
+    return () => window.removeEventListener('ha:open-mobile-sidebar', openMobileSidebar);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileOpen) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMobileOpen(false);
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileOpen]);
 
   return (
-    <aside className="ha-sb relative w-64 flex flex-col justify-between flex-shrink-0 overflow-hidden z-20">
+    <>
+    <aside className="ha-sb relative hidden w-64 flex-col justify-between flex-shrink-0 overflow-hidden z-20 md:flex">
       {/* Subtle luminous geometric arcs matching Login/Register brand panel */}
       <svg
         aria-hidden="true"
@@ -272,15 +307,76 @@ export default function Sidebar({ activeTab, criticalRequestsCount }: SidebarPro
       </div>
 
       <div className="relative z-10 p-3.5">
-        <div className="ha-sb-card rounded-2xl p-4">
-          <p className="tx-muted text-[11px] font-medium uppercase tracking-wider mb-1">Active response</p>
-          <p className="tx-head text-sm font-semibold mb-2 leading-snug">{workspaceName}</p>
-          <div className="tx-body flex items-center text-xs">
-            <div className="ha-sb-dot w-2 h-2 rounded-full mr-2 shrink-0" />
-            <span className="truncate">{operationalArea}</span>
-          </div>
-        </div>
+        <SidebarAccountCard userEmail={userEmail} userRole={userRole} onSignOut={handleSignOut} />
       </div>
     </aside>
+    {!isFieldVolunteer && isMobileOpen && (
+      <div className="fixed inset-0 z-[100] md:hidden" role="presentation">
+        <button
+          type="button"
+          className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
+          aria-label="Close navigation menu"
+          onClick={() => setIsMobileOpen(false)}
+        />
+        <aside
+          className="ha-sb ha-mobile-drawer relative z-10 flex h-full w-[min(18rem,85vw)] flex-col justify-between overflow-hidden shadow-2xl"
+          aria-label="Mobile navigation"
+        >
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+            <div className="ha-sb-brand flex items-center justify-between px-6 py-5">
+              <div className="flex items-center">
+                <div className="ha-sb-logo mr-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-full">
+                  <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                  </svg>
+                </div>
+                <div>
+                  <h1 className="tx-head text-[16px] font-semibold leading-tight tracking-tight">Human Aid</h1>
+                  <p className="tx-muted text-[11px]">Response Coordination</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ha-icon-btn flex h-9 w-9 items-center justify-center rounded-full"
+                aria-label="Close navigation menu"
+                onClick={() => setIsMobileOpen(false)}
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+            <nav className="ops-scroll flex-1 space-y-1 overflow-y-auto p-3.5">
+              {NAVIGATION_MENU
+                .filter((item) => item.allowedRoles.some((role) => role.toLowerCase() === userRole.toLowerCase()))
+                .map((item) => (
+                  <Link
+                    key={item.label}
+                    to={item.path}
+                    onClick={() => setIsMobileOpen(false)}
+                    className={`${getLinkClass(item.activeTab)}${item.label === 'Requests' ? ' justify-between' : ''}`}
+                  >
+                    <span className="flex items-center">
+                      <svg className="ha-sb-icon mr-3 h-[18px] w-[18px] transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d={item.iconPath} />
+                      </svg>
+                      {item.label}
+                    </span>
+                    {item.label === 'Requests' && requestsBadgeCount > 0 && (
+                      <span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold text-white shadow-sm shadow-red-500/30">
+                        {requestsBadgeCount}
+                      </span>
+                    )}
+                  </Link>
+                ))}
+            </nav>
+          </div>
+          <div className="relative z-10 p-3.5">
+            <SidebarAccountCard userEmail={userEmail} userRole={userRole} onSignOut={handleSignOut} />
+          </div>
+        </aside>
+      </div>
+    )}
+    </>
   );
 }

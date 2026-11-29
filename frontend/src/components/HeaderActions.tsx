@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useSignalR, type LiveNotification } from '../hooks/useSignalR';
+import useSignOut from '../hooks/useSignOut';
 import ThemeToggle from './ThemeToggle';
 
 type OpenMenu = 'notifications' | 'profile' | null;
@@ -36,8 +36,8 @@ function getStoredPushPreference(userEmail: string): boolean {
 }
 
 export default function HeaderActions() {
-  const { token, userEmail, userRole, logout } = useAuth();
-  const navigate = useNavigate();
+  const { token, userEmail, userRole } = useAuth();
+  const handleSignOut = useSignOut();
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(token));
@@ -118,12 +118,8 @@ export default function HeaderActions() {
     };
   }, [openMenu]);
 
-  const handleSignOut = () => {
-    logout();
-    navigate('/login', { replace: true });
-  };
-
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
+  const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
 
   const handleMarkRead = async (id: number) => {
     try {
@@ -178,7 +174,19 @@ export default function HeaderActions() {
   };
 
   return (
-    <div ref={actionsRef} className="relative flex items-center gap-3">
+    <div ref={actionsRef} className="relative flex min-w-0 items-center gap-2 md:gap-3">
+      {!isFieldVolunteer && (
+        <button
+          type="button"
+          className="ha-icon-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition md:hidden"
+          aria-label="Open navigation menu"
+          onClick={() => window.dispatchEvent(new Event('ha:open-mobile-sidebar'))}
+        >
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      )}
       <ThemeToggle />
       <div className="relative">
         <button
@@ -200,7 +208,7 @@ export default function HeaderActions() {
         </button>
         {openMenu === 'notifications' && (
           <section
-            className="ha-card absolute right-0 top-12 z-30 w-96 max-w-[calc(100vw-2rem)] rounded-xl p-4 shadow-xl"
+            className="ha-card absolute right-[-44px] top-12 z-50 w-96 max-w-[calc(100vw-2rem)] rounded-xl p-4 shadow-xl md:right-0"
             role="dialog"
             aria-label="Notifications"
           >
@@ -303,7 +311,7 @@ export default function HeaderActions() {
           {userEmail.slice(0, 2).toUpperCase() || 'U'}
         </button>
         {openMenu === 'profile' && (
-          <div className="ha-card absolute right-0 top-12 z-30 w-64 rounded-xl p-4 shadow-xl" role="menu" aria-label="Profile menu">
+          <div className="ha-card absolute right-0 top-12 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl p-4 shadow-xl" role="menu" aria-label="Profile menu">
             <div className="border-b border-[var(--line)] pb-3">
               <p className="tx-head truncate text-sm font-medium">{userEmail}</p>
               <p className="tx-muted mt-1 text-xs">{userRole}</p>

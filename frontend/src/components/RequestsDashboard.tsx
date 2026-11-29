@@ -381,12 +381,16 @@ function RouteSummary({ route }: { route: CalculatedRoute }) {
 }
 
 export default function RequestsDashboard() {
-  const { userRole, userId } = useAuth();
+  const { userRole, userId, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   useSignalR();
   const isFieldVolunteer = userRole.toLowerCase() === 'fieldvolunteer';
   const isCoordinator = userRole.toLowerCase() === 'coordinator';
+  const handleVolunteerSignOut = () => {
+    logout();
+    navigate('/login', { replace: true });
+  };
   const token = localStorage.getItem('jwt');
   const [requests, setRequests] = useState<AssistanceRequest[]>([]);
   const [aiDecisionAuditLogs, setAiDecisionAuditLogs] = useState<AiDecisionAuditLog[]>([]);
@@ -419,6 +423,9 @@ export default function RequestsDashboard() {
   const [isUploadingProfilePhoto, setIsUploadingProfilePhoto] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
   const [coordinateDrafts, setCoordinateDrafts] = useState({ latitude: '', longitude: '' });
+  const [mobileVolunteerTab, setMobileVolunteerTab] = useState<'missions' | 'profile'>('missions');
+  const [isLocatingBase, setIsLocatingBase] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
   const [resourceMatchRequestId, setResourceMatchRequestId] = useState<string | null>(null);
@@ -911,6 +918,60 @@ export default function RequestsDashboard() {
     } finally {
       setIsUploadingProfilePhoto(false);
     }
+  };
+
+  const handleProfilePhotoSelected = (input: HTMLInputElement) => {
+    const selectedFile = input.files?.[0] ?? null;
+    input.value = '';
+    if (!selectedFile) return;
+    setProfileSaved(false);
+
+    if (!allowedProfilePhotoTypes.has(selectedFile.type)) {
+      setProfilePhotoError('Choose a JPG, JPEG, PNG, or WEBP image.');
+      return;
+    }
+    if (selectedFile.size === 0) {
+      setProfilePhotoError('Choose a non-empty image file.');
+      return;
+    }
+    if (selectedFile.size > maxProfilePhotoSize) {
+      setProfilePhotoError('Profile photos must be 5 MB or smaller.');
+      return;
+    }
+
+    setProfilePhotoError(null);
+    void uploadVolunteerProfilePhoto(selectedFile);
+  };
+
+  const useCurrentGps = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Location services are not supported by this browser.');
+      return;
+    }
+
+    setIsLocatingBase(true);
+    setLocationError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setCoordinateDrafts({
+          latitude: position.coords.latitude.toFixed(5),
+          longitude: position.coords.longitude.toFixed(5),
+        });
+        setProfileError(null);
+        setProfileSaved(false);
+        setIsLocatingBase(false);
+      },
+      (error) => {
+        const messages: Record<number, string> = {
+          1: 'Location permission was denied. Allow location access and try again.',
+          2: 'Your current location could not be determined. Try again outdoors.',
+          3: 'Finding your location timed out. Please try again.',
+        };
+        setLocationError(messages[error.code] ?? 'Unable to get your current location.');
+        setIsLocatingBase(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
   };
 
   const toggleAvailableDay = (day: string) => {
@@ -1436,17 +1497,23 @@ export default function RequestsDashboard() {
     : null;
 
   return (
-    <div className="ha-page flex h-screen overflow-hidden font-sans antialiased">
+    <div className="ha-page flex h-screen min-w-0 overflow-hidden font-sans antialiased">
       <Sidebar activeTab="requests" criticalRequestsCount={criticalRequestsCount} />
 
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-hidden">
         {/* Top bar */}
-        <header className="ha-header sticky top-0 z-10 flex h-16 shrink-0 items-center justify-between px-8">
-          <div className="tx-muted text-[13px]">
-            Human Aid <span className="tx-faint mx-1.5">/</span>
-            <span className="tx-head font-medium">{isFieldVolunteer ? 'Active field missions' : 'Assistance requests'}</span>
+        <header className="ha-header sticky top-0 z-10 flex h-16 min-w-0 shrink-0 items-center justify-between px-4 md:px-8">
+          <div className="tx-muted flex min-w-0 items-center gap-2 truncate text-[13px] md:block md:gap-0 md:overflow-visible md:text-clip md:whitespace-normal">
+            <span className="ha-sb-logo flex h-7 w-7 shrink-0 items-center justify-center rounded-full md:hidden" aria-hidden="true">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+              </svg>
+            </span>
+            <span>Human Aid</span>
+            <span className="tx-faint mx-1.5 hidden md:inline">/</span>
+            <span className="tx-head hidden truncate font-medium md:inline">{isFieldVolunteer ? 'Active field missions' : 'Assistance requests'}</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 shrink-0 items-center gap-2 md:gap-3">
             <span className="ha-card tx-body flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-teal-400/60" />
@@ -1458,10 +1525,10 @@ export default function RequestsDashboard() {
           </div>
         </header>
 
-        <div className="ops-scroll flex-1 overflow-auto px-8 py-7">
+        <div className={`ops-scroll min-w-0 flex-1 overflow-auto px-4 py-4 md:px-8 md:py-7 ${isFieldVolunteer ? 'pb-24 md:pb-7' : ''}`}>
           <div className="mx-auto max-w-[1400px] space-y-6">
             {/* Title */}
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className={`${isFieldVolunteer ? 'hidden md:flex' : 'flex'} flex-wrap items-end justify-between gap-4`}>
               <div>
                 <h1 className="tx-head text-[26px] font-semibold tracking-tight">
                   {isFieldVolunteer ? 'Active field missions' : 'Assistance requests'}
@@ -1503,6 +1570,40 @@ export default function RequestsDashboard() {
               )}
             </div>
 
+            {isFieldVolunteer && mobileVolunteerTab === 'missions' && (
+              <section className="ha-card flex min-w-0 items-center justify-between gap-3 rounded-2xl p-4 md:hidden" aria-label="Mobile mission overview">
+                <div className="min-w-0">
+                  <p className="tx-head text-sm font-semibold">Your missions</p>
+                  <p className="tx-muted mt-1 text-xs">
+                    {displayedRequests.length} active {displayedRequests.length === 1 ? 'mission' : 'missions'}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="ha-pill pill-teal rounded-full px-2.5 py-1 text-xs font-semibold" aria-label={`${displayedRequests.length} active missions`}>
+                    {displayedRequests.length}
+                  </span>
+                  <label className="ha-card flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full px-3 py-2">
+                    <span className="tx-head text-xs font-medium">Duty</span>
+                    <span className={`text-xs font-semibold ${volunteerProfile?.isAvailable ? 'fg-teal' : 'tx-muted'}`}>
+                      {volunteerProfile?.isAvailable ? 'Online' : 'Offline'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={volunteerProfile?.isAvailable ?? false}
+                      disabled={!volunteerProfile || isSavingProfile || isUploadingProfilePhoto}
+                      onChange={(event) => void saveVolunteerProfile(undefined, event.target.checked)}
+                      className="peer sr-only"
+                      aria-label="Toggle duty status"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`relative h-5 w-9 rounded-full transition-colors ${volunteerProfile?.isAvailable ? 'bg-teal-500/80' : 'bg-[var(--line-btn)]'} after:absolute after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform ${volunteerProfile?.isAvailable ? 'after:translate-x-4' : 'after:translate-x-0.5'}`}
+                    />
+                  </label>
+                </div>
+              </section>
+            )}
+
             {isLoading && (
               <div role="status" className="ha-card flex items-center gap-3 rounded-2xl px-5 py-4 text-sm tx-body">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--primary)] border-t-transparent" aria-hidden="true" />
@@ -1527,7 +1628,7 @@ export default function RequestsDashboard() {
 
             {/* Field Volunteer Profile & Availability */}
             {isFieldVolunteer && volunteerProfile && (
-              <section aria-labelledby="volunteer-profile-heading" className={`${panelClass} p-6`}>
+              <section aria-labelledby="volunteer-profile-heading" className={`${panelClass} hidden p-6 md:block`}>
                 <div className="mb-5">
                   <h2 id="volunteer-profile-heading" className="tx-head text-[15px] font-semibold">Volunteer profile &amp; availability</h2>
                   <p className="tx-muted mt-1 text-xs">Keep your skills, base location, and scheduling preferences current.</p>
@@ -1547,30 +1648,8 @@ export default function RequestsDashboard() {
                         type="file"
                         accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         disabled={isSavingProfile || isUploadingProfilePhoto}
-                        onChange={(event) => {
-                          const input = event.currentTarget;
-                          const selectedFile = input.files?.[0] ?? null;
-                          input.value = '';
-                          if (!selectedFile) return;
-                          setProfileSaved(false);
-
-                          if (!allowedProfilePhotoTypes.has(selectedFile.type)) {
-                            setProfilePhotoError('Choose a JPG, JPEG, PNG, or WEBP image.');
-                            return;
-                          }
-                          if (selectedFile.size === 0) {
-                            setProfilePhotoError('Choose a non-empty image file.');
-                            return;
-                          }
-                          if (selectedFile.size > maxProfilePhotoSize) {
-                            setProfilePhotoError('Profile photos must be 5 MB or smaller.');
-                            return;
-                          }
-
-                          setProfilePhotoError(null);
-                          void uploadVolunteerProfilePhoto(selectedFile);
-                        }}
-                        className="block w-full text-xs tx-muted file:mr-3 file:rounded-full file:border-0 file:bg-teal-500/15 file:px-4 file:py-2 file:text-xs file:font-medium file:text-teal-800 hover:file:bg-teal-500/25 dark:file:text-teal-200"
+                        onChange={(event) => handleProfilePhotoSelected(event.currentTarget)}
+                        className="volunteer-profile-photo-input block w-full text-xs tx-muted file:mr-3 file:rounded-full file:border-0 file:px-4 file:py-2 file:text-xs file:font-medium"
                       />
                       <p className="mt-1 text-[11px] tx-muted">JPG, PNG, or WEBP up to 5 MB. Save your profile to apply the uploaded photo.</p>
                       {isUploadingProfilePhoto && (
@@ -1635,6 +1714,17 @@ export default function RequestsDashboard() {
                       className={inputClass}
                     />
                   </label>
+                  <div className="md:col-span-2">
+                    <button
+                      type="button"
+                      onClick={useCurrentGps}
+                      disabled={isLocatingBase}
+                      className="btn-ghost min-h-[44px] rounded-full px-4 py-2 text-xs font-medium disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {isLocatingBase ? 'Finding location...' : 'Use Current GPS'}
+                    </button>
+                    {locationError && <p role="alert" className="mt-2 text-xs fg-red">{locationError}</p>}
+                  </div>
                   <fieldset className="md:col-span-2">
                     <legend className="mb-2 text-xs tx-muted">Available days</legend>
                     <div className="flex flex-wrap gap-2">
@@ -1693,6 +1783,166 @@ export default function RequestsDashboard() {
                     </button>
                   </div>
                 </form>
+              </section>
+            )}
+
+            {isFieldVolunteer && volunteerProfile && mobileVolunteerTab === 'profile' && (
+              <section aria-labelledby="mobile-volunteer-profile-heading" className={`${panelClass} space-y-5 p-4 md:hidden`}>
+                <div>
+                  <h2 id="mobile-volunteer-profile-heading" className="tx-head text-base font-semibold">Volunteer profile &amp; availability</h2>
+                  <p className="tx-muted mt-1 text-xs">Keep your skills, base location, and schedule current.</p>
+                </div>
+                <form noValidate className="grid min-w-0 gap-4" onSubmit={(event) => void saveVolunteerProfile(event)}>
+                  <div className="flex min-w-0 flex-col items-center gap-4 rounded-xl p-3 sm:flex-row">
+                    <VolunteerProfilePhotoPreview
+                      fullName={volunteerProfile.fullName}
+                      profilePhotoUrl={volunteerProfile.profilePhotoUrl}
+                    />
+                    <div className="min-w-0 w-full flex-1">
+                      <label htmlFor="mobile-volunteer-profile-photo" className="mb-1.5 block text-xs tx-muted">
+                        Profile photo · camera or gallery
+                      </label>
+                      <input
+                        id="mobile-volunteer-profile-photo"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                        disabled={isSavingProfile || isUploadingProfilePhoto}
+                        onChange={(event) => handleProfilePhotoSelected(event.currentTarget)}
+                        className="volunteer-profile-photo-input block min-h-[44px] w-full max-w-full text-xs tx-muted file:mr-2 file:rounded-full file:border-0 file:px-3 file:py-2 file:text-xs file:font-medium"
+                      />
+                      {isUploadingProfilePhoto && <p role="status" className="mt-2 text-xs tx-muted">Uploading profile photo...</p>}
+                      {profilePhotoError && <p role="alert" className="mt-2 text-xs fg-red">{profilePhotoError}</p>}
+                    </div>
+                  </div>
+                  <label className="grid min-w-0 gap-1.5 text-xs tx-muted">
+                    Skills
+                    <input
+                      value={volunteerProfile.skills}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, skills: event.target.value });
+                        setProfileSaved(false);
+                      }}
+                      className={inputClass}
+                    />
+                  </label>
+                  <label className="grid min-w-0 gap-1.5 text-xs tx-muted">
+                    Certifications
+                    <input
+                      value={volunteerProfile.certifications ?? ''}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, certifications: event.target.value });
+                        setProfileSaved(false);
+                      }}
+                      className={inputClass}
+                    />
+                  </label>
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                    <label className="grid min-w-0 gap-1.5 text-xs tx-muted">
+                      Base latitude
+                      <input
+                        type="number"
+                        step="any"
+                        min="-90"
+                        max="90"
+                        value={coordinateDrafts.latitude}
+                        onChange={(event) => {
+                          setCoordinateDrafts((current) => ({ ...current, latitude: event.target.value }));
+                          setProfileError(null);
+                          setProfileSaved(false);
+                        }}
+                        className={inputClass}
+                      />
+                    </label>
+                    <label className="grid min-w-0 gap-1.5 text-xs tx-muted">
+                      Base longitude
+                      <input
+                        type="number"
+                        step="any"
+                        min="-180"
+                        max="180"
+                        value={coordinateDrafts.longitude}
+                        onChange={(event) => {
+                          setCoordinateDrafts((current) => ({ ...current, longitude: event.target.value }));
+                          setProfileError(null);
+                          setProfileSaved(false);
+                        }}
+                        className={inputClass}
+                      />
+                    </label>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={useCurrentGps}
+                      disabled={isLocatingBase}
+                      className="btn-ghost min-h-[44px] w-full rounded-xl px-4 py-2 text-sm font-medium disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {isLocatingBase ? 'Finding location...' : 'Use Current GPS'}
+                    </button>
+                    {locationError && <p role="alert" className="mt-2 text-xs fg-red">{locationError}</p>}
+                  </div>
+                  <fieldset className="min-w-0">
+                    <legend className="mb-2 text-xs tx-muted">Available days</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {availableDays.map((day) => {
+                        const selected = (volunteerProfile.availableDays ?? '')
+                          .split(',')
+                          .map((selectedDay) => selectedDay.trim())
+                          .includes(day);
+                        return (
+                          <label
+                            key={day}
+                            className={`flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium transition-all ${
+                              selected
+                                ? 'border-[var(--primary)] bg-[var(--primary-soft)] tx-head'
+                                : 'ha-subcard tx-muted'
+                            }`}
+                          >
+                            <input type="checkbox" checked={selected} onChange={() => toggleAvailableDay(day)} className="sr-only" />
+                            {day}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                  <label className="grid min-w-0 gap-1.5 text-xs tx-muted">
+                    Preferred shift
+                    <select
+                      value={volunteerProfile.availableShift ?? ''}
+                      onChange={(event) => {
+                        setVolunteerProfile({ ...volunteerProfile, availableShift: event.target.value || null });
+                        setProfileSaved(false);
+                      }}
+                      className={inputClass}
+                    >
+                      <option value="">Select a shift</option>
+                      {availableShifts.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    {profileError ? (
+                      <p role="alert" className="fg-red text-xs font-medium">{profileError}</p>
+                    ) : profileSaved ? (
+                      <p role="status" className="fg-teal text-xs font-medium">Profile saved.</p>
+                    ) : <span />}
+                    <button
+                      type="submit"
+                      disabled={isSavingProfile || isUploadingProfilePhoto}
+                      className="btn-teal min-h-[44px] w-full rounded-xl px-5 py-2 text-sm font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isSavingProfile ? 'Saving...' : 'Save profile'}
+                    </button>
+                  </div>
+                </form>
+                <div className="border-t border-[var(--line)] pt-4 md:hidden">
+                  <button
+                    type="button"
+                    onClick={handleVolunteerSignOut}
+                    className="btn-ghost min-h-[44px] w-full rounded-xl px-4 py-2 text-sm font-medium"
+                  >
+                    Log out
+                  </button>
+                </div>
               </section>
             )}
 
@@ -2017,7 +2267,11 @@ export default function RequestsDashboard() {
 
             {/* Requests Table / Volunteer Tasks */}
             {!isLoading && !errorMessage && (
-              <section id="requests-table" aria-labelledby="table-heading" className={`${panelClass} overflow-hidden`}>
+              <section
+                id="requests-table"
+                aria-labelledby="table-heading"
+                className={`${panelClass} overflow-hidden ${isFieldVolunteer ? 'hidden md:block' : ''}`}
+              >
                 <div className="ha-bb space-y-3.5 px-6 py-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">
@@ -2660,6 +2914,114 @@ export default function RequestsDashboard() {
               </section>
             )}
 
+            {isFieldVolunteer && mobileVolunteerTab === 'missions' && !isLoading && !errorMessage && (
+              <section className="space-y-3 md:hidden" aria-label="Assigned field missions">
+                {displayedRequests.length === 0 ? (
+                  <div className={`${panelClass} p-6 text-center text-sm tx-muted`}>
+                    {requests.length === 0 ? 'No active field missions yet.' : 'No active assignments match your missions.'}
+                  </div>
+                ) : displayedRequests.map((request) => {
+                  const isPendingAcceptance = request.assignmentStatus === 'PendingAcceptance';
+                  const isResolved = ['RESOLVED', 'CLOSED'].includes(normalizeRequestStatus(request.status));
+                  const isTaskAccepted = request.assignmentStatus === 'Accepted' ||
+                    ['ACKNOWLEDGED', 'EN ROUTE'].includes(normalizeRequestStatus(request.status));
+                  const directionsUrl = getGoogleMapsDirectionsUrl(request);
+                  const isUpdatingStatus = Boolean(updatingStatusByRequest[request.id]);
+
+                  return (
+                    <article key={request.id} className={`${panelClass} min-w-0 space-y-4 p-4`}>
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h2 className="tx-head break-words text-base font-semibold">{request.title}</h2>
+                          <p className="tx-muted mt-1 text-xs">
+                            {formatShortRequestId(request.id)} · {request.crisisType}
+                          </p>
+                        </div>
+                        <RequestStatusBadge status={request.status} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SeverityBadge severity={request.severity} />
+                        <span className="font-mono text-xs tx-muted">{formatCoordinates(getRequestPosition(request))}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {directionsUrl && (
+                          <a
+                            href={directionsUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn-ghost flex min-h-[44px] items-center justify-center rounded-xl px-3 text-sm font-medium"
+                          >
+                            Navigate
+                          </a>
+                        )}
+                        {request.contactNumber && (
+                          <a
+                            href={`tel:${request.contactNumber}`}
+                            className="btn-ghost flex min-h-[44px] items-center justify-center rounded-xl px-3 text-sm font-medium"
+                          >
+                            Call
+                          </a>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMission(request);
+                          setIsOpen(true);
+                        }}
+                        className="ha-link min-h-[44px] w-full rounded-xl text-sm font-medium"
+                      >
+                        Mission details
+                      </button>
+                      {isPendingAcceptance && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus}
+                            onClick={() => void handleAcceptTask(request.id)}
+                            className="btn-teal min-h-[44px] rounded-xl px-3 text-sm font-semibold disabled:opacity-50"
+                          >
+                            {isUpdatingStatus ? 'Updating...' : 'Accept Task'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus}
+                            onClick={() => {
+                              setDeclineRequestId(request.id);
+                              setDeclineReason('');
+                            }}
+                            className="btn-red min-h-[44px] rounded-xl px-3 text-sm font-semibold disabled:opacity-50"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      )}
+                      {isTaskAccepted && !isResolved && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus}
+                            onClick={() => void handleStatusChange(request.id, 'En Route')}
+                            className="btn-ghost min-h-[44px] rounded-xl px-3 text-sm font-semibold disabled:opacity-50"
+                          >
+                            En Route
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdatingStatus}
+                            onClick={() => openCompletionForm(request.id)}
+                            className="btn-teal min-h-[44px] rounded-xl px-3 text-sm font-semibold disabled:opacity-50"
+                          >
+                            Resolve
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
             {/* Escalate Case Modal */}
             {isCoordinator && escalateRequest && (
               <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/60 p-6 backdrop-blur-sm">
@@ -3111,6 +3473,50 @@ export default function RequestsDashboard() {
               </div>
             )}
           </div>
+          {isFieldVolunteer && (
+            <nav
+              className="ha-card fixed inset-x-0 bottom-0 z-40 grid min-h-[56px] grid-cols-3 rounded-none border-x-0 border-b-0 px-2 pt-1 md:hidden"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+              aria-label="Volunteer navigation"
+            >
+              <button
+                type="button"
+                onClick={() => setMobileVolunteerTab('missions')}
+                aria-current={mobileVolunteerTab === 'missions' ? 'page' : undefined}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium ${
+                  mobileVolunteerTab === 'missions' ? 'tx-head' : 'tx-muted'
+                }`}
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9ZM12 12l9-4.5M12 12v9m0-9L3 7.5" />
+                </svg>
+                Missions
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium tx-muted"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" />
+                </svg>
+                Report
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileVolunteerTab('profile')}
+                aria-current={mobileVolunteerTab === 'profile' ? 'page' : undefined}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium ${
+                  mobileVolunteerTab === 'profile' ? 'tx-head' : 'tx-muted'
+                }`}
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+                </svg>
+                Profile
+              </button>
+            </nav>
+          )}
         </div>
       </main>
 
