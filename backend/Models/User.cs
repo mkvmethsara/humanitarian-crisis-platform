@@ -12,4 +12,10 @@ public class User : IdentityUser<Guid>
     public bool IsActive { get; set; } = true;
     
     public bool IsAvailable { get; set; } = false;
+
+    public string? EmailVerificationCodeHash { get; set; }
+
+    public DateTime? EmailVerificationCodeExpiresAt { get; set; }
+
+    public DateTime? EmailVerificationLastSentAt { get; set; }
 }

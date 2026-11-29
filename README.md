@@ -56,6 +56,20 @@ dotnet run --project backend --launch-profile http
 
 The `http` launch profile serves the API at `http://localhost:5129`. Use a SQL Server account and password configured for your own instance.
 
+### Gmail SMTP email verification
+
+Registration sends a 6-digit email verification code. Configure Gmail SMTP credentials with .NET user-secrets from the repository root; no Gmail credentials belong in `appsettings.json`. Create a Gmail App Password first, then set:
+
+```powershell
+dotnet user-secrets init --project backend
+dotnet user-secrets set "Smtp:Host" "smtp.gmail.com" --project backend
+dotnet user-secrets set "Smtp:Port" "587" --project backend
+dotnet user-secrets set "Smtp:EnableSsl" "true" --project backend
+dotnet user-secrets set "Smtp:Username" "<your-gmail>" --project backend
+dotnet user-secrets set "Smtp:Password" "<gmail-app-password>" --project backend
+dotnet user-secrets set "Smtp:FromEmail" "<your-gmail>" --project backend
+```
+
 ### Start the frontend
 
 In a second terminal:

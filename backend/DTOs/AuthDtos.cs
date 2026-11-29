@@ -23,4 +23,8 @@ public record LoginRequestDto
     public string Password { get; set; } = string.Empty;
 }
 
+public record VerifyEmailRequestDto(string Email, string Code);
+
+public record ResendVerificationCodeRequestDto(string Email);
+
 public record AuthResponseDto(string Token, string Email, string Role);

@@ -26,6 +26,12 @@ export default function Register() {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager' | 'Donor'>('Citizen');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [requiresEmailVerification, setRequiresEmailVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [resendCountdown, setResendCountdown] = useState(0);
+  const [verificationSuccess, setVerificationSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,6 +44,20 @@ export default function Register() {
     setProfilePhotoPreview(previewUrl);
     return () => URL.revokeObjectURL(previewUrl);
   }, [profilePhotoFile]);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+
+    const timer = window.setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCountdown]);
+
+  useEffect(() => {
+    if (!verificationSuccess) return;
+
+    const timer = window.setTimeout(() => navigate('/login'), 1500);
+    return () => window.clearTimeout(timer);
+  }, [verificationSuccess, navigate]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,7 +102,8 @@ export default function Register() {
         throw new Error('Registration did not complete successfully.');
       }
 
-      navigate('/login');
+      setRequiresEmailVerification(true);
+      setResendCountdown(60);
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data;
@@ -98,6 +119,57 @@ export default function Register() {
       }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleVerifyEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage(null);
+    setIsVerifying(true);
+
+    try {
+      await axiosClient.post('/Auth/verify-email', { email: email.trim(), code: verificationCode });
+      setVerificationSuccess(true);
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const responseData = error.response?.data;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+        setErrorMessage(responseMessage || 'Unable to verify your email. Please check the code and try again.');
+      } else {
+        setErrorMessage('Unable to verify your email right now. Please try again.');
+      }
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setErrorMessage(null);
+    setIsResending(true);
+
+    try {
+      await axiosClient.post('/Auth/resend-verification-code', { email: email.trim() });
+      setResendCountdown(60);
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const responseData = error.response?.data;
+        const responseMessage =
+          typeof responseData === 'string'
+            ? responseData
+            : responseData && typeof responseData === 'object' && 'message' in responseData
+              ? String(responseData.message)
+              : null;
+        setErrorMessage(responseMessage || 'Unable to resend the code. Please try again.');
+      } else {
+        setErrorMessage('Unable to resend the code right now. Please try again.');
+      }
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -159,12 +231,15 @@ export default function Register() {
         <section aria-labelledby='register-title' className='lg:col-span-7 flex flex-col justify-center bg-slate-900/60 px-7 py-10 sm:px-12 lg:px-16 lg:py-12'>
           <div className='mx-auto w-full max-w-lg'>
             <h1 id='register-title' className='text-2xl font-semibold tracking-tight text-slate-100'>
-              Create an account
+              {requiresEmailVerification ? 'Verify Your Email' : 'Create an account'}
             </h1>
             <p className='mt-1.5 text-sm font-normal text-slate-400'>
-              Select your role and enter your details to get started.
+              {requiresEmailVerification
+                ? `Enter the 6-digit code sent to ${email.trim()}.`
+                : 'Select your role and enter your details to get started.'}
             </p>
 
+            {!requiresEmailVerification ? (
             <form onSubmit={handleSubmit} className='mt-7 space-y-4'>
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                 <div>
@@ -409,13 +484,67 @@ export default function Register() {
                 {isSubmitting ? 'Creating account...' : 'Create account'}
               </button>
             </form>
+            ) : (
+              <form onSubmit={handleVerifyEmail} className='mt-7 space-y-4'>
+                {verificationSuccess ? (
+                  <p role='status' className='rounded-2xl border border-teal-400/25 bg-teal-500/10 px-4 py-3 text-sm text-teal-200'>
+                    Your email is verified. Redirecting you to sign in...
+                  </p>
+                ) : (
+                  <>
+                    <div>
+                      <label htmlFor='verification-code' className={labelClasses}>
+                        6-digit verification code
+                      </label>
+                      <input
+                        id='verification-code'
+                        type='text'
+                        inputMode='numeric'
+                        autoComplete='one-time-code'
+                        pattern='[0-9]{6}'
+                        maxLength={6}
+                        value={verificationCode}
+                        onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className={inputClasses}
+                        placeholder='000000'
+                        required
+                      />
+                    </div>
+                    {errorMessage && (
+                      <div role='alert' className='rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-xs font-normal text-red-300'>
+                        {errorMessage}
+                      </div>
+                    )}
+                    <button
+                      type='submit'
+                      disabled={isVerifying || verificationCode.length !== 6}
+                      className='w-full rounded-full bg-gradient-to-r from-teal-600 to-teal-500 py-3 text-sm font-medium text-white shadow-lg shadow-teal-500/25 transition-all duration-200 hover:from-teal-500 hover:to-teal-400 disabled:cursor-not-allowed disabled:opacity-60'
+                    >
+                      {isVerifying ? 'Verifying...' : 'Verify Email'}
+                    </button>
+                    <button
+                      type='button'
+                      onClick={() => void handleResendCode()}
+                      disabled={isResending || resendCountdown > 0}
+                      className='w-full rounded-full border border-slate-600 py-3 text-sm font-medium text-slate-200 transition-colors hover:border-teal-400/60 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-50'
+                    >
+                      {isResending
+                        ? 'Sending...'
+                        : resendCountdown > 0
+                          ? `Resend Code (${resendCountdown}s)`
+                          : 'Resend Code'}
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
 
-            <p className='mt-6 text-center text-xs text-slate-400'>
+            {!requiresEmailVerification && <p className='mt-6 text-center text-xs text-slate-400'>
               Already have an account?{' '}
               <Link to='/login' className='font-medium text-teal-400 transition-colors hover:text-teal-300'>
                 Sign in
               </Link>
-            </p>
+            </p>}
           </div>
         </section>
       </div>
