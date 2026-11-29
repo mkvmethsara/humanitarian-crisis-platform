@@ -112,7 +112,7 @@ public class AuthController : ControllerBase
                     IsActive = true,
                     EmailConfirmed = false,
                     EmailVerificationCodeHash = verificationCodeHash,
-                    EmailVerificationCodeExpiresAt = verificationSentAt.AddMinutes(10),
+                    EmailVerificationCodeExpiresAt = verificationSentAt.AddMinutes(2),
                     EmailVerificationLastSentAt = verificationSentAt
                 };
 
@@ -232,7 +232,7 @@ public class AuthController : ControllerBase
 
         var verificationCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
         user.EmailVerificationCodeHash = HashVerificationCode(verificationCode);
-        user.EmailVerificationCodeExpiresAt = now.AddMinutes(10);
+        user.EmailVerificationCodeExpiresAt = now.AddMinutes(2);
         user.EmailVerificationLastSentAt = now;
         await _context.SaveChangesAsync();
         var fullName = await _context.Volunteers
@@ -374,7 +374,7 @@ public class AuthController : ControllerBase
                                 <div style="font-size:12px;line-height:18px;font-weight:bold;letter-spacing:1px;color:#cbd5e1;">VERIFICATION CODE</div>
                                 <div style="padding:8px 0 12px;font-family:Consolas,'Courier New',monospace;font-size:32px;line-height:40px;font-weight:bold;letter-spacing:6px;color:#34d399;">{code}</div>
                                 <div style="font-size:14px;line-height:21px;color:#cbd5e1;">Account: {encodedEmail}</div>
-                                <div style="font-size:14px;line-height:21px;color:#cbd5e1;">Expires in: 10 minutes</div>
+                                <div style="font-size:14px;line-height:21px;color:#cbd5e1;">Expires in: 2 minutes</div>
                               </td>
                             </tr>
                           </table>
