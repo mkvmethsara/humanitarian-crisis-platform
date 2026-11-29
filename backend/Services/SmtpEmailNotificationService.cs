@@ -1,7 +1,10 @@
 using System.Net;
+using System.Net.Mime;
 using System.Net.Mail;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Text;
+using System.Text.RegularExpressions;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +31,27 @@ public sealed class SmtpMailSender : ISmtpMailSender
         string body,
         CancellationToken cancellationToken)
     {
-        using var message = new MailMessage(settings.FromEmail, recipientEmail, subject, body);
+        using var message = new MailMessage(settings.FromEmail, recipientEmail)
+        {
+            Subject = subject
+        };
+        message.ReplyToList.Add(new MailAddress(settings.FromEmail));
+        if (body.StartsWith("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase))
+        {
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                CreatePlainTextFallback(body),
+                Encoding.UTF8,
+                MediaTypeNames.Text.Plain));
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                body,
+                Encoding.UTF8,
+                MediaTypeNames.Text.Html));
+        }
+        else
+        {
+            message.Body = body;
+        }
+
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
             Credentials = new NetworkCredential(settings.Username, settings.Password),
@@ -36,6 +59,26 @@ public sealed class SmtpMailSender : ISmtpMailSender
         };
 
         await client.SendMailAsync(message, cancellationToken);
+    }
+
+    private static string CreatePlainTextFallback(string htmlBody)
+    {
+        var body = Regex.Replace(
+            htmlBody,
+            @"<head\b[^>]*>[\s\S]*?</head>",
+            string.Empty,
+            RegexOptions.IgnoreCase);
+        var plainText = Regex.Replace(
+            body,
+            @"<\s*(br|/p|/div|/tr|/td|/h[1-6])\b[^>]*>",
+            Environment.NewLine,
+            RegexOptions.IgnoreCase);
+        plainText = Regex.Replace(plainText, @"<[^>]+>", string.Empty);
+        plainText = WebUtility.HtmlDecode(plainText);
+        plainText = Regex.Replace(plainText, @"[ \t]+\r?\n", Environment.NewLine);
+        plainText = Regex.Replace(plainText, @"(\r?\n){3,}", Environment.NewLine + Environment.NewLine);
+
+        return plainText.Trim();
     }
 }
 

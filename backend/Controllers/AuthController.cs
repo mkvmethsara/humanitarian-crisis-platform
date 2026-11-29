@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Cryptography;
 using System.Security.Claims;
 using System.Text;
@@ -159,7 +160,11 @@ public class AuthController : ControllerBase
             return Problem("The user was created, but the requested role could not be assigned.");
         }
 
-        await SendVerificationCodeAsync(normalizedEmail, verificationCode, HttpContext.RequestAborted);
+        await SendVerificationCodeAsync(
+            normalizedEmail,
+            request.FullName,
+            verificationCode,
+            HttpContext.RequestAborted);
 
         return Ok(new
         {
@@ -230,7 +235,19 @@ public class AuthController : ControllerBase
         user.EmailVerificationCodeExpiresAt = now.AddMinutes(10);
         user.EmailVerificationLastSentAt = now;
         await _context.SaveChangesAsync();
-        await SendVerificationCodeAsync(normalizedEmail, verificationCode, HttpContext.RequestAborted);
+        var fullName = await _context.Volunteers
+            .Where(candidate => candidate.UserId == user.Id)
+            .Select(candidate => candidate.FullName)
+            .FirstOrDefaultAsync()
+            ?? await _context.HouseholdProfiles
+                .Where(candidate => candidate.UserId == user.Id)
+                .Select(candidate => candidate.FullName)
+                .FirstOrDefaultAsync();
+        await SendVerificationCodeAsync(
+            normalizedEmail,
+            fullName ?? string.Empty,
+            verificationCode,
+            HttpContext.RequestAborted);
 
         return Ok(new { message = "A new verification code has been sent to your email." });
     }
@@ -301,13 +318,89 @@ public class AuthController : ControllerBase
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private Task SendVerificationCodeAsync(string email, string code, CancellationToken cancellationToken) =>
+    private Task SendVerificationCodeAsync(
+        string email,
+        string fullName,
+        string code,
+        CancellationToken cancellationToken) =>
         _mailSender.SendAsync(
             _smtpSettings,
             email,
             "Your Human Aid email verification code",
-            $"Your 6-digit email verification code is {code}. It expires in 10 minutes.",
+            CreateVerificationEmailBody(email, fullName, code),
             cancellationToken);
+
+    private static string CreateVerificationEmailBody(string email, string fullName, string code)
+    {
+        var encodedName = WebUtility.HtmlEncode(
+            string.IsNullOrWhiteSpace(fullName) ? "there" : fullName.Trim());
+        var encodedEmail = WebUtility.HtmlEncode(email);
+
+        return $"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>Your Human Aid email verification code</title>
+            </head>
+            <body style="margin:0;padding:24px 12px;background-color:#0b1120;font-family:Arial,Helvetica,sans-serif;color:#ffffff;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;background-color:#0b1120;">
+                <tr>
+                  <td align="center" style="padding:0;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;max-width:520px;border-collapse:separate;border-spacing:0;background-color:#0f1d2e;border-radius:16px;overflow:hidden;">
+                      <tr>
+                        <td align="center" style="padding:28px 24px 20px;">
+                          <div style="font-size:26px;line-height:32px;font-weight:bold;letter-spacing:1px;color:#ffffff;">HUMAN AID</div>
+                          <div style="padding-top:6px;font-size:14px;line-height:20px;color:#cbd5e1;">Humanitarian Crisis Response Platform</div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:0 20px;">
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background-color:#0d9488;border-radius:10px;">
+                            <tr>
+                              <td align="center" style="padding:14px 12px;font-size:18px;line-height:24px;font-weight:bold;color:#ffffff;">Your Verification Code</td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:24px 24px 20px;font-size:16px;line-height:24px;color:#ffffff;">
+                          <p style="margin:0 0 12px;">Hi {encodedName},</p>
+                          <p style="margin:0 0 20px;color:#cbd5e1;">Thank you for registering on the Human Aid platform.</p>
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background-color:#070d17;border:2px dashed #2dd4bf;border-radius:12px;">
+                            <tr>
+                              <td align="center" style="padding:20px 16px;">
+                                <div style="font-size:12px;line-height:18px;font-weight:bold;letter-spacing:1px;color:#cbd5e1;">VERIFICATION CODE</div>
+                                <div style="padding:8px 0 12px;font-family:Consolas,'Courier New',monospace;font-size:32px;line-height:40px;font-weight:bold;letter-spacing:6px;color:#34d399;">{code}</div>
+                                <div style="font-size:14px;line-height:21px;color:#cbd5e1;">Account: {encodedEmail}</div>
+                                <div style="font-size:14px;line-height:21px;color:#cbd5e1;">Expires in: 10 minutes</div>
+                              </td>
+                            </tr>
+                          </table>
+                          <p style="margin:20px 0 0;color:#cbd5e1;">Enter this 6-digit code on the registration screen to verify your email address and activate your Human Aid account. If you did not register for Human Aid, you can safely ignore this email.</p>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:0 20px 20px;">
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:separate;border-spacing:0;background-color:#132a3e;border:1px solid #0d9488;border-radius:10px;">
+                            <tr>
+                              <td align="center" style="padding:14px 12px;font-size:13px;line-height:20px;color:#cbd5e1;">
+                                <div style="font-weight:bold;color:#ffffff;">Human Aid &bull; Humanitarian Crisis Platform</div>
+                                <div style="padding-top:4px;">Automated security message &mdash; please do not reply.</div>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </body>
+            </html>
+            """;
+    }
 
     private static string HashVerificationCode(string code) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
