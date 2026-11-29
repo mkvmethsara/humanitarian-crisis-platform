@@ -106,10 +106,24 @@ export default function Register() {
   const metPasswordRules = passwordRules.filter((rule) => rule.met).length;
   const passwordIsWeak = password.length < 8 || metPasswordRules <= 2;
   const passwordStrength = passwordIsWeak
-    ? { label: 'Weak', color: '#ef4444', fill: metPasswordRules >= 2 ? '40%' : '25%' }
+    ? 'Weak'
     : metPasswordRules === 3
-      ? { label: 'Medium', color: '#f59e0b', fill: '70%' }
-      : { label: 'Very Strong', color: '#10b981', fill: '100%' };
+      ? 'Medium'
+      : 'Very Strong';
+  const passwordStrengthLabelClasses =
+    passwordStrength === 'Weak'
+      ? 'text-red-400'
+      : passwordStrength === 'Medium'
+        ? 'text-amber-400'
+        : 'text-emerald-400';
+  const passwordStrengthInputClasses =
+    password.length === 0
+      ? ''
+      : passwordStrength === 'Weak'
+        ? '!border-red-500 !ring-2 !ring-red-500/25 focus:!border-red-500 focus:!ring-2 focus:!ring-red-500/25'
+        : passwordStrength === 'Medium'
+          ? '!border-amber-400 !ring-2 !ring-amber-400/25 focus:!border-amber-400 focus:!ring-2 focus:!ring-amber-400/25'
+          : '!border-emerald-400 !ring-2 !ring-emerald-400/25 focus:!border-emerald-400 focus:!ring-2 focus:!ring-emerald-400/25';
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -578,7 +592,7 @@ export default function Register() {
                       placeholder='Create a password'
                       minLength={8}
                       maxLength={128}
-                      className={`${inputClasses} pr-12`}
+                      className={`${inputClasses} pr-12 ${passwordStrengthInputClasses}`}
                       required
                     />
                     <button
@@ -627,24 +641,14 @@ export default function Register() {
                 </div>
               </div>
 
-              <div className='rounded-2xl border border-slate-700/70 bg-[#0b1120]/90 px-4 py-3.5'>
+              <div className='rounded-2xl border border-slate-800 bg-[#0b1120]/80 p-4'>
                 {password.length > 0 && (
-                  <>
-                    <div className='flex items-center justify-between text-xs'>
-                      <span className='font-medium text-slate-300'>Password strength</span>
-                      <span className='font-semibold' style={{ color: passwordStrength.color }}>
-                        {passwordStrength.label}
-                      </span>
-                    </div>
-                    <div className='mt-2 h-2 overflow-hidden rounded-full bg-slate-800/90'>
-                      <div
-                        className='h-full rounded-full transition-[width,background-color] duration-300 ease-out'
-                        style={{ width: passwordStrength.fill, backgroundColor: passwordStrength.color }}
-                      />
-                    </div>
-                  </>
+                  <div className='mb-3 flex items-center justify-between text-xs'>
+                    <span className='font-medium text-slate-300'>Password strength</span>
+                    <span className={`font-semibold ${passwordStrengthLabelClasses}`}>{passwordStrength}</span>
+                  </div>
                 )}
-                <ul className='mt-3 space-y-2'>
+                <ul className='flex flex-col space-y-2.5'>
                   {passwordRules.map((rule) => (
                     <li
                       key={rule.label}

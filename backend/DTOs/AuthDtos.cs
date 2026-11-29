@@ -27,4 +27,13 @@ public record VerifyEmailRequestDto(string Email, string Code);
 
 public record ResendVerificationCodeRequestDto(string Email);
 
+/// <summary>Request to send a password-reset code to an account email.</summary>
+public sealed record ForgotPasswordRequestDto(string Email);
+
+/// <summary>Request to verify a password-reset code.</summary>
+public sealed record VerifyPasswordResetCodeRequestDto(string Email, string Code);
+
+/// <summary>Request to set a new password using a password-reset code.</summary>
+public sealed record ResetPasswordRequestDto(string Email, string Code, string NewPassword);
+
 public record AuthResponseDto(string Token, string Email, string Role);

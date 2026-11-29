@@ -24,6 +24,7 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
     public const string JwtAudience = "HumanitarianPlatform.Tests";
     private const string JwtKey = "HumanitarianPlatform.Test.Signing.Key.1234567890";
     public FakeSmtpMailSender SmtpMailSender { get; } = new();
+    public FakeEmailNotificationService EmailNotificationService { get; } = new();
 
     static TestApiFactory()
     {
@@ -55,6 +56,8 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
             var databaseName = $"HumanitarianTests-{Guid.NewGuid():N}";
             services.RemoveAll<ISmtpMailSender>();
             services.AddSingleton<ISmtpMailSender>(SmtpMailSender);
+            services.RemoveAll<IEmailNotificationService>();
+            services.AddSingleton<IEmailNotificationService>(EmailNotificationService);
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<ApplicationDbContext>();
@@ -88,6 +91,43 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
             signingCredentials: signingCredentials);
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
+}
+
+internal sealed class FakeEmailNotificationService : IEmailNotificationService
+{
+    private static readonly Regex CodePattern = new(@"\b\d{6}\b", RegexOptions.Compiled);
+    private readonly ConcurrentDictionary<string, string> _sentCodes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _sentBodies = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task SendAsync(
+        string idempotencyKey,
+        string recipientEmail,
+        string subject,
+        string eventType,
+        string body,
+        CancellationToken cancellationToken = default,
+        string preferredLanguage = "en")
+    {
+        var match = CodePattern.Match(body);
+        if (!match.Success)
+        {
+            throw new InvalidOperationException("The notification email did not contain a 6-digit code.");
+        }
+
+        _sentCodes[recipientEmail] = match.Value;
+        _sentBodies[recipientEmail] = body;
+        return Task.CompletedTask;
+    }
+
+    public string GetLatestCode(string email) =>
+        _sentCodes.TryGetValue(email, out var code)
+            ? code
+            : throw new InvalidOperationException($"No notification code was sent to {email}.");
+
+    public string GetLatestBody(string email) =>
+        _sentBodies.TryGetValue(email, out var body)
+            ? body
+            : throw new InvalidOperationException($"No notification email was sent to {email}.");
 }
 
 internal sealed class FakeSmtpMailSender : ISmtpMailSender

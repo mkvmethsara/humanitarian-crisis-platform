@@ -18,4 +18,10 @@ public class User : IdentityUser<Guid>
     public DateTime? EmailVerificationCodeExpiresAt { get; set; }
 
     public DateTime? EmailVerificationLastSentAt { get; set; }
+
+    public string? PasswordResetCodeHash { get; set; }
+
+    public DateTime? PasswordResetCodeExpiresAt { get; set; }
+
+    public DateTime? PasswordResetSentAt { get; set; }
 }

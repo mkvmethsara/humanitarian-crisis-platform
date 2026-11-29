@@ -31,7 +31,10 @@ public sealed class SmtpMailSender : ISmtpMailSender
         string body,
         CancellationToken cancellationToken)
     {
-        using var message = new MailMessage(settings.FromEmail, recipientEmail)
+        var fromAddress = string.IsNullOrWhiteSpace(settings.FromName)
+            ? new MailAddress(settings.FromEmail)
+            : new MailAddress(settings.FromEmail, settings.FromName);
+        using var message = new MailMessage(fromAddress, new MailAddress(recipientEmail))
         {
             Subject = subject
         };
@@ -95,10 +98,13 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         IOptions<SmtpSettings> settings,
         ISmtpMailSender mailSender,
         ILogger<SmtpEmailNotificationService> logger,
-        INotificationTemplateService? templateService = null)
+        INotificationTemplateService? templateService = null,
+        IConfiguration? configuration = null)
     {
         _context = context;
-        _settings = settings.Value;
+        _settings = configuration is null
+            ? settings.Value
+            : SmtpSettings.FromConfiguration(configuration, settings.Value);
         _mailSender = mailSender;
         _logger = logger;
         _templateService = templateService;
@@ -116,7 +122,8 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(recipientEmail);
 
-        if (_templateService is not null)
+        var isPasswordReset = string.Equals(eventType, "PasswordReset", StringComparison.OrdinalIgnoreCase);
+        if (_templateService is not null && !isPasswordReset)
         {
             var requestId = Guid.Empty;
             foreach (var segment in idempotencyKey.Split(':'))
@@ -178,8 +185,19 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
             throw;
         }
 
-        if (!HasSmtpCredentials())
+        if (!HasSmtpCredentials(requireEnabled: !isPasswordReset))
         {
+            if (isPasswordReset)
+            {
+                var exception = new InvalidOperationException(
+                    "Password-reset email SMTP configuration is incomplete.");
+                log.Status = "Failed";
+                log.ErrorMessage = exception.Message;
+                await _context.SaveChangesAsync(cancellationToken);
+                _logger.LogError(exception, "Failed to send {EventType} notification to {RecipientEmail}.", eventType, recipientEmail);
+                throw exception;
+            }
+
             log.Status = "Simulated";
             await _context.SaveChangesAsync(cancellationToken);
             return;
@@ -215,6 +233,7 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
             log.Status = "Sent";
         }
         catch (Exception exception) when (
+            isPasswordReset ||
             exception is SmtpException or TimeoutException or InvalidOperationException or
                 ArgumentException or IOException or SocketException or AuthenticationException ||
             (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -222,6 +241,13 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
             log.Status = "Failed";
             log.ErrorMessage = exception.Message;
             _logger.LogError(exception, "Failed to send {EventType} notification to {RecipientEmail}.", eventType, recipientEmail);
+            await _context.SaveChangesAsync(cancellationToken);
+            if (isPasswordReset)
+            {
+                throw;
+            }
+
+            return;
         }
 
         await _context.SaveChangesAsync(cancellationToken);
@@ -274,8 +300,8 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         return true;
     }
 
-    private bool HasSmtpCredentials() =>
-        _settings.Enabled &&
+    private bool HasSmtpCredentials(bool requireEnabled = true) =>
+        (!requireEnabled || _settings.Enabled) &&
         !string.IsNullOrWhiteSpace(_settings.Host) &&
         _settings.Port > 0 &&
         !string.IsNullOrWhiteSpace(_settings.Username) &&

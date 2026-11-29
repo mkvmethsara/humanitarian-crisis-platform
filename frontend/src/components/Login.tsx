@@ -1,16 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import axios from 'axios';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getRoleFromToken, useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
 
 export default function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('humanAidRememberedEmail') ?? '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('humanAidRememberedEmail')));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const passwordResetSuccess =
+    location.state !== null &&
+    typeof location.state === 'object' &&
+    'passwordResetSuccess' in location.state &&
+    location.state.passwordResetSuccess === true;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -130,6 +138,14 @@ export default function Login() {
         {/* Right Form Panel */}
         <section aria-labelledby='login-title' className='md:col-span-5 flex flex-col justify-center bg-slate-900/60 px-8 py-12 sm:px-12 lg:px-14'>
           <div className='mx-auto w-full max-w-xs'>
+            {passwordResetSuccess && (
+              <div
+                role='status'
+                className='mb-5 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 text-sm font-medium text-emerald-300'
+              >
+                Your password has been reset successfully!
+              </div>
+            )}
             <h1 id='login-title' className='text-2xl font-semibold tracking-tight text-slate-100'>
               Welcome back
             </h1>
@@ -156,7 +172,13 @@ export default function Login() {
                     id='email'
                     type='email'
                     value={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) => {
+                      const nextEmail = event.target.value;
+                      setEmail(nextEmail);
+                      if (rememberMe) {
+                        localStorage.setItem('humanAidRememberedEmail', nextEmail);
+                      }
+                    }}
                     autoComplete='email'
                     placeholder='you@example.com'
                     className='w-full rounded-full border border-slate-700/70 bg-slate-950/55 pl-11 pr-4 py-3 text-sm font-normal text-slate-100 placeholder-slate-500 transition-all duration-200 focus:border-teal-400/80 focus:bg-slate-950/80 focus:outline-none focus:ring-4 focus:ring-teal-500/15'
@@ -181,15 +203,60 @@ export default function Login() {
                   </svg>
                   <input
                     id='password'
-                    type='password'
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     autoComplete='current-password'
                     placeholder='Enter your password'
-                    className='w-full rounded-full border border-slate-700/70 bg-slate-950/55 pl-11 pr-4 py-3 text-sm font-normal text-slate-100 placeholder-slate-500 transition-all duration-200 focus:border-teal-400/80 focus:bg-slate-950/80 focus:outline-none focus:ring-4 focus:ring-teal-500/15'
+                    className='w-full rounded-full border border-slate-700/70 bg-slate-950/55 pl-11 pr-12 py-3 text-sm font-normal text-slate-100 placeholder-slate-500 transition-all duration-200 focus:border-teal-400/80 focus:bg-slate-950/80 focus:outline-none focus:ring-4 focus:ring-teal-500/15'
                     required
                   />
+                  <button
+                    type='button'
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className='absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-teal-300 focus:outline-none focus:text-teal-300'
+                  >
+                    {showPassword ? (
+                      <svg className='h-4 w-4' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>
+                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='1.8' d='M2.25 12s3.75-7 9.75-7 9.75 7 9.75 7-3.75 7-9.75 7-9.75-7-9.75-7z' />
+                        <circle cx='12' cy='12' r='3' strokeWidth='1.8' />
+                      </svg>
+                    ) : (
+                      <svg className='h-4 w-4' fill='none' stroke='currentColor' viewBox='0 0 24 24' aria-hidden='true'>
+                        <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='1.8' d='M3 3l18 18M10.58 10.58A2 2 0 0012 14a2 2 0 001.42-.58M9.88 4.24A10.8 10.8 0 0112 4c5.5 0 9 7 9 7a15.1 15.1 0 01-2.08 3.14M6.61 6.61C4.5 8.18 3 11 3 11s3.5 7 9 7c1.06 0 2.04-.26 2.94-.68' />
+                      </svg>
+                    )}
+                  </button>
                 </div>
+              </div>
+
+              <div className='flex items-center justify-between px-1 text-xs'>
+                <label className='inline-flex items-center gap-2 text-slate-400'>
+                  <input
+                    type='checkbox'
+                    checked={rememberMe}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setRememberMe(checked);
+                      if (checked) {
+                        localStorage.setItem('humanAidRememberedEmail', email);
+                      } else {
+                        localStorage.removeItem('humanAidRememberedEmail');
+                      }
+                    }}
+                    className='h-4 w-4 rounded border-slate-600 bg-slate-950 text-teal-500 focus:ring-teal-500/30'
+                  />
+                  Remember me
+                </label>
+                <button
+                  type='button'
+                  onClick={() => navigate('/forgot-password', { state: { email } })}
+                  className='font-medium text-teal-400 transition-colors hover:text-teal-300'
+                >
+                  Forgot password?
+                </button>
               </div>
 
               {errorMessage && (
