@@ -11,6 +11,19 @@ const maxProfilePhotoSize = 5 * 1024 * 1024;
 const allowedProfilePhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 type PadlockState = 'locked' | 'verifying' | 'success' | 'error';
 
+function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
+  return visible ? (
+    <svg className='h-4 w-4' viewBox='0 0 24 24' fill='none' stroke='currentColor' aria-hidden='true'>
+      <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='1.8' d='M2.25 12s3.75-7 9.75-7 9.75 7 9.75 7-3.75 7-9.75 7-9.75-7-9.75-7z' />
+      <circle cx='12' cy='12' r='3' strokeWidth='1.8' />
+    </svg>
+  ) : (
+    <svg className='h-4 w-4' viewBox='0 0 24 24' fill='none' stroke='currentColor' aria-hidden='true'>
+      <path strokeLinecap='round' strokeLinejoin='round' strokeWidth='1.8' d='M3 3l18 18M10.58 10.58A2 2 0 0012 14a2 2 0 001.42-.58M9.88 4.24A10.8 10.8 0 0112 4c5.5 0 9 7 9 7a15.1 15.1 0 01-2.08 3.14M6.61 6.61C4.5 8.18 3 11 3 11s3.5 7 9 7c1.06 0 2.04-.26 2.94-.68' />
+    </svg>
+  );
+}
+
 export default function Register() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
@@ -25,6 +38,9 @@ export default function Register() {
   const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [role, setRole] = useState<'Citizen' | 'FieldVolunteer' | 'ShelterManager' | 'Donor'>('Citizen');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
@@ -81,12 +97,36 @@ export default function Register() {
     return () => window.clearTimeout(timer);
   }, [verificationSuccess, navigate]);
 
+  const passwordRules = [
+    { label: 'A minimum of 8 characters', met: password.length >= 8 && password.length <= 128 },
+    { label: 'Lower and uppercase letters', met: /[a-z]/.test(password) && /[A-Z]/.test(password) },
+    { label: 'At least 1 number', met: /[0-9]/.test(password) },
+    { label: 'At least 1 symbol', met: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const metPasswordRules = passwordRules.filter((rule) => rule.met).length;
+  const passwordIsWeak = password.length < 8 || metPasswordRules <= 2;
+  const passwordStrength = passwordIsWeak
+    ? { label: 'Weak', color: '#ef4444', fill: metPasswordRules >= 2 ? '40%' : '25%' }
+    : metPasswordRules === 3
+      ? { label: 'Medium', color: '#f59e0b', fill: '70%' }
+      : { label: 'Very Strong', color: '#10b981', fill: '100%' };
+  const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
 
     if (!email.trim() || !password) {
       setErrorMessage('Please enter your email and password.');
+      return;
+    }
+
+    if (passwordRules.some((rule) => !rule.met) || password !== confirmPassword) {
+      setErrorMessage(
+        password !== confirmPassword
+          ? 'Passwords do not match.'
+          : 'Your password must meet all 4 password requirements.',
+      );
       return;
     }
 
@@ -505,7 +545,7 @@ export default function Register() {
                 </div>
               </div>
 
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
+              <div>
                 <div>
                   <label htmlFor='register-email' className={labelClasses}>
                     Email address
@@ -521,22 +561,111 @@ export default function Register() {
                     required
                   />
                 </div>
+              </div>
 
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                 <div>
                   <label htmlFor='register-password' className={labelClasses}>
                     Password
                   </label>
-                  <input
-                    id='register-password'
-                    type='password'
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    autoComplete='new-password'
-                    placeholder='Create a password'
-                    className={inputClasses}
-                    required
-                  />
+                  <div className='relative'>
+                    <input
+                      id='register-password'
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete='new-password'
+                      placeholder='Create a password'
+                      minLength={8}
+                      maxLength={128}
+                      className={`${inputClasses} pr-12`}
+                      required
+                    />
+                    <button
+                      type='button'
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      className='absolute inset-y-0 right-3 flex items-center text-slate-400 transition-colors hover:text-teal-300 focus:outline-none'
+                    >
+                      <PasswordVisibilityIcon visible={showPassword} />
+                    </button>
+                  </div>
                 </div>
+
+                <div>
+                  <label htmlFor='register-confirm-password' className={labelClasses}>
+                    Confirm Password
+                  </label>
+                  <div className='relative'>
+                    <input
+                      id='register-confirm-password'
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      autoComplete='new-password'
+                      placeholder='Confirm your password'
+                      maxLength={128}
+                      className={`${inputClasses} pr-12 ${passwordsMismatch ? 'border-red-500/70 focus:border-red-400 focus:ring-red-500/15' : ''}`}
+                      required
+                    />
+                    <button
+                      type='button'
+                      onClick={() => setShowConfirmPassword((visible) => !visible)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                      aria-pressed={showConfirmPassword}
+                      className='absolute inset-y-0 right-3 flex items-center text-slate-400 transition-colors hover:text-teal-300 focus:outline-none'
+                    >
+                      <PasswordVisibilityIcon visible={showConfirmPassword} />
+                    </button>
+                  </div>
+                  {passwordsMismatch && (
+                    <p role='alert' className='mt-1.5 ml-3 text-xs font-normal text-red-400'>
+                      Passwords do not match
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className='rounded-2xl border border-slate-700/70 bg-[#0b1120]/90 px-4 py-3.5'>
+                {password.length > 0 && (
+                  <>
+                    <div className='flex items-center justify-between text-xs'>
+                      <span className='font-medium text-slate-300'>Password strength</span>
+                      <span className='font-semibold' style={{ color: passwordStrength.color }}>
+                        {passwordStrength.label}
+                      </span>
+                    </div>
+                    <div className='mt-2 h-2 overflow-hidden rounded-full bg-slate-800/90'>
+                      <div
+                        className='h-full rounded-full transition-[width,background-color] duration-300 ease-out'
+                        style={{ width: passwordStrength.fill, backgroundColor: passwordStrength.color }}
+                      />
+                    </div>
+                  </>
+                )}
+                <ul className='mt-3 space-y-2'>
+                  {passwordRules.map((rule) => (
+                    <li
+                      key={rule.label}
+                      className={`flex items-center gap-2.5 text-xs transition-colors ${
+                        rule.met ? 'text-emerald-300' : 'text-slate-500'
+                      }`}
+                    >
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
+                          rule.met
+                            ? 'bg-emerald-500 text-slate-950 shadow-[0_0_8px_rgba(16,185,129,0.35)]'
+                            : 'border border-slate-600 bg-slate-900/40 text-transparent'
+                        }`}
+                        aria-hidden='true'
+                      >
+                        ✓
+                      </span>
+                      <span>{rule.label}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div>
