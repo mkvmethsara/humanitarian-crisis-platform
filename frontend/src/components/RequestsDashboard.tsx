@@ -70,6 +70,16 @@ interface AssistanceRequest {
 const resolveEvidenceUrl = (fileUrl: string) =>
   new URL(fileUrl, axiosClient.defaults.baseURL ?? window.location.origin).toString();
 
+const resolveVolunteerPhotoUrl = (fileUrl: string | null | undefined) => {
+  if (!fileUrl) return null;
+
+  try {
+    return new URL(fileUrl, axiosClient.defaults.baseURL ?? window.location.origin).toString();
+  } catch {
+    return null;
+  }
+};
+
 interface Volunteer {
   id: number;
   userId: string | null;
@@ -91,6 +101,7 @@ interface VolunteerProfile {
   isAvailable: boolean;
   availableDays: string | null;
   availableShift: string | null;
+  profilePhotoUrl: string | null;
   latitude: number;
   longitude: number;
 }
@@ -116,6 +127,40 @@ const availableShifts = [
   'Night (22:00-06:00)',
   '24/7 On-Call',
 ];
+const maxProfilePhotoSize = 5 * 1024 * 1024;
+const allowedProfilePhotoTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function VolunteerProfilePhotoPreview({
+  fullName,
+  profilePhotoUrl,
+}: {
+  fullName: string;
+  profilePhotoUrl: string | null | undefined;
+}) {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const imageUrl = resolveVolunteerPhotoUrl(profilePhotoUrl);
+  const initials = fullName.trim().split(/\s+/).filter(Boolean).slice(0, 2)
+    .map((part) => part[0]).join('').toUpperCase() || '?';
+
+  return (
+    <div
+      role="img"
+      aria-label={`${fullName} profile photo`}
+      className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-teal-400/25 bg-teal-500/10 text-lg font-semibold text-teal-800 dark:text-teal-200"
+    >
+      {imageUrl && failedImageUrl !== imageUrl ? (
+        <img
+          src={imageUrl}
+          alt=""
+          onError={() => setFailedImageUrl(imageUrl)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{initials}</span>
+      )}
+    </div>
+  );
+}
 
 interface ResourceMatchResult {
   assistanceRequestId: string;
@@ -371,6 +416,8 @@ export default function RequestsDashboard() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [isUploadingProfilePhoto, setIsUploadingProfilePhoto] = useState(false);
+  const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
   const [coordinateDrafts, setCoordinateDrafts] = useState({ latitude: '', longitude: '' });
   const [isOpen, setIsOpen] = useState(false);
   const [selectedMission, setSelectedMission] = useState<AssistanceRequest | null>(null);
@@ -784,7 +831,7 @@ export default function RequestsDashboard() {
     isAvailable = volunteerProfile?.isAvailable ?? false,
   ) => {
     event?.preventDefault();
-    if (!volunteerProfile || isSavingProfile) {
+    if (!volunteerProfile || isSavingProfile || isUploadingProfilePhoto) {
       return;
     }
 
@@ -815,6 +862,7 @@ export default function RequestsDashboard() {
         isAvailable,
         availableDays: volunteerProfile.availableDays,
         availableShift: volunteerProfile.availableShift,
+        profilePhotoUrl: volunteerProfile.profilePhotoUrl,
       });
       setVolunteerProfile(response.data);
       setCoordinateDrafts({
@@ -827,6 +875,41 @@ export default function RequestsDashboard() {
       setProfileError('Unable to save your profile. Please try again.');
     } finally {
       setIsSavingProfile(false);
+    }
+  };
+
+  const uploadVolunteerProfilePhoto = async (file: File) => {
+    if (!volunteerProfile || isSavingProfile || isUploadingProfilePhoto) {
+      return;
+    }
+
+    setIsUploadingProfilePhoto(true);
+    setProfilePhotoError(null);
+    setProfileSaved(false);
+    try {
+      const photoFormData = new FormData();
+      photoFormData.append('file', file);
+      const response = await axiosClient.post<{ url: string }>('/Volunteers/photo', photoFormData);
+      if (typeof response.data?.url !== 'string' || !response.data.url.trim()) {
+        throw new Error('Photo upload did not return a URL.');
+      }
+
+      const profilePhotoUrl = response.data.url.trim();
+      setVolunteerProfile((currentProfile) =>
+        currentProfile ? { ...currentProfile, profilePhotoUrl } : currentProfile,
+      );
+    } catch (error: unknown) {
+      console.error('Unable to upload volunteer profile photo:', error);
+      const responseData = axios.isAxiosError(error) ? error.response?.data : null;
+      const responseMessage =
+        typeof responseData === 'string'
+          ? responseData
+          : responseData && typeof responseData === 'object' && 'message' in responseData
+            ? String(responseData.message)
+            : null;
+      setProfilePhotoError(responseMessage || 'Unable to upload your profile photo. Please try again.');
+    } finally {
+      setIsUploadingProfilePhoto(false);
     }
   };
 
@@ -1406,7 +1489,7 @@ export default function RequestsDashboard() {
                     <input
                       type="checkbox"
                       checked={volunteerProfile?.isAvailable ?? false}
-                      disabled={!volunteerProfile || isSavingProfile}
+                      disabled={!volunteerProfile || isSavingProfile || isUploadingProfilePhoto}
                       onChange={(event) => void saveVolunteerProfile(undefined, event.target.checked)}
                       className="peer sr-only"
                       aria-label="Toggle duty status"
@@ -1450,6 +1533,54 @@ export default function RequestsDashboard() {
                   <p className="tx-muted mt-1 text-xs">Keep your skills, base location, and scheduling preferences current.</p>
                 </div>
                 <form noValidate className="grid gap-4 md:grid-cols-2" onSubmit={(event) => void saveVolunteerProfile(event)}>
+                  <div className="flex flex-wrap items-center gap-4 md:col-span-2">
+                    <VolunteerProfilePhotoPreview
+                      fullName={volunteerProfile.fullName}
+                      profilePhotoUrl={volunteerProfile.profilePhotoUrl}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <label htmlFor="volunteer-profile-photo" className="mb-1.5 block text-xs tx-muted">
+                        Profile photo
+                      </label>
+                      <input
+                        id="volunteer-profile-photo"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                        disabled={isSavingProfile || isUploadingProfilePhoto}
+                        onChange={(event) => {
+                          const input = event.currentTarget;
+                          const selectedFile = input.files?.[0] ?? null;
+                          input.value = '';
+                          if (!selectedFile) return;
+                          setProfileSaved(false);
+
+                          if (!allowedProfilePhotoTypes.has(selectedFile.type)) {
+                            setProfilePhotoError('Choose a JPG, JPEG, PNG, or WEBP image.');
+                            return;
+                          }
+                          if (selectedFile.size === 0) {
+                            setProfilePhotoError('Choose a non-empty image file.');
+                            return;
+                          }
+                          if (selectedFile.size > maxProfilePhotoSize) {
+                            setProfilePhotoError('Profile photos must be 5 MB or smaller.');
+                            return;
+                          }
+
+                          setProfilePhotoError(null);
+                          void uploadVolunteerProfilePhoto(selectedFile);
+                        }}
+                        className="block w-full text-xs tx-muted file:mr-3 file:rounded-full file:border-0 file:bg-teal-500/15 file:px-4 file:py-2 file:text-xs file:font-medium file:text-teal-800 hover:file:bg-teal-500/25 dark:file:text-teal-200"
+                      />
+                      <p className="mt-1 text-[11px] tx-muted">JPG, PNG, or WEBP up to 5 MB. Save your profile to apply the uploaded photo.</p>
+                      {isUploadingProfilePhoto && (
+                        <p role="status" className="mt-2 text-xs tx-muted">Uploading profile photo...</p>
+                      )}
+                      {profilePhotoError && (
+                        <p role="alert" className="mt-2 text-xs fg-red">{profilePhotoError}</p>
+                      )}
+                    </div>
+                  </div>
                   <label className="grid gap-1.5 text-xs tx-muted">
                     Skills
                     <input
@@ -1555,7 +1686,7 @@ export default function RequestsDashboard() {
                     ) : <span />}
                     <button
                       type="submit"
-                      disabled={isSavingProfile}
+                      disabled={isSavingProfile || isUploadingProfilePhoto}
                       className="btn-teal rounded-full px-5 py-2 text-xs font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isSavingProfile ? 'Saving...' : 'Save profile'}
