@@ -9,6 +9,7 @@ import CoordinatorDashboard from './components/CoordinatorDashboard';
 import PartnerOrganizationsDashboard from './components/PartnerOrganizationsDashboard';
 import Login from './components/Login';
 import Register from './components/Register';
+import ForgotPassword from './pages/ForgotPassword';
 import DonationsDashboard from './pages/DonationsDashboard';
 import CitizenProfile from './pages/CitizenProfile';
 import RequestsDashboard from './components/RequestsDashboard';
@@ -28,6 +29,7 @@ function App() {
           <Route path='/' element={<CrisisReportingDashboard />} />
           <Route path='/login' element={<Login />} />
           <Route path='/register' element={<Register />} />
+          <Route path='/forgot-password' element={<ForgotPassword />} />
           <Route
             path='/citizen/profile'
             element={

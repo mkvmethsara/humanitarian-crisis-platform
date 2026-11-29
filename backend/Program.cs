@@ -188,7 +188,8 @@ if (app.Environment.IsDevelopment())
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(coordinatorPassword),
             SecurityStamp = Guid.NewGuid().ToString(),
             Role = UserRole.Coordinator,
-            IsActive = true
+            IsActive = true,
+            EmailConfirmed = true
         };
 
         context.Users.Add(coordinator);
@@ -196,9 +197,10 @@ if (app.Environment.IsDevelopment())
     }
     else
     {
-        if (coordinator.Role != UserRole.Coordinator)
+        if (coordinator.Role != UserRole.Coordinator || !coordinator.EmailConfirmed)
         {
             coordinator.Role = UserRole.Coordinator;
+            coordinator.EmailConfirmed = true;
             await context.SaveChangesAsync();
         }
     }

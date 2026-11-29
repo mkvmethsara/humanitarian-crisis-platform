@@ -29,6 +29,13 @@ public class CitizenApiTests
         });
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
 
+        var verifyResponse = await client.PostAsJsonAsync("/api/Auth/verify-email", new
+        {
+            email,
+            code = factory.SmtpMailSender.GetLatestCode(email)
+        });
+        Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
+
         var loginResponse = await client.PostAsJsonAsync("/api/Auth/login", new
         {
             email,
@@ -126,6 +133,13 @@ public class CitizenApiTests
             contactNumber = ""
         });
         Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
+
+        var verifyResponse = await client.PostAsJsonAsync("/api/Auth/verify-email", new
+        {
+            email,
+            code = factory.SmtpMailSender.GetLatestCode(email)
+        });
+        Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
 
         var loginResponse = await client.PostAsJsonAsync("/api/Auth/login", new
         {

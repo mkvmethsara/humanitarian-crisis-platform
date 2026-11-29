@@ -2,6 +2,7 @@ using System.Net.Mail;
 using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.Models;
 using HumanitarianPlatform.API.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -91,6 +92,111 @@ public class SmtpEmailNotificationServiceTests
         Assert.Equal("Sent", (await context.NotificationLogs.SingleAsync()).Status);
     }
 
+    [Fact]
+    public async Task SendAsync_PasswordResetPreservesBrandedMessageBody()
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender();
+        var service = new SmtpEmailNotificationService(
+            context,
+            Options.Create(CreateEnabledSettings()),
+            mailSender,
+            NullLogger<SmtpEmailNotificationService>.Instance,
+            new NotificationTemplateService());
+        const string body = "<!DOCTYPE html><html><body>123456 Expires in: 2 minutes</body></html>";
+
+        await service.SendAsync(
+            "password-reset:user-id:unique",
+            "requester@example.com",
+            "Your Human Aid password reset code",
+            "PasswordReset",
+            body);
+
+        Assert.Equal("Your Human Aid password reset code", mailSender.LastSubject);
+        Assert.Equal(body, mailSender.LastBody);
+    }
+
+    [Fact]
+    public async Task SendAsync_PasswordResetUsesEmailConfigurationWithSharedSmtpSender()
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Email:SmtpHost"] = "reset-smtp.example.com",
+                ["Email:SmtpPort"] = "2525",
+                ["Email:Username"] = "reset-user",
+                ["Email:Password"] = "reset-password",
+                ["Email:FromAddress"] = "reset@example.com",
+                ["Email:FromName"] = "Human Aid"
+            })
+            .Build();
+        var service = new SmtpEmailNotificationService(
+            context,
+            Options.Create(new SmtpSettings()),
+            mailSender,
+            NullLogger<SmtpEmailNotificationService>.Instance,
+            configuration: configuration);
+
+        await service.SendAsync(
+            "password-reset:user-id:configured",
+            "requester@example.com",
+            "Reset",
+            "PasswordReset",
+            "<!DOCTYPE html><html><body>123456</body></html>");
+
+        Assert.Equal("reset-smtp.example.com", mailSender.LastSettings?.Host);
+        Assert.Equal(2525, mailSender.LastSettings?.Port);
+        Assert.Equal("reset-user", mailSender.LastSettings?.Username);
+        Assert.Equal("reset-password", mailSender.LastSettings?.Password);
+        Assert.Equal("reset@example.com", mailSender.LastSettings?.FromEmail);
+        Assert.Equal("Human Aid", mailSender.LastSettings?.FromName);
+    }
+
+    [Fact]
+    public async Task SendAsync_PasswordResetLogsAndRethrowsSmtpFailure()
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender
+        {
+            ExceptionToThrow = new SmtpException("SMTP unavailable")
+        };
+        var service = CreateService(context, CreateEnabledSettings(), mailSender);
+
+        var exception = await Assert.ThrowsAsync<SmtpException>(() =>
+            service.SendAsync(
+                "password-reset:user-id:failure",
+                "requester@example.com",
+                "Reset",
+                "PasswordReset",
+                "<!DOCTYPE html><html><body>123456</body></html>"));
+
+        Assert.Equal("SMTP unavailable", exception.Message);
+        var log = await context.NotificationLogs.SingleAsync();
+        Assert.Equal("Failed", log.Status);
+        Assert.Equal("SMTP unavailable", log.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task SendAsync_PasswordResetWithoutSmtpConfigurationDoesNotSimulateSuccess()
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender();
+        var service = CreateService(context, new SmtpSettings(), mailSender);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SendAsync(
+                "password-reset:user-id:missing-config",
+                "requester@example.com",
+                "Reset",
+                "PasswordReset",
+                "<!DOCTYPE html><html><body>123456</body></html>"));
+
+        Assert.Equal(0, mailSender.SendCount);
+        Assert.Equal("Failed", (await context.NotificationLogs.SingleAsync()).Status);
+    }
+
     private static ApplicationDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase($"Notifications-{Guid.NewGuid():N}")
@@ -123,6 +229,12 @@ public class SmtpEmailNotificationServiceTests
 
         public Exception? ExceptionToThrow { get; init; }
 
+        public string? LastSubject { get; private set; }
+
+        public string? LastBody { get; private set; }
+
+        public SmtpSettings? LastSettings { get; private set; }
+
         public Task SendAsync(
             SmtpSettings settings,
             string recipientEmail,
@@ -131,6 +243,9 @@ public class SmtpEmailNotificationServiceTests
             CancellationToken cancellationToken)
         {
             SendCount++;
+            LastSettings = settings;
+            LastSubject = subject;
+            LastBody = body;
             return ExceptionToThrow is null
                 ? Task.CompletedTask
                 : Task.FromException(ExceptionToThrow);

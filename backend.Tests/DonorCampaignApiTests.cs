@@ -26,6 +26,13 @@ public class DonorCampaignApiTests
         });
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
 
+        var verify = await client.PostAsJsonAsync("/api/Auth/verify-email", new
+        {
+            email = "donor116@example.com",
+            code = factory.SmtpMailSender.GetLatestCode("donor116@example.com")
+        });
+        Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
+
         var login = await client.PostAsJsonAsync("/api/Auth/login", new
         {
             email = "donor116@example.com",
