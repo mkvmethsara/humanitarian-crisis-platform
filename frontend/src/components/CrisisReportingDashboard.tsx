@@ -76,6 +76,8 @@ interface PublicAssistanceRequestTracking {
 const defaultCenter: [number, number] = [6.9271, 79.8612];
 const maxEvidenceFileSize = 5 * 1024 * 1024;
 const allowedEvidenceExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+const submittedRequestsStorageKey = 'humanaid_submitted_requests';
+const maxSavedRequests = 15;
 const triageTags = [
   'Medical Emergency',
   'Trapped',
@@ -85,6 +87,78 @@ const triageTags = [
   'Transportation',
   'Accessibility Assistance',
 ];
+
+interface SavedSOSRequest {
+  id: string;
+  submittedAt: string;
+  category: string;
+  location?: string;
+}
+
+function isSavedSOSRequest(value: unknown): value is SavedSOSRequest {
+  if (!value || typeof value !== 'object') return false;
+  const request = value as Record<string, unknown>;
+  return typeof request.id === 'string'
+    && request.id.trim().length > 0
+    && typeof request.submittedAt === 'string'
+    && Number.isFinite(Date.parse(request.submittedAt))
+    && typeof request.category === 'string'
+    && request.category.trim().length > 0
+    && (request.location === undefined || typeof request.location === 'string');
+}
+
+function readSavedSOSRequests(): SavedSOSRequest[] {
+  try {
+    const stored = window.localStorage.getItem(submittedRequestsStorageKey);
+    if (!stored) return [];
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+
+    const seen = new Set<string>();
+    return parsed.filter((item): item is SavedSOSRequest => {
+      if (!isSavedSOSRequest(item) || seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    }).slice(0, maxSavedRequests);
+  } catch {
+    return [];
+  }
+}
+
+function writeSavedSOSRequests(requests: SavedSOSRequest[]) {
+  try {
+    window.localStorage.setItem(submittedRequestsStorageKey, JSON.stringify(requests));
+  } catch (error) {
+    console.error('Failed to save submitted SOS requests to localStorage:', error);
+  }
+}
+
+function saveSubmittedSOSRequest(
+  requestId: string,
+  category: string,
+  location: string,
+  currentRequests: SavedSOSRequest[],
+): SavedSOSRequest[] {
+  if (!requestId.trim() || !category.trim()) return currentRequests;
+
+  const savedRequest: SavedSOSRequest = {
+    id: requestId,
+    submittedAt: new Date().toISOString(),
+    category,
+    ...(location ? { location } : {}),
+  };
+  const seen = new Set<string>();
+  const updatedRequests = [savedRequest, ...currentRequests, ...readSavedSOSRequests()]
+    .filter((request) => {
+      if (seen.has(request.id)) return false;
+      seen.add(request.id);
+      return true;
+    })
+    .slice(0, maxSavedRequests);
+  writeSavedSOSRequests(updatedRequests);
+  return updatedRequests;
+}
+
 const requestStatusSteps = [
   { value: 'Pending', label: 'Pending' },
   { value: 'Assigned', label: 'Assigned' },
@@ -248,6 +322,11 @@ function CrisisReportingDashboardContent() {
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [savedRequests, setSavedRequests] = useState<SavedSOSRequest[]>(readSavedSOSRequests);
+  const [showAllRecentRequests, setShowAllRecentRequests] = useState(false);
+  const [confirmClearRecentRequests, setConfirmClearRecentRequests] = useState(false);
+  const [copiedRecentRequestId, setCopiedRecentRequestId] = useState<string | null>(null);
+  const [copyFailedRecentRequestId, setCopyFailedRecentRequestId] = useState<string | null>(null);
   const [trackingId, setTrackingId] = useState('');
   const [trackedRequest, setTrackedRequest] = useState<PublicAssistanceRequestTracking | null>(null);
   const [trackingError, setTrackingError] = useState<string | null>(null);
@@ -622,7 +701,14 @@ function CrisisReportingDashboardContent() {
         ? await axiosClient.post<{ id: string }>('/assistancerequests', payload)
         : await axios.post<{ id: string }>('http://localhost:5129/api/assistancerequests', payload);
 
-      setSubmittedRequestId(response.data.id);
+      const requestId = response.data.id;
+      setSubmittedRequestId(requestId);
+      if (typeof requestId === 'string' && requestId.trim()) {
+        const savedLocation = locationSearch.trim() || formData.description.trim().slice(0, 100);
+        setSavedRequests(
+          saveSubmittedSOSRequest(requestId, formData.crisisType, savedLocation, savedRequests),
+        );
+      }
       setCopyMessage(null);
       setFeedback({
         message: 'Assistance request submitted successfully. Help is on the way.',
@@ -666,15 +752,18 @@ function CrisisReportingDashboardContent() {
     }
   };
 
-  const handleTrackRequest = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleTrackRequest = async (
+    event?: React.FormEvent<HTMLFormElement>,
+    requestIdOverride?: string,
+  ) => {
+    event?.preventDefault();
     setTrackingError(null);
     setTrackedRequest(null);
     setFeedbackRating(0);
     setFeedbackComment('');
     setFeedbackError(null);
 
-    const requestId = trackingId.trim();
+    const requestId = (requestIdOverride ?? trackingId).trim();
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
       setTrackingError('Enter a valid request ID.');
       return;
@@ -695,6 +784,38 @@ function CrisisReportingDashboardContent() {
     } finally {
       setIsTracking(false);
     }
+  };
+
+  const handleCopySavedRequestId = async (requestId: string) => {
+    try {
+      await navigator.clipboard.writeText(requestId);
+      setCopiedRecentRequestId(requestId);
+      setCopyFailedRecentRequestId(null);
+      window.setTimeout(() => setCopiedRecentRequestId(null), 1500);
+    } catch {
+      setCopyFailedRecentRequestId(requestId);
+      setCopiedRecentRequestId(null);
+      window.setTimeout(() => setCopyFailedRecentRequestId(null), 1500);
+    }
+  };
+
+  const handleTrackSavedRequest = (requestId: string) => {
+    setTrackingId(requestId);
+    document.getElementById('track-request')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    void handleTrackRequest(undefined, requestId);
+  };
+
+  const removeSavedRequest = (requestId: string) => {
+    const updatedRequests = savedRequests.filter((request) => request.id !== requestId);
+    setSavedRequests(updatedRequests);
+    writeSavedSOSRequests(updatedRequests);
+  };
+
+  const clearSavedRequests = () => {
+    setSavedRequests([]);
+    writeSavedSOSRequests([]);
+    setConfirmClearRecentRequests(false);
+    setShowAllRecentRequests(false);
   };
 
   const handleSubmitRequestFeedback = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -998,6 +1119,114 @@ function CrisisReportingDashboardContent() {
                       </div>
                     )}
                   </div>
+                )}
+
+                {savedRequests.length > 0 && (
+                  <section aria-labelledby="recent-requests-heading" className="mb-4 min-w-0 rounded-xl border border-teal-200 bg-teal-50/60 p-3 sm:p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <h2 id="recent-requests-heading" className="min-w-0 flex-1 text-sm font-bold text-slate-900">
+                        {t('recentRequestsHeading')}
+                      </h2>
+                      {!confirmClearRecentRequests ? (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearRecentRequests(true)}
+                          className="min-h-8 shrink-0 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-white hover:text-slate-900"
+                        >
+                          {t('clear')}
+                        </button>
+                      ) : (
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 text-xs">
+                          <span className="font-medium text-slate-700">{t('clearAllQuestion')}</span>
+                          <button
+                            type="button"
+                            onClick={clearSavedRequests}
+                            className="min-h-8 shrink-0 rounded-lg px-2 font-semibold text-red-700 hover:bg-red-50"
+                          >
+                            {t('confirm')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearRecentRequests(false)}
+                            className="min-h-8 shrink-0 rounded-lg px-2 font-semibold text-slate-700 hover:bg-white"
+                          >
+                            {t('cancel')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <ul className="mt-2.5 space-y-2">
+                      {(showAllRecentRequests ? savedRequests : savedRequests.slice(0, 3)).map((request) => (
+                        <li key={request.id} className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
+                          <div className="flex min-w-0 items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-semibold text-slate-900">
+                                {request.category}
+                                <span className="font-normal text-slate-500">
+                                  {' · '}
+                                  {new Intl.DateTimeFormat(language, {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  }).format(new Date(request.submittedAt))}
+                                </span>
+                              </p>
+                              {request.location && (
+                                <p className="mt-0.5 break-words text-xs text-slate-600">{request.location}</p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={t('removeRequest')}
+                              onClick={() => removeSavedRequest(request.id)}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            >
+                              ×
+                            </button>
+                          </div>
+                          <div className="mt-2 flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                            <div className="w-full min-w-0 rounded-lg bg-slate-50 px-2.5 py-2 text-xs text-slate-700 sm:flex-1">
+                              <span className="font-sans">{t('requestId')}: </span>
+                              <span className="break-all font-mono">{request.id}</span>
+                            </div>
+                            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:shrink-0 sm:items-center">
+                              <button
+                                type="button"
+                                onClick={() => void handleCopySavedRequestId(request.id)}
+                                className="min-h-10 w-full whitespace-nowrap rounded-lg border border-teal-300 px-2.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 sm:min-h-8 sm:w-auto"
+                              >
+                                {copiedRecentRequestId === request.id
+                                  ? t('copied')
+                                  : copyFailedRecentRequestId === request.id
+                                    ? t('copyFailed')
+                                    : t('copyId')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleTrackSavedRequest(request.id)}
+                                disabled={isTracking}
+                                className="min-h-10 w-full whitespace-nowrap rounded-lg bg-teal-700 px-2.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60 sm:min-h-8 sm:w-auto"
+                              >
+                                {t('trackStatus')}
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {savedRequests.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllRecentRequests((showing) => !showing)}
+                        className="mt-2 min-h-8 rounded-lg px-2 text-xs font-semibold text-teal-800 hover:bg-white"
+                      >
+                        {showAllRecentRequests
+                          ? t('showLess')
+                          : t('showAllRequests').replace('{count}', String(savedRequests.length))}
+                      </button>
+                    )}
+                  </section>
                 )}
 
                 {/* STEP 1: WHERE (Unified Map Toolbar — Zero Stacked Clutter) */}
