@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import '../context/useTheme';
 import HeaderActions from './HeaderActions';
 import Sidebar from './Sidebar';
@@ -11,6 +12,13 @@ interface AdminUser {
   userName: string | null;
   role: string;
   isActive: boolean;
+  isPrimaryCoordinator: boolean;
+}
+
+interface AdminUserOnboardingResponse {
+  user: AdminUser;
+  emailSent: boolean;
+  notice: string | null;
 }
 
 interface CrisisEvent {
@@ -45,6 +53,7 @@ function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data: unknown = error.response?.data;
     if (typeof data === 'string') return data;
+    if (data && typeof data === 'object' && 'message' in data) return String(data.message);
     if (data && typeof data === 'object' && 'detail' in data) return String(data.detail);
     if (data && typeof data === 'object' && 'title' in data) return String(data.title);
   }
@@ -52,6 +61,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export default function AdminDashboard() {
+  const { userId, userEmail, userRole } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [crisisEvents, setCrisisEvents] = useState<CrisisEvent[]>([]);
@@ -69,6 +79,20 @@ export default function AdminDashboard() {
   const [latitudeError, setLatitudeError] = useState<string | null>(null);
   const [longitudeError, setLongitudeError] = useState<string | null>(null);
   const [coordinatePairError, setCoordinatePairError] = useState<string | null>(null);
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [onboardingFullName, setOnboardingFullName] = useState('');
+  const [onboardingEmail, setOnboardingEmail] = useState('');
+  const [onboardingRole, setOnboardingRole] = useState('Coordinator');
+  const [isOnboarding, setIsOnboarding] = useState(false);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const [onboardingSuccess, setOnboardingSuccess] = useState<AdminUserOnboardingResponse | null>(null);
+
+  const currentUser =
+    users.find((user) => userId && user.id.toLowerCase() === userId.toLowerCase()) ??
+    users.find((user) => user.email?.toLowerCase() === userEmail.toLowerCase());
+  const isCurrentUserPrimaryCoordinator = currentUser?.isPrimaryCoordinator ?? false;
+  const isNonPrimaryCoordinator =
+    userRole.toLowerCase() === 'coordinator' && !isCurrentUserPrimaryCoordinator;
 
   const loadData = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -206,6 +230,46 @@ export default function AdminDashboard() {
     }
   };
 
+  const onboardUser = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fullName = onboardingFullName.trim();
+    const email = onboardingEmail.trim();
+    if (!fullName || !email) {
+      setOnboardingError('Enter the new staff member’s full name and email address.');
+      return;
+    }
+
+    setIsOnboarding(true);
+    setOnboardingError(null);
+    setOnboardingSuccess(null);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const response = await axiosClient.post<AdminUserOnboardingResponse>('/admin/users', {
+        fullName,
+        email,
+        role: onboardingRole,
+      });
+      setOnboardingSuccess(response.data);
+      setOnboardingFullName('');
+      setOnboardingEmail('');
+      setSuccessMessage(`Created ${response.data.user.email ?? 'staff account'}.`);
+      await loadData();
+    } catch (error: unknown) {
+      console.error('Unable to onboard staff user:', error);
+      setOnboardingError(getErrorMessage(error));
+    } finally {
+      setIsOnboarding(false);
+    }
+  };
+
+  const closeOnboardingModal = () => {
+    if (isOnboarding) return;
+    setIsOnboardingOpen(false);
+    setOnboardingError(null);
+    setOnboardingSuccess(null);
+  };
+
   const activeUsersCount = users.filter((u) => u.isActive).length;
   const activeEventsCount = crisisEvents.filter((e) => e.isActive).length;
 
@@ -332,9 +396,23 @@ export default function AdminDashboard() {
                     <h2 className="tx-head text-[15px] font-semibold">Users &amp; roles</h2>
                     <p className="tx-muted mt-0.5 text-xs">Update role assignments and account access.</p>
                   </div>
-                  <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
-                    {users.length} {users.length === 1 ? 'user' : 'users'}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="ha-pill pill-slate rounded-full px-2.5 py-0.5 text-[11px] font-medium">
+                      {users.length} {users.length === 1 ? 'user' : 'users'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOnboardingError(null);
+                        setOnboardingSuccess(null);
+                        setOnboardingRole(isNonPrimaryCoordinator ? 'ShelterManager' : 'Coordinator');
+                        setIsOnboardingOpen(true);
+                      }}
+                      className="btn-teal rounded-full px-4 py-2 text-xs font-semibold transition-colors"
+                    >
+                      + Onboard staff
+                    </button>
+                  </div>
                 </div>
 
                 <div className="ops-scroll overflow-x-auto">
@@ -350,12 +428,23 @@ export default function AdminDashboard() {
                     <tbody className="ha-divide">
                       {users.map((user) => {
                         const selectedRole = selectedRoles[user.id] ?? user.role;
-                        const roleOptions = userRoles.includes(user.role)
-                          ? userRoles
-                          : [user.role, ...userRoles];
+                        const assignableRoles = isNonPrimaryCoordinator
+                          ? userRoles.filter((role) => role !== 'Coordinator')
+                          : userRoles;
+                        const roleOptions = assignableRoles.includes(user.role)
+                          ? assignableRoles
+                          : [user.role, ...assignableRoles];
                         const displayName = user.email ?? user.userName ?? '—';
                         const initials = displayName.slice(0, 2).toUpperCase();
                         const hasRoleChanged = selectedRole !== user.role;
+                        const isCoordinatorRowLocked =
+                          isNonPrimaryCoordinator && user.role === 'Coordinator';
+                        const userManagementTooltip = user.isPrimaryCoordinator
+                          ? 'The Primary Coordinator account cannot be demoted or deactivated.'
+                          : isCoordinatorRowLocked
+                            ? 'Only the primary system coordinator can manage Coordinator accounts.'
+                            : undefined;
+                        const isUserManagementLocked = Boolean(userManagementTooltip);
 
                         return (
                           <tr key={user.id} className="ha-row transition-colors duration-150">
@@ -365,7 +454,14 @@ export default function AdminDashboard() {
                                   {initials}
                                 </span>
                                 <div className="min-w-0">
-                                  <span className="tx-head block truncate font-medium">{displayName}</span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="tx-head block truncate font-medium">{displayName}</span>
+                                    {user.isPrimaryCoordinator && (
+                                      <span className="ha-pill pill-teal shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                                        Primary
+                                      </span>
+                                    )}
+                                  </div>
                                   {user.email && user.userName && user.email !== user.userName && (
                                     <span className="tx-muted mt-0.5 block truncate text-xs">{user.userName}</span>
                                   )}
@@ -374,14 +470,14 @@ export default function AdminDashboard() {
                             </td>
 
                             <td className="px-6 py-4">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2" title={userManagementTooltip}>
                                 <label className="sr-only" htmlFor={`role-${user.id}`}>
                                   Role for {user.email ?? user.userName}
                                 </label>
                                 <select
                                   id={`role-${user.id}`}
                                   value={selectedRole}
-                                  disabled={isSaving}
+                                  disabled={isSaving || isUserManagementLocked}
                                   onChange={(change) => setSelectedRoles((current) => ({ ...current, [user.id]: change.target.value }))}
                                   className="btn-ghost rounded-full px-3.5 py-1.5 text-xs font-medium outline-none focus:border-[var(--primary)]"
                                 >
@@ -389,7 +485,7 @@ export default function AdminDashboard() {
                                 </select>
                                 <button
                                   type="button"
-                                  disabled={isSaving || !hasRoleChanged}
+                                  disabled={isSaving || isUserManagementLocked || !hasRoleChanged}
                                   onClick={() => void saveUserRole(user)}
                                   className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
                                     hasRoleChanged ? 'btn-teal' : 'btn-ghost'
@@ -408,16 +504,18 @@ export default function AdminDashboard() {
                             </td>
 
                             <td className="px-6 py-4 text-right">
-                              <button
-                                type="button"
-                                disabled={isSaving}
-                                onClick={() => void toggleUserStatus(user)}
-                                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 disabled:opacity-40 ${
-                                  user.isActive ? 'btn-red' : 'ha-pill pill-teal hover:brightness-110'
-                                }`}
-                              >
-                                {user.isActive ? 'Deactivate' : 'Activate'}
-                              </button>
+                              <span title={userManagementTooltip}>
+                                <button
+                                  type="button"
+                                  disabled={isSaving || isUserManagementLocked}
+                                  onClick={() => void toggleUserStatus(user)}
+                                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
+                                    user.isActive ? 'btn-red' : 'ha-pill pill-teal hover:brightness-110'
+                                  }`}
+                                >
+                                  {user.isActive ? 'Deactivate' : 'Activate'}
+                                </button>
+                              </span>
                             </td>
                           </tr>
                         );
@@ -638,6 +736,133 @@ export default function AdminDashboard() {
           </div>
         </div>
       </main>
+      {isOnboardingOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4 backdrop-blur-sm">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="onboard-staff-title"
+            className="ha-card my-auto w-full max-w-lg rounded-3xl p-6 shadow-2xl"
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 id="onboard-staff-title" className="tx-head text-lg font-semibold">Onboard staff</h2>
+                <p className="tx-muted mt-1 text-sm">Create a staff account and send a secure password setup code.</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeOnboardingModal}
+                disabled={isOnboarding}
+                aria-label="Close onboarding dialog"
+                className="btn-ghost rounded-full px-3 py-1.5 text-sm disabled:opacity-50"
+              >
+                ×
+              </button>
+            </div>
+
+            {onboardingSuccess ? (
+              <div className="space-y-4">
+                <div
+                  role="status"
+                  className={`rounded-2xl border px-4 py-4 text-sm ${
+                    onboardingSuccess.emailSent
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  <p className="font-semibold">
+                    {onboardingSuccess.emailSent ? 'Account created and invitation sent.' : 'Account created; invitation not sent.'}
+                  </p>
+                  {onboardingSuccess.notice && <p className="mt-1">{onboardingSuccess.notice}</p>}
+                  <p className="mt-2">
+                    The new staff member can continue at{' '}
+                    <a href="/forgot-password" className="font-semibold underline underline-offset-2">
+                      password setup / forgot password
+                    </a>.
+                  </p>
+                </div>
+                <p className="tx-muted text-xs">
+                  {onboardingSuccess.user.email} · {onboardingSuccess.user.role}
+                </p>
+                <div className="flex justify-end">
+                  <button type="button" onClick={closeOnboardingModal} className="btn-teal rounded-full px-5 py-2 text-sm font-medium">
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(event) => void onboardUser(event)} className="space-y-4">
+                <div>
+                  <label htmlFor="onboard-full-name" className="tx-body mb-1.5 ml-3 block text-xs font-medium">Full name</label>
+                  <input
+                    id="onboard-full-name"
+                    type="text"
+                    required
+                    maxLength={200}
+                    autoComplete="name"
+                    value={onboardingFullName}
+                    onChange={(event) => setOnboardingFullName(event.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="onboard-email" className="tx-body mb-1.5 ml-3 block text-xs font-medium">Email address</label>
+                  <input
+                    id="onboard-email"
+                    type="email"
+                    required
+                    maxLength={256}
+                    autoComplete="email"
+                    value={onboardingEmail}
+                    onChange={(event) => setOnboardingEmail(event.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="onboard-role" className="tx-body mb-1.5 ml-3 block text-xs font-medium">Role</label>
+                  <select
+                    id="onboard-role"
+                    value={onboardingRole}
+                    onChange={(event) => setOnboardingRole(event.target.value)}
+                    className={inputClass}
+                  >
+                    {(isNonPrimaryCoordinator
+                      ? userRoles.filter((role) => role !== 'Coordinator')
+                      : userRoles
+                    ).map((role) => (
+                      <option key={role} value={role}>
+                        {role.replace(/([a-z])([A-Z])/g, '$1 $2')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {onboardingError && (
+                  <div role="alert" className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-300">
+                    {onboardingError}
+                  </div>
+                )}
+                <div className="flex justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={isOnboarding}
+                    onClick={closeOnboardingModal}
+                    className="btn-ghost rounded-full px-5 py-2 text-sm font-medium disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isOnboarding}
+                    className="btn-teal rounded-full px-5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isOnboarding ? 'Creating account…' : 'Create account'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

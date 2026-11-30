@@ -125,6 +125,7 @@ builder.Services.AddScoped<INotificationTemplateService, NotificationTemplateSer
 builder.Services.AddScoped<SmtpEmailNotificationService>();
 builder.Services.AddScoped<IEmailNotificationService>(serviceProvider =>
     serviceProvider.GetRequiredService<SmtpEmailNotificationService>());
+builder.Services.AddScoped<IAdminUserOnboardingService, AdminUserOnboardingService>();
 builder.Services.AddScoped<INotificationDeliveryService>(serviceProvider =>
     serviceProvider.GetRequiredService<SmtpEmailNotificationService>());
 builder.Services.AddSingleton<INotificationQueueService, NotificationQueueService>();
@@ -169,23 +170,51 @@ Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "evidence"));
 Directory.CreateDirectory(Path.Combine(webRoot, "uploads", "volunteers"));
 app.Environment.WebRootPath = webRoot;
 
+var bootstrapCoordinatorEmail = BootstrapCoordinatorIdentity.GetEmail(builder.Configuration, builder.Environment);
+var bootstrapCoordinatorPassword = builder.Configuration["BootstrapCoordinator:Password"];
+var bootstrapCoordinatorFullName = builder.Configuration["BootstrapCoordinator:FullName"];
 if (app.Environment.IsDevelopment())
 {
+    bootstrapCoordinatorPassword = string.IsNullOrWhiteSpace(bootstrapCoordinatorPassword)
+        ? "Coord@1234!"
+        : bootstrapCoordinatorPassword;
+    bootstrapCoordinatorFullName = string.IsNullOrWhiteSpace(bootstrapCoordinatorFullName)
+        ? "Development Coordinator"
+        : bootstrapCoordinatorFullName.Trim();
+}
+
+var bootstrapLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BootstrapCoordinator");
+if (string.IsNullOrWhiteSpace(bootstrapCoordinatorEmail) ||
+    string.IsNullOrWhiteSpace(bootstrapCoordinatorPassword))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        bootstrapLogger.LogInformation(
+            "Coordinator bootstrap skipped because BootstrapCoordinator:Email and BootstrapCoordinator:Password are not both configured.");
+    }
+}
+else
+{
+    bootstrapCoordinatorEmail = bootstrapCoordinatorEmail.Trim();
+    bootstrapCoordinatorFullName = string.IsNullOrWhiteSpace(bootstrapCoordinatorFullName)
+        ? bootstrapCoordinatorEmail.Split('@')[0]
+        : bootstrapCoordinatorFullName.Trim();
     using var scope = app.Services.CreateScope();
     var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-
-    const string coordinatorEmail = "coordinator@humanaid.local";
-    const string coordinatorPassword = "Coord@1234!";
-
-    var coordinator = await context.Users.SingleOrDefaultAsync(user => user.Email == coordinatorEmail);
+    var normalizedBootstrapEmail = bootstrapCoordinatorEmail.ToUpperInvariant();
+    var coordinator = await context.Users.SingleOrDefaultAsync(
+        user => user.NormalizedEmail == normalizedBootstrapEmail ||
+            (user.Email != null && user.Email.ToUpper() == normalizedBootstrapEmail));
     if (coordinator is null)
     {
         coordinator = new User
         {
-            Email = coordinatorEmail,
-            UserName = coordinatorEmail,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(coordinatorPassword),
+            Email = bootstrapCoordinatorEmail,
+            NormalizedEmail = bootstrapCoordinatorEmail.ToUpperInvariant(),
+            UserName = bootstrapCoordinatorEmail,
+            NormalizedUserName = bootstrapCoordinatorEmail.ToUpperInvariant(),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(bootstrapCoordinatorPassword),
             SecurityStamp = Guid.NewGuid().ToString(),
             Role = UserRole.Coordinator,
             IsActive = true,
@@ -194,8 +223,19 @@ if (app.Environment.IsDevelopment())
 
         context.Users.Add(coordinator);
         await context.SaveChangesAsync();
+        var roleResult = await userManager.AddToRoleAsync(coordinator, nameof(UserRole.Coordinator));
+        if (!roleResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Unable to assign the bootstrap Coordinator role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+        }
+
+        bootstrapLogger.LogInformation(
+            "Bootstrapped Coordinator {CoordinatorFullName} ({CoordinatorEmail}).",
+            bootstrapCoordinatorFullName,
+            bootstrapCoordinatorEmail);
     }
-    else
+    else if (app.Environment.IsDevelopment())
     {
         if (coordinator.Role != UserRole.Coordinator || !coordinator.EmailConfirmed)
         {
@@ -203,18 +243,21 @@ if (app.Environment.IsDevelopment())
             coordinator.EmailConfirmed = true;
             await context.SaveChangesAsync();
         }
-    }
 
-    if (!await userManager.IsInRoleAsync(coordinator, nameof(UserRole.Coordinator)))
-    {
-        var roleResult = await userManager.AddToRoleAsync(coordinator, nameof(UserRole.Coordinator));
-        if (!roleResult.Succeeded)
+        if (!await userManager.IsInRoleAsync(coordinator, nameof(UserRole.Coordinator)))
         {
-            throw new InvalidOperationException(
-                $"Unable to assign the development Coordinator role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+            var roleResult = await userManager.AddToRoleAsync(coordinator, nameof(UserRole.Coordinator));
+            if (!roleResult.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    $"Unable to assign the development Coordinator role: {string.Join("; ", roleResult.Errors.Select(error => error.Description))}");
+            }
         }
     }
+}
 
+if (app.Environment.IsDevelopment())
+{
     app.UseSwagger();
     app.UseSwaggerUI();
 }

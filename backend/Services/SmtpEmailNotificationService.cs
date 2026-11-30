@@ -123,7 +123,8 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         ArgumentException.ThrowIfNullOrWhiteSpace(recipientEmail);
 
         var isPasswordReset = string.Equals(eventType, "PasswordReset", StringComparison.OrdinalIgnoreCase);
-        if (_templateService is not null && !isPasswordReset)
+        var isOnboardingInvitation = string.Equals(eventType, "UserOnboarding", StringComparison.OrdinalIgnoreCase);
+        if (_templateService is not null && !isPasswordReset && !isOnboardingInvitation)
         {
             var requestId = Guid.Empty;
             foreach (var segment in idempotencyKey.Split(':'))
@@ -251,6 +252,66 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> SendOnboardingInvitationAsync(
+        string idempotencyKey,
+        string recipientEmail,
+        string recipientName,
+        string invitedBy,
+        string role,
+        string setupCode,
+        string setupUrl,
+        CancellationToken cancellationToken = default)
+    {
+        var safeName = WebUtility.HtmlEncode(recipientName);
+        var safeInviter = WebUtility.HtmlEncode(invitedBy);
+        var safeRole = WebUtility.HtmlEncode(role);
+        var safeSetupUrl = WebUtility.HtmlEncode(setupUrl);
+        var body = $"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Human Aid account invitation</title></head>
+            <body style="margin:0;padding:24px 12px;background-color:#0b1120;font-family:Arial,Helvetica,sans-serif;color:#ffffff;">
+              <table role="presentation" width="100%" style="border-collapse:collapse;background-color:#0b1120;">
+                <tr><td align="center">
+                  <table role="presentation" width="100%" style="max-width:520px;border-collapse:separate;border-spacing:0;background-color:#0f1d2e;border-radius:16px;">
+                    <tr><td style="padding:28px 24px 20px;text-align:center;">
+                      <div style="font-size:26px;line-height:32px;font-weight:bold;letter-spacing:1px;color:#ffffff;">HUMAN AID</div>
+                      <div style="padding-top:6px;font-size:14px;line-height:20px;color:#cbd5e1;">Humanitarian Crisis Response Platform</div>
+                    </td></tr>
+                    <tr><td style="padding:0 24px 24px;font-size:15px;line-height:24px;color:#cbd5e1;">
+                      <p>Hello {safeName},</p>
+                      <p>{safeInviter} invited you to join Human Aid as a <strong style="color:#ffffff;">{safeRole}</strong>.</p>
+                      <p>Use this six-digit setup code to choose your password:</p>
+                      <div style="padding:18px;border:2px dashed #2dd4bf;border-radius:12px;background:#070d17;text-align:center;font-family:Consolas,'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#34d399;">{setupCode}</div>
+                      <p>This code expires in two minutes. If it expires, request a fresh code from the password setup page.</p>
+                      <p style="text-align:center;margin:28px 0;">
+                        <a href="{safeSetupUrl}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:bold;">Set your password</a>
+                      </p>
+                    </td></tr>
+                  </table>
+                </td></tr>
+              </table>
+            </body>
+            </html>
+            """;
+
+        var subject = $"Your Human Aid {role} account invitation";
+        await SendAsync(
+            idempotencyKey,
+            recipientEmail,
+            subject,
+            "UserOnboarding",
+            body,
+            cancellationToken);
+
+        var status = await _context.NotificationLogs
+            .AsNoTracking()
+            .Where(notification => notification.IdempotencyKey == idempotencyKey)
+            .Select(notification => notification.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+        return string.Equals(status, "Sent", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<bool> DeliverQueuedAsync(

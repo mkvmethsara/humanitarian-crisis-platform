@@ -60,22 +60,32 @@ export default function ForgotPassword() {
   const location = useLocation();
   const navigate = useNavigate();
   const emailFromLogin = getEmailFromState(location.state);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [email, setEmail] = useState(emailFromLogin);
-  const [maskedEmail, setMaskedEmail] = useState(emailFromLogin ? maskEmail(emailFromLogin) : '');
+  const searchParams = new URLSearchParams(location.search);
+  const inviteEmail = searchParams.get('email')?.trim() ?? '';
+  const isInvitationSetup = searchParams.get('setup') === '1' && Boolean(inviteEmail);
+  const inviteExpiry = Number(searchParams.get('expires'));
+  const inviteCountdown = isInvitationSetup &&
+    Number.isFinite(inviteExpiry)
+    ? Math.max(0, Math.ceil(inviteExpiry - Date.now() / 1000))
+    : 0;
+  const initialEmail = inviteEmail || emailFromLogin;
+  const [step, setStep] = useState<1 | 2 | 3>(isInvitationSetup ? 2 : 1);
+  const [email, setEmail] = useState(initialEmail);
+  const [maskedEmail, setMaskedEmail] = useState(initialEmail ? maskEmail(initialEmail) : '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState<string[]>(Array(6).fill(''));
   const [padlockState, setPadlockState] = useState<PadlockState>('locked');
-  const [resendCountdown, setResendCountdown] = useState(0);
+  const [resendCountdown, setResendCountdown] = useState(inviteCountdown);
+  const [isUsingExistingCode, setIsUsingExistingCode] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const verificationInputs = useRef<Array<HTMLInputElement | null>>([]);
   const verificationInFlight = useRef(false);
-  const resendCountdownRef = useRef(0);
+  const resendCountdownRef = useRef(inviteCountdown);
 
   const passwordRules = [
     { label: 'A minimum of 8 characters', met: password.length >= 8 && password.length <= 128 },
@@ -119,10 +129,10 @@ export default function ForgotPassword() {
   }, [step, resendCountdown]);
 
   useEffect(() => {
-    if (step !== 2 || resendCountdown > 0 || padlockState === 'success') return;
+    if (step !== 2 || isUsingExistingCode || resendCountdown > 0 || padlockState === 'success') return;
     setPadlockState('error');
     setErrorMessage(expiredCodeMessage);
-  }, [step, resendCountdown, padlockState]);
+  }, [step, isUsingExistingCode, resendCountdown, padlockState]);
 
   useEffect(() => {
     if (step !== 2 || padlockState !== 'success') return;
@@ -140,7 +150,7 @@ export default function ForgotPassword() {
       return;
     }
 
-    if (resendCountdown <= 0) {
+    if (!isUsingExistingCode && resendCountdown <= 0) {
       setPadlockState('error');
       setErrorMessage(expiredCodeMessage);
       return;
@@ -159,12 +169,13 @@ export default function ForgotPassword() {
       .finally(() => {
         verificationInFlight.current = false;
       });
-  }, [step, verificationCode, padlockState, resendCountdown, email]);
+  }, [step, verificationCode, padlockState, resendCountdown, email, isUsingExistingCode]);
 
   const handleRequestCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
     setIsSubmitting(true);
+    setIsUsingExistingCode(false);
 
     try {
       const response = await axiosClient.post<{ maskedEmail: string }>('/Auth/forgot-password', {
@@ -183,6 +194,22 @@ export default function ForgotPassword() {
     }
   };
 
+  const handleUseExistingCode = () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMessage('Please enter your email address.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setMaskedEmail(maskEmail(trimmedEmail));
+    setVerificationCode(Array(6).fill(''));
+    setPadlockState('locked');
+    setIsUsingExistingCode(true);
+    setStep(2);
+    window.requestAnimationFrame(() => verificationInputs.current[0]?.focus());
+  };
+
   const handleResendCode = async () => {
     setErrorMessage(null);
     setVerificationCode(Array(6).fill(''));
@@ -195,6 +222,7 @@ export default function ForgotPassword() {
         email: email.trim(),
       });
       setMaskedEmail(response.data.maskedEmail);
+      setIsUsingExistingCode(false);
       resendCountdownRef.current = 120;
       setResendCountdown(120);
       setPadlockState('locked');
@@ -210,7 +238,7 @@ export default function ForgotPassword() {
     event.preventDefault();
     setErrorMessage(null);
 
-    if (resendCountdownRef.current <= 0) {
+    if (!isUsingExistingCode && resendCountdownRef.current <= 0) {
       setStep(2);
       setPadlockState('error');
       setErrorMessage(expiredCodeMessage);
@@ -482,6 +510,13 @@ export default function ForgotPassword() {
                   >
                     {isSubmitting ? 'Sending code...' : 'Reset password'}
                   </button>
+                  <button
+                    type='button'
+                    onClick={handleUseExistingCode}
+                    className='w-full rounded-full border border-teal-700/30 bg-teal-50/90 py-2.5 text-sm font-medium text-teal-800 transition-colors hover:bg-teal-100 focus:outline-none focus:ring-4 focus:ring-teal-500/20 dark:border-teal-400/25 dark:bg-teal-400/10 dark:text-teal-200 dark:hover:bg-teal-400/15'
+                  >
+                    I already have a 6-digit code
+                  </button>
                   <Link to='/login' className='block text-center text-xs font-medium text-teal-400 transition-colors hover:text-teal-300'>
                     Back to Sign in
                   </Link>
@@ -518,7 +553,9 @@ export default function ForgotPassword() {
                     ))}
                   </div>
                   <div className='text-center text-xs text-slate-400' aria-live='polite'>
-                    {resendCountdown > 0 ? (
+                    {isUsingExistingCode ? (
+                      'Enter the 6-digit code you already received.'
+                    ) : resendCountdown > 0 ? (
                       <>Code expires in <span className='font-semibold text-teal-300'>{Math.floor(resendCountdown / 60)}:{String(resendCountdown % 60).padStart(2, '0')}</span></>
                     ) : (
                       <span className='text-red-300'>Code expired</span>

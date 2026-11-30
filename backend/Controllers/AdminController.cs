@@ -3,7 +3,9 @@ using HumanitarianPlatform.API.Data;
 using HumanitarianPlatform.API.DTOs;
 using HumanitarianPlatform.API.Enums;
 using HumanitarianPlatform.API.Models;
+using HumanitarianPlatform.API.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +17,27 @@ namespace HumanitarianPlatform.API.Controllers;
 [Authorize]
 public class AdminController : ControllerBase
 {
+    private const string CoordinatorManagementErrorMessage =
+        "Only the primary system coordinator can manage Coordinator accounts.";
+
     private readonly ApplicationDbContext _context;
     private readonly UserManager<User> _userManager;
+    private readonly IAdminUserOnboardingService _userOnboardingService;
+    private readonly IConfiguration _configuration;
+    private readonly IWebHostEnvironment _environment;
 
-    public AdminController(ApplicationDbContext context, UserManager<User> userManager)
+    public AdminController(
+        ApplicationDbContext context,
+        UserManager<User> userManager,
+        IAdminUserOnboardingService userOnboardingService,
+        IConfiguration configuration,
+        IWebHostEnvironment environment)
     {
         _context = context;
         _userManager = userManager;
+        _userOnboardingService = userOnboardingService;
+        _configuration = configuration;
+        _environment = environment;
     }
 
     [HttpGet("users")]
@@ -31,15 +47,76 @@ public class AdminController : ControllerBase
         var users = await _context.Users
             .AsNoTracking()
             .OrderBy(user => user.Email)
-            .Select(user => new AdminUserResponse(
+            .Select(user => new
+            {
                 user.Id,
                 user.Email,
                 user.UserName,
-                user.Role.ToString(),
-                user.IsActive))
+                user.Role,
+                user.IsActive
+            })
             .ToListAsync(cancellationToken);
 
-        return Ok(users);
+        return Ok(users.Select(user => new AdminUserResponse(
+            user.Id,
+            user.Email,
+            user.UserName,
+            user.Role.ToString(),
+            user.IsActive,
+            IsPrimaryCoordinatorEmail(user.Email))).ToList());
+    }
+
+    /// <summary>Creates a staff account and emails the recipient a one-time password setup code.</summary>
+    [HttpPost("users")]
+    [Authorize(Roles = "Coordinator")]
+    [ProducesResponseType(typeof(AdminUserOnboardingResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminUserOnboardingResponse>> OnboardUser(
+        [FromBody] CreateAdminUserRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse<UserRole>(request.Role?.Trim(), true, out var role) || !Enum.IsDefined(role))
+        {
+            return BadRequest(new
+            {
+                message = "Role must be Coordinator, ShelterManager, FieldVolunteer, Citizen, or Donor."
+            });
+        }
+
+        if (role == UserRole.Coordinator && !IsPrimaryCoordinatorEmail(GetActorEmail()))
+        {
+            return CoordinatorManagementForbidden();
+        }
+
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? User.Identity?.Name
+            ?? string.Empty;
+        var frontendOrigin = _configuration["Frontend:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(frontendOrigin))
+        {
+            frontendOrigin = _environment.IsDevelopment()
+                ? "http://localhost:5173"
+                : $"{Request.Scheme}://{Request.Host}";
+        }
+
+        var created = await _userOnboardingService.OnboardAsync(
+            request,
+            role,
+            actorEmail,
+            frontendOrigin,
+            cancellationToken);
+
+        if (created is null)
+        {
+            return Conflict(new
+            {
+                message = "An account with this email already exists. Promote the existing user's role in Administration instead."
+            });
+        }
+
+        return CreatedAtAction(nameof(GetUsers), null, created);
     }
 
     [HttpPut("users/{id:guid}/role")]
@@ -58,6 +135,25 @@ public class AdminController : ControllerBase
         if (user is null)
         {
             return NotFound();
+        }
+
+        var isPrimaryCaller = IsPrimaryCoordinatorEmail(GetActorEmail());
+        var isPrimaryTarget = IsPrimaryCoordinatorEmail(user.Email);
+        if (isPrimaryTarget && role != UserRole.Coordinator)
+        {
+            if (isPrimaryCaller)
+            {
+                return BadRequest(new { message = "The Primary Coordinator account cannot be demoted." });
+            }
+
+            return CoordinatorManagementForbidden();
+        }
+
+        if (!isPrimaryCaller &&
+            ((user.Role == UserRole.Coordinator && role != user.Role) ||
+             (role == UserRole.Coordinator && user.Role != UserRole.Coordinator)))
+        {
+            return CoordinatorManagementForbidden();
         }
 
         if (string.Equals(_userManager.GetUserId(User), id.ToString(), StringComparison.OrdinalIgnoreCase) &&
@@ -130,7 +226,7 @@ public class AdminController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        return Ok(new AdminUserResponse(user.Id, user.Email, user.UserName, user.Role.ToString(), user.IsActive));
+        return Ok(ToAdminUserResponse(user));
     }
 
     [HttpPut("users/{id:guid}/status")]
@@ -145,6 +241,23 @@ public class AdminController : ControllerBase
             return NotFound();
         }
 
+        var isPrimaryCaller = IsPrimaryCoordinatorEmail(GetActorEmail());
+        var isPrimaryTarget = IsPrimaryCoordinatorEmail(user.Email);
+        if (isPrimaryTarget && user.IsActive)
+        {
+            if (isPrimaryCaller)
+            {
+                return BadRequest(new { message = "The Primary Coordinator account cannot be deactivated." });
+            }
+
+            return CoordinatorManagementForbidden();
+        }
+
+        if (!isPrimaryCaller && user.Role == UserRole.Coordinator)
+        {
+            return CoordinatorManagementForbidden();
+        }
+
         var oldStatus = user.IsActive;
         user.IsActive = !user.IsActive;
         _context.AuditLogs.Add(CreateAuditLog(
@@ -153,7 +266,7 @@ public class AdminController : ControllerBase
             user.IsActive.ToString()));
 
         await _context.SaveChangesAsync(cancellationToken);
-        return Ok(new AdminUserResponse(user.Id, user.Email, user.UserName, user.Role.ToString(), user.IsActive));
+        return Ok(ToAdminUserResponse(user));
     }
 
     [HttpGet("crisis-events")]
@@ -296,6 +409,26 @@ public class AdminController : ControllerBase
                 ?? string.Empty,
             Timestamp = DateTime.UtcNow
         };
+
+    private string? GetActorEmail() =>
+        User.FindFirstValue(ClaimTypes.Email)
+        ?? User.FindFirstValue("email")
+        ?? User.Identity?.Name;
+
+    private bool IsPrimaryCoordinatorEmail(string? email) =>
+        BootstrapCoordinatorIdentity.IsPrimaryCoordinator(email, _configuration, _environment);
+
+    private AdminUserResponse ToAdminUserResponse(User user) =>
+        new(
+            user.Id,
+            user.Email,
+            user.UserName,
+            user.Role.ToString(),
+            user.IsActive,
+            IsPrimaryCoordinatorEmail(user.Email));
+
+    private ObjectResult CoordinatorManagementForbidden() =>
+        StatusCode(StatusCodes.Status403Forbidden, new { message = CoordinatorManagementErrorMessage });
 
     private static CrisisEventResponse ToResponse(CrisisEvent crisisEvent) =>
         new(

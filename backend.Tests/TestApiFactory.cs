@@ -22,6 +22,7 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
 {
     public const string JwtIssuer = "HumanitarianPlatform.Tests";
     public const string JwtAudience = "HumanitarianPlatform.Tests";
+    public const string BootstrapCoordinatorEmail = "primary-coordinator@example.com";
     private const string JwtKey = "HumanitarianPlatform.Test.Signing.Key.1234567890";
     public FakeSmtpMailSender SmtpMailSender { get; } = new();
     public FakeEmailNotificationService EmailNotificationService { get; } = new();
@@ -47,7 +48,8 @@ internal sealed class TestApiFactory : WebApplicationFactory<Program>
                 ["ConnectionStrings:DefaultConnection"] = "Server=(local);Database=HumanitarianTests;Trusted_Connection=True;",
                 ["Jwt:Key"] = JwtKey,
                 ["Jwt:Issuer"] = JwtIssuer,
-                ["Jwt:Audience"] = JwtAudience
+                ["Jwt:Audience"] = JwtAudience,
+                ["BootstrapCoordinator:Email"] = BootstrapCoordinatorEmail
             });
         });
 
@@ -117,6 +119,26 @@ internal sealed class FakeEmailNotificationService : IEmailNotificationService
         _sentCodes[recipientEmail] = match.Value;
         _sentBodies[recipientEmail] = body;
         return Task.CompletedTask;
+    }
+
+    public async Task<bool> SendOnboardingInvitationAsync(
+        string idempotencyKey,
+        string recipientEmail,
+        string recipientName,
+        string invitedBy,
+        string role,
+        string setupCode,
+        string setupUrl,
+        CancellationToken cancellationToken = default)
+    {
+        await SendAsync(
+            idempotencyKey,
+            recipientEmail,
+            "Your Human Aid account",
+            "UserOnboarding",
+            $"Hello {recipientName}. {invitedBy} invited you as {role}. Setup code: {setupCode}. Set your password at {setupUrl}.",
+            cancellationToken);
+        return true;
     }
 
     public string GetLatestCode(string email) =>

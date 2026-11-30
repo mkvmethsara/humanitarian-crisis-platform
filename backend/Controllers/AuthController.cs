@@ -58,6 +58,17 @@ public class AuthController : ControllerBase
             return BadRequest("Request body is required.");
         }
 
+        if (string.Equals(
+            request.Role?.Trim(),
+            nameof(UserRole.Coordinator),
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Coordinator accounts cannot be self-registered. An existing Coordinator must onboard you from Administration."
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
             return BadRequest("Email and password are required.");
@@ -70,8 +81,8 @@ public class AuthController : ControllerBase
             return BadRequest("Role must be Coordinator, ShelterManager, FieldVolunteer, Citizen, or Donor.");
         }
         var roleName = role.ToString();
-        var verificationCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-        var verificationCodeHash = HashVerificationCode(verificationCode);
+        var verificationCode = OtpCodeHelper.GenerateSixDigitCode();
+        var verificationCodeHash = OtpCodeHelper.Hash(verificationCode);
         var verificationSentAt = DateTime.UtcNow;
 
         if (role == UserRole.FieldVolunteer &&
@@ -115,7 +126,7 @@ public class AuthController : ControllerBase
                     IsActive = true,
                     EmailConfirmed = false,
                     EmailVerificationCodeHash = verificationCodeHash,
-                    EmailVerificationCodeExpiresAt = verificationSentAt.AddMinutes(2),
+                    EmailVerificationCodeExpiresAt = OtpCodeHelper.ExpiresAt(verificationSentAt),
                     EmailVerificationLastSentAt = verificationSentAt
                 };
 
@@ -233,9 +244,9 @@ public class AuthController : ControllerBase
             });
         }
 
-        var verificationCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-        user.EmailVerificationCodeHash = HashVerificationCode(verificationCode);
-        user.EmailVerificationCodeExpiresAt = now.AddMinutes(2);
+        var verificationCode = OtpCodeHelper.GenerateSixDigitCode();
+        user.EmailVerificationCodeHash = OtpCodeHelper.Hash(verificationCode);
+        user.EmailVerificationCodeExpiresAt = OtpCodeHelper.ExpiresAt(now);
         user.EmailVerificationLastSentAt = now;
         await _context.SaveChangesAsync();
         var fullName = await _context.Volunteers
@@ -292,9 +303,9 @@ public class AuthController : ControllerBase
             });
         }
 
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        user.PasswordResetCodeHash = HashVerificationCode(code);
-        user.PasswordResetCodeExpiresAt = now.AddMinutes(2);
+        var code = OtpCodeHelper.GenerateSixDigitCode();
+        user.PasswordResetCodeHash = OtpCodeHelper.Hash(code);
+        user.PasswordResetCodeExpiresAt = OtpCodeHelper.ExpiresAt(now);
         user.PasswordResetSentAt = now;
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -514,9 +525,6 @@ public class AuthController : ControllerBase
             """;
     }
 
-    private static string HashVerificationCode(string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
-
     private async Task<User?> FindUserWithValidResetCodeAsync(
         string email,
         string code,
@@ -613,7 +621,7 @@ public class AuthController : ControllerBase
     private static bool VerificationCodeMatches(string code, string storedHash)
     {
         var storedHashBytes = Encoding.ASCII.GetBytes(storedHash);
-        var providedHashBytes = Encoding.ASCII.GetBytes(HashVerificationCode(code));
+        var providedHashBytes = Encoding.ASCII.GetBytes(OtpCodeHelper.Hash(code));
         return storedHashBytes.Length == providedHashBytes.Length &&
             CryptographicOperations.FixedTimeEquals(storedHashBytes, providedHashBytes);
     }

@@ -1,0 +1,24 @@
+@baseUrl = http://localhost:5129
+@coordinatorToken = replace-with-coordinator-jwt
+
+### Onboard a Coordinator
+POST {{baseUrl}}/api/admin/users
+Authorization: Bearer {{coordinatorToken}}
+Content-Type: application/json
+
+{
+  "fullName": "New Coordinator",
+  "email": "new.coordinator@example.org",
+  "role": "Coordinator"
+}
+
+### Onboard a Shelter Manager
+POST {{baseUrl}}/api/admin/users
+Authorization: Bearer {{coordinatorToken}}
+Content-Type: application/json
+
+{
+  "fullName": "New Shelter Manager",
+  "email": "shelter.manager@example.org",
+  "role": "ShelterManager"
+}
