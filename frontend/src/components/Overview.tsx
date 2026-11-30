@@ -12,6 +12,7 @@ import {
   initialMapLayerVisibility,
   MapLayerToggles,
   OperationalMapOverlays,
+  getActiveDeploymentUserIds,
   getRequestMarkerIcon,
   isMappableVolunteer,
   type MapLayerKey,
@@ -354,6 +355,7 @@ export default function Overview() {
     () => requests.filter((request) => normalizeStatus(request.status) !== 'RESOLVED'),
     [requests],
   );
+  const activeDeploymentUserIds = useMemo(() => getActiveDeploymentUserIds(requests), [requests]);
   const points = useMemo<[number, number][]>(
     () => [
       ...(mapLayers.requests ? mapRequests.map((request) => [request.latitude, request.longitude] as [number, number]) : []),
@@ -635,6 +637,7 @@ export default function Overview() {
                       shelters={mapShelters}
                       serviceCentres={mapServiceCentres}
                       volunteers={mapVolunteers}
+                      activeDeploymentUserIds={activeDeploymentUserIds}
                       zones={operationalZones}
                     />
                   </MapContainer>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import axios from 'axios';
 import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -20,6 +20,7 @@ import {
   MapLayerToggles,
   OperationalMapOverlays,
   RoutePolyline,
+  getActiveDeploymentUserIds,
   getRequestMarkerIcon,
   type CalculatedRoute,
   type MapLayerKey,
@@ -445,6 +446,11 @@ export default function RequestsDashboard() {
   const [hoursLoggedDraft, setHoursLoggedDraft] = useState('');
   const [completionFormError, setCompletionFormError] = useState<string | null>(null);
   const [map, setMap] = useState<L.Map | null>(null);
+  const [priorityQueueFocus, setPriorityQueueFocus] = useState<{
+    nonce: number;
+    position: [number, number];
+  } | null>(null);
+  const priorityQueueFocusNonce = useRef(0);
   const [mapShelters, setMapShelters] = useState<MapShelter[]>([]);
   const [mapServiceCentres, setMapServiceCentres] = useState<MapServiceCentre[]>([]);
   const [mapVolunteers, setMapVolunteers] = useState<MapVolunteer[]>([]);
@@ -454,6 +460,13 @@ export default function RequestsDashboard() {
   const [calculatedRoute, setCalculatedRoute] = useState<CalculatedRoute | null>(null);
   const [routeResultsByTarget, setRouteResultsByTarget] = useState<Record<string, CalculatedRoute>>({});
   const [routeErrorsByTarget, setRouteErrorsByTarget] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!map || !priorityQueueFocus) return;
+
+    const targetZoom = Math.min(18, map.getMaxZoom() || 18);
+    map.flyTo(priorityQueueFocus.position, targetZoom, { duration: 0.8 });
+  }, [map, priorityQueueFocus]);
 
   const routerState = location.state && typeof location.state === 'object' && !Array.isArray(location.state)
     ? location.state as Record<string, unknown>
@@ -1194,6 +1207,7 @@ export default function RequestsDashboard() {
       }),
     [requests],
   );
+  const activeDeploymentUserIds = useMemo(() => getActiveDeploymentUserIds(requests), [requests]);
 
   const criticalRequestsCount = countUnresolvedCriticalRequests(requests);
 
@@ -1308,12 +1322,37 @@ export default function RequestsDashboard() {
     return logsByRequest;
   }, [aiDecisionAuditLogs]);
 
-  const focusRequest = (request: AssistanceRequest) => {
+  const focusRequest = (request: AssistanceRequest, flyTo = true) => {
     clearNavigationContext();
     setSelectedRequestId(request.id);
     setCalculatedRoute(null);
     setActiveRouteTarget(null);
-    map?.flyTo(getRequestPosition(request), Math.max(map.getZoom(), 11), { duration: 0.8 });
+    if (flyTo) {
+      map?.flyTo(getRequestPosition(request), Math.max(map.getZoom(), 11), { duration: 0.8 });
+    }
+  };
+
+  const focusPriorityQueueRequest = (request: AssistanceRequest) => {
+    focusRequest(request, false);
+
+    if (
+      typeof request.latitude !== 'number' ||
+      typeof request.longitude !== 'number' ||
+      !Number.isFinite(request.latitude) ||
+      !Number.isFinite(request.longitude) ||
+      request.latitude < -90 ||
+      request.latitude > 90 ||
+      request.longitude < -180 ||
+      request.longitude > 180
+    ) {
+      return;
+    }
+
+    priorityQueueFocusNonce.current += 1;
+    setPriorityQueueFocus({
+      nonce: priorityQueueFocusNonce.current,
+      position: [request.latitude, request.longitude],
+    });
   };
 
   const resetMapView = () => {
@@ -2057,6 +2096,7 @@ export default function RequestsDashboard() {
                         shelters={mapShelters}
                         serviceCentres={mapServiceCentres}
                         volunteers={mapVolunteers}
+                        activeDeploymentUserIds={activeDeploymentUserIds}
                         zones={operationalZones}
                       />
                     </MapContainer>
@@ -2180,7 +2220,7 @@ export default function RequestsDashboard() {
                           <li key={request.id}>
                             <button
                               type="button"
-                              onClick={() => focusRequest(request)}
+                              onClick={() => focusPriorityQueueRequest(request)}
                               aria-pressed={isSelected}
                               className={`ha-row flex w-full items-center gap-4 px-6 py-4 text-left transition-colors ${
                                 isSelected ? 'bg-[var(--surface-2)]' : ''

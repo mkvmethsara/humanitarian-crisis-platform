@@ -1,5 +1,6 @@
 import L from 'leaflet';
 import { Circle, Marker, Polyline, Popup } from 'react-leaflet';
+import { normalizeRequestStatus } from '../utils/requestStatus';
 
 export type MapLayerKey = 'requests' | 'shelters' | 'serviceCentres' | 'volunteers' | 'operationalZones' | 'coverageRings';
 
@@ -49,6 +50,7 @@ export interface MapOperationalZone {
 
 export interface MapVolunteer {
   id: number;
+  userId?: string | null;
   fullName: string;
   contactNumber: string | null;
   skills: string | null;
@@ -56,6 +58,11 @@ export interface MapVolunteer {
   isAvailable: boolean;
   latitude: number;
   longitude: number;
+}
+
+export interface VolunteerDeploymentRequest {
+  volunteerId?: string | null;
+  status?: number | string | null;
 }
 
 export interface CalculatedRoute {
@@ -132,6 +139,56 @@ export const serviceCentreMarkerIcon = L.divIcon({
   iconAnchor: [19, 46],
   popupAnchor: [0, -42],
 });
+
+export function getActiveDeploymentUserIds(requests: readonly VolunteerDeploymentRequest[]) {
+  return new Set(
+    requests
+      .filter((request): request is VolunteerDeploymentRequest & { volunteerId: string } =>
+        typeof request.volunteerId === 'string' &&
+        ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE'].includes(normalizeRequestStatus(request.status)),
+      )
+      .map((request) => request.volunteerId.toLowerCase()),
+  );
+}
+
+export function isVolunteerActivelyDeployed(
+  volunteer: Pick<MapVolunteer, 'userId' | 'isVerified'>,
+  activeDeploymentUserIds: ReadonlySet<string>,
+) {
+  return Boolean(
+    volunteer.isVerified &&
+    volunteer.userId &&
+    activeDeploymentUserIds.has(volunteer.userId.toLowerCase()),
+  );
+}
+
+export function isVolunteerReadyForDeployment(
+  volunteer: Pick<MapVolunteer, 'userId' | 'isAvailable' | 'isVerified'>,
+  activeDeploymentUserIds: ReadonlySet<string>,
+) {
+  return volunteer.isVerified &&
+    volunteer.isAvailable &&
+    Boolean(volunteer.userId) &&
+    !isVolunteerActivelyDeployed(volunteer, activeDeploymentUserIds);
+}
+
+export function getVolunteerStatusLabel(
+  volunteer: Pick<MapVolunteer, 'userId' | 'isAvailable' | 'isVerified'>,
+  activeDeploymentUserIds: ReadonlySet<string>,
+) {
+  if (!volunteer.isVerified) return 'Pending verification';
+  if (isVolunteerActivelyDeployed(volunteer, activeDeploymentUserIds)) return 'Deployed';
+  if (isVolunteerReadyForDeployment(volunteer, activeDeploymentUserIds)) return 'Available';
+  return 'Unavailable';
+}
+
+export function getVolunteerMapStatus(
+  volunteer: Pick<MapVolunteer, 'userId' | 'isAvailable' | 'isVerified'>,
+  activeDeploymentUserIds: ReadonlySet<string>,
+) {
+  const status = getVolunteerStatusLabel(volunteer, activeDeploymentUserIds);
+  return status === 'Available' ? 'Standby' : status;
+}
 
 export function getVolunteerMarkerIcon(isAvailable: boolean) {
   return L.divIcon({
@@ -275,6 +332,7 @@ export function OperationalMapOverlays({
   shelters,
   serviceCentres,
   volunteers = [],
+  activeDeploymentUserIds = new Set<string>(),
   zones,
   coverageRadiusKm = 10,
 }: {
@@ -282,6 +340,7 @@ export function OperationalMapOverlays({
   shelters: MapShelter[];
   serviceCentres: MapServiceCentre[];
   volunteers?: MapVolunteer[];
+  activeDeploymentUserIds?: ReadonlySet<string>;
   zones: MapOperationalZone[];
   coverageRadiusKm?: number;
 }) {
@@ -333,11 +392,11 @@ export function OperationalMapOverlays({
         <Marker
           key={`volunteer-layer-${volunteer.id}`}
           position={[volunteer.latitude, volunteer.longitude]}
-          icon={getVolunteerMarkerIcon(volunteer.isAvailable)}
+          icon={getVolunteerMarkerIcon(isVolunteerReadyForDeployment(volunteer, activeDeploymentUserIds))}
         >
           <Popup>
             <strong>{volunteer.fullName}</strong>
-            <div className="ha-popup-sub">{volunteer.isAvailable ? 'Standby' : 'Deployed'}</div>
+            <div className="ha-popup-sub">{getVolunteerMapStatus(volunteer, activeDeploymentUserIds)}</div>
             <div>Skills: {volunteer.skills || 'Not listed'}</div>
             <div>Contact: {volunteer.contactNumber || 'Not provided'}</div>
           </Popup>
