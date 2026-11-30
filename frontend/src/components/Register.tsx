@@ -692,6 +692,9 @@ export default function Register() {
                   <option value='ShelterManager' className='bg-slate-900 text-slate-100'>Shelter Manager</option>
                   <option value='Donor' className='bg-slate-900 text-slate-100'>Donor</option>
                 </select>
+                <p className='mt-2 px-3 text-xs leading-relaxed text-slate-400'>
+                  Need Coordinator access? Ask an existing Coordinator to onboard your account from Administration.
+                </p>
               </div>
 
               {role === 'FieldVolunteer' && (
