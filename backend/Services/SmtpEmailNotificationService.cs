@@ -31,29 +31,7 @@ public sealed class SmtpMailSender : ISmtpMailSender
         string body,
         CancellationToken cancellationToken)
     {
-        var fromAddress = string.IsNullOrWhiteSpace(settings.FromName)
-            ? new MailAddress(settings.FromEmail)
-            : new MailAddress(settings.FromEmail, settings.FromName);
-        using var message = new MailMessage(fromAddress, new MailAddress(recipientEmail))
-        {
-            Subject = subject
-        };
-        message.ReplyToList.Add(new MailAddress(settings.FromEmail));
-        if (body.StartsWith("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase))
-        {
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
-                CreatePlainTextFallback(body),
-                Encoding.UTF8,
-                MediaTypeNames.Text.Plain));
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
-                body,
-                Encoding.UTF8,
-                MediaTypeNames.Text.Html));
-        }
-        else
-        {
-            message.Body = body;
-        }
+        using var message = CreateMailMessage(settings, recipientEmail, subject, body);
 
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
@@ -64,10 +42,61 @@ public sealed class SmtpMailSender : ISmtpMailSender
         await client.SendMailAsync(message, cancellationToken);
     }
 
+    internal static MailMessage CreateMailMessage(
+        SmtpSettings settings,
+        string recipientEmail,
+        string subject,
+        string body)
+    {
+        var fromName = string.IsNullOrWhiteSpace(settings.FromName) ? "Human Aid" : settings.FromName.Trim();
+        var message = new MailMessage(
+            new MailAddress(settings.FromEmail, fromName),
+            new MailAddress(recipientEmail))
+        {
+            Subject = subject
+        };
+
+        try
+        {
+            message.ReplyToList.Add(new MailAddress(settings.FromEmail));
+            if (IsHtmlBody(body))
+            {
+                message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                    CreatePlainTextFallback(body),
+                    Encoding.UTF8,
+                    MediaTypeNames.Text.Plain));
+                message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                    body,
+                    Encoding.UTF8,
+                    MediaTypeNames.Text.Html));
+            }
+            else
+            {
+                message.Body = body;
+            }
+
+            return message;
+        }
+        catch
+        {
+            message.Dispose();
+            throw;
+        }
+    }
+
+    private static bool IsHtmlBody(string body) =>
+        body.TrimStart().StartsWith("<!DOCTYPE html>", StringComparison.OrdinalIgnoreCase) ||
+        Regex.IsMatch(body, @"<html\b", RegexOptions.IgnoreCase);
+
     private static string CreatePlainTextFallback(string htmlBody)
     {
         var body = Regex.Replace(
             htmlBody,
+            @"<a\b[^>]*href\s*=\s*[""'](?<url>[^""']+)[""'][^>]*>(?<text>[\s\S]*?)</a>",
+            match => $"{match.Groups["text"].Value} ({WebUtility.HtmlDecode(match.Groups["url"].Value)})",
+            RegexOptions.IgnoreCase);
+        body = Regex.Replace(
+            body,
             @"<head\b[^>]*>[\s\S]*?</head>",
             string.Empty,
             RegexOptions.IgnoreCase);
@@ -265,9 +294,10 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
         CancellationToken cancellationToken = default)
     {
         var safeName = WebUtility.HtmlEncode(recipientName);
-        var safeInviter = WebUtility.HtmlEncode(invitedBy);
+        var safeInviter = WebUtility.HtmlEncode(GetInviterDisplayName(invitedBy));
         var safeRole = WebUtility.HtmlEncode(role);
         var safeSetupUrl = WebUtility.HtmlEncode(setupUrl);
+        var setupAction = $"<p style=\"text-align:center;margin:28px 0;\"><a href=\"{safeSetupUrl}\" style=\"display:inline-block;padding:12px 24px;border-radius:999px;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:bold;\">Set your password</a></p>";
         var body = $"""
             <!DOCTYPE html>
             <html lang="en">
@@ -286,9 +316,7 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
                       <p>Use this six-digit setup code to choose your password:</p>
                       <div style="padding:18px;border:2px dashed #2dd4bf;border-radius:12px;background:#070d17;text-align:center;font-family:Consolas,'Courier New',monospace;font-size:32px;font-weight:bold;letter-spacing:6px;color:#34d399;">{setupCode}</div>
                       <p>This code expires in two minutes. If it expires, request a fresh code from the password setup page.</p>
-                      <p style="text-align:center;margin:28px 0;">
-                        <a href="{safeSetupUrl}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:bold;">Set your password</a>
-                      </p>
+                      {setupAction}
                     </td></tr>
                   </table>
                 </td></tr>
@@ -312,6 +340,14 @@ public sealed class SmtpEmailNotificationService : IEmailNotificationService, IN
             .Select(notification => notification.Status)
             .SingleOrDefaultAsync(cancellationToken);
         return string.Equals(status, "Sent", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetInviterDisplayName(string invitedBy)
+    {
+        return MailAddress.TryCreate(invitedBy, out var address) &&
+            address.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                ? "Human Aid Administration"
+                : invitedBy;
     }
 
     public async Task<bool> DeliverQueuedAsync(

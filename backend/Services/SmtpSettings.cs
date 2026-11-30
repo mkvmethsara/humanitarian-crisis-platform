@@ -12,7 +12,7 @@ public sealed class SmtpSettings
 
     public string FromEmail { get; set; } = string.Empty;
 
-    public string FromName { get; set; } = string.Empty;
+    public string FromName { get; set; } = "Human Aid";
 
     public bool Enabled { get; set; }
 
@@ -26,7 +26,9 @@ public sealed class SmtpSettings
             Username = ValueOrFallback(configuration["Email:Username"], fallback.Username),
             Password = ValueOrFallback(configuration["Email:Password"], fallback.Password),
             FromEmail = ValueOrFallback(configuration["Email:FromAddress"], fallback.FromEmail),
-            FromName = ValueOrFallback(configuration["Email:FromName"], fallback.FromName),
+            FromName = ValueOrFallback(
+                configuration["Smtp:FromName"],
+                ValueOrFallback(configuration["Email:FromName"], fallback.FromName)),
             Enabled = !string.IsNullOrWhiteSpace(emailSmtpHost) || fallback.Enabled
         };
     }
