@@ -4,8 +4,14 @@ import Sidebar from './Sidebar';
 import HeaderActions from './HeaderActions';
 import 'leaflet/dist/leaflet.css';
 import axiosClient from '../api/axiosClient';
-import { countUnresolvedCriticalRequests, normalizeRequestStatus } from '../utils/requestStatus';
-import { getVolunteerMarkerIcon } from './OperationalMapLayers';
+import { countUnresolvedCriticalRequests } from '../utils/requestStatus';
+import {
+  getActiveDeploymentUserIds,
+  getVolunteerMarkerIcon,
+  getVolunteerStatusLabel,
+  isVolunteerActivelyDeployed,
+  isVolunteerReadyForDeployment,
+} from './OperationalMapLayers';
 import '../context/useTheme';
 
 interface Volunteer {
@@ -477,15 +483,7 @@ export default function VolunteerDashboard() {
       try {
         const response = await axiosClient.get<CriticalRequest[]>('/assistancerequests');
         setCriticalRequestsCount(countUnresolvedCriticalRequests(response.data));
-        const activeDeploymentIds = new Set(
-          response.data
-            .filter((request): request is CriticalRequest & { volunteerId: string } =>
-              typeof request.volunteerId === 'string' &&
-              ['ASSIGNED', 'ACKNOWLEDGED', 'EN ROUTE'].includes(normalizeRequestStatus(request.status)),
-            )
-            .map((request) => request.volunteerId.toLowerCase()),
-        );
-        setActiveDeploymentUserIds([...activeDeploymentIds]);
+        setActiveDeploymentUserIds([...getActiveDeploymentUserIds(response.data)]);
         setDeploymentDataError(null);
       } catch (error: unknown) {
         console.error('Unable to load critical request count:', error);
@@ -572,21 +570,12 @@ export default function VolunteerDashboard() {
   };
 
   const activeDeploymentIdSet = new Set(activeDeploymentUserIds ?? []);
-  const isActivelyDeployed = (volunteer: Volunteer) => {
-    if (!volunteer.isVerified || !volunteer.userId) return false;
-    return activeDeploymentIdSet.has(volunteer.userId.toLowerCase());
-  };
+  const isActivelyDeployed = (volunteer: Volunteer) =>
+    isVolunteerActivelyDeployed(volunteer, activeDeploymentIdSet);
   const isReadyForDeployment = (volunteer: Volunteer) =>
-    volunteer.isVerified &&
-    volunteer.isAvailable &&
-    Boolean(volunteer.userId) &&
-    !isActivelyDeployed(volunteer);
-  const getVolunteerStatusLabel = (volunteer: Volunteer) => {
-    if (!volunteer.isVerified) return 'Pending verification';
-    if (isActivelyDeployed(volunteer)) return 'Deployed';
-    if (isReadyForDeployment(volunteer)) return 'Available';
-    return 'Unavailable';
-  };
+    isVolunteerReadyForDeployment(volunteer, activeDeploymentIdSet);
+  const getStatusLabel = (volunteer: Volunteer) =>
+    getVolunteerStatusLabel(volunteer, activeDeploymentIdSet);
 
   const totalVolunteers = volunteers.length;
   const availableNow = volunteers.filter(isReadyForDeployment).length;
@@ -644,7 +633,7 @@ export default function VolunteerDashboard() {
     ? isActivelyDeployed(selectedVolunteer)
     : false;
   const selectedVolunteerStatus = selectedVolunteer
-    ? getVolunteerStatusLabel(selectedVolunteer)
+    ? getStatusLabel(selectedVolunteer)
     : '';
   const selectedVolunteerStatusTone = selectedVolunteerIsReady
     ? 'volunteer-status-ready'
@@ -792,7 +781,7 @@ export default function VolunteerDashboard() {
                                 volunteer={volunteer}
                                 isReady={isReadyForDeployment(volunteer)}
                                 isDeployed={isActivelyDeployed(volunteer)}
-                                statusLabel={getVolunteerStatusLabel(volunteer)}
+                                statusLabel={getStatusLabel(volunteer)}
                                 onViewProfile={() => handleViewDetails(volunteer)}
                                 onOpenPhoto={() => handleOpenVolunteerPhoto(volunteer)}
                               />
@@ -868,7 +857,7 @@ export default function VolunteerDashboard() {
                             </span>
                           ) : (
                             <span className="ha-pill pill-slate inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
-                              {getVolunteerStatusLabel(v)}
+                              {getStatusLabel(v)}
                             </span>
                           )}
                         </button>
@@ -972,7 +961,7 @@ export default function VolunteerDashboard() {
                                 </span>
                               ) : (
                                 <span className="ha-pill pill-slate inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium">
-                                  {getVolunteerStatusLabel(volunteer)}
+                                  {getStatusLabel(volunteer)}
                                 </span>
                               )}
                             </td>
@@ -981,7 +970,7 @@ export default function VolunteerDashboard() {
                               <div className="tx-strong text-xs font-medium">
                                 {isActivelyDeployed(volunteer)
                                   ? 'Assigned to active request'
-                                  : isReadyForDeployment(volunteer) ? 'Unassigned' : getVolunteerStatusLabel(volunteer)}
+                                  : isReadyForDeployment(volunteer) ? 'Unassigned' : getStatusLabel(volunteer)}
                               </div>
                               <div className="mt-1 font-mono text-[11px] tx-muted">
                                 {volunteer.latitude.toFixed(4)}, {volunteer.longitude.toFixed(4)}
