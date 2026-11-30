@@ -129,7 +129,7 @@ public class SmtpEmailNotificationServiceTests
                 ["Email:Username"] = "reset-user",
                 ["Email:Password"] = "reset-password",
                 ["Email:FromAddress"] = "reset@example.com",
-                ["Email:FromName"] = "Human Aid"
+                ["Smtp:FromName"] = "Human Aid Operations"
             })
             .Build();
         var service = new SmtpEmailNotificationService(
@@ -151,7 +151,73 @@ public class SmtpEmailNotificationServiceTests
         Assert.Equal("reset-user", mailSender.LastSettings?.Username);
         Assert.Equal("reset-password", mailSender.LastSettings?.Password);
         Assert.Equal("reset@example.com", mailSender.LastSettings?.FromEmail);
-        Assert.Equal("Human Aid", mailSender.LastSettings?.FromName);
+        Assert.Equal("Human Aid Operations", mailSender.LastSettings?.FromName);
+    }
+
+    [Fact]
+    public void SmtpSettings_FromConfigurationDefaultsFromNameToHumanAid()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+
+        var settings = SmtpSettings.FromConfiguration(configuration, new SmtpSettings());
+
+        Assert.Equal("Human Aid", settings.FromName);
+    }
+
+    [Fact]
+    public void SmtpMailSender_CreatesNamedSenderWithPlainTextAndHtmlViews()
+    {
+        var settings = CreateEnabledSettings();
+        settings.FromName = string.Empty;
+        const string setupUrl = "https://human-aid.example.com/forgot-password";
+        var htmlBody =
+            $"<!DOCTYPE html><html><body><p>Choose your password.</p><a href=\"{setupUrl}\">Set your password</a></body></html>";
+
+        using var message = SmtpMailSender.CreateMailMessage(
+            settings,
+            "recipient@example.com",
+            "Invitation",
+            htmlBody);
+
+        Assert.Equal("Human Aid", message.From?.DisplayName);
+        Assert.Equal(2, message.AlternateViews.Count);
+        Assert.Equal("text/plain", message.AlternateViews[0].ContentType.MediaType);
+        Assert.Equal("text/html", message.AlternateViews[1].ContentType.MediaType);
+        var plainTextView = message.AlternateViews[0]
+            ?? throw new InvalidOperationException("The plain-text alternate view was not created.");
+        using var plainTextReader = new StreamReader(plainTextView.ContentStream);
+        Assert.Contains(setupUrl, plainTextReader.ReadToEnd(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("127.0.0.1")]
+    public async Task SendOnboardingInvitation_LoopbackSetupUrlIncludesButtonAndHidesLocalInviter(string host)
+    {
+        await using var context = CreateContext();
+        var mailSender = new RecordingMailSender();
+        var service = CreateService(context, CreateEnabledSettings(), mailSender);
+        var setupUrl = $"http://{host}:5173/forgot-password?setup=1";
+
+        var sent = await service.SendOnboardingInvitationAsync(
+            $"user-onboarding:{host}",
+            "new-staff@example.com",
+            "New Staff Member",
+            "coordinator@humanaid.local",
+            "FieldVolunteer",
+            "123456",
+            setupUrl);
+
+        Assert.True(sent);
+        var sentBody = mailSender.LastBody
+            ?? throw new InvalidOperationException("The onboarding email body was not captured.");
+        Assert.Contains("Human Aid Administration", sentBody, StringComparison.Ordinal);
+        Assert.Contains($"href=\"{setupUrl}\"", sentBody, StringComparison.Ordinal);
+        Assert.Contains("Set your password", sentBody, StringComparison.Ordinal);
+        Assert.Contains("background:#0d9488", sentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("coordinator@humanaid.local", sentBody, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
